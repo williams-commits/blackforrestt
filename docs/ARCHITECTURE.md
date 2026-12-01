@@ -121,6 +121,10 @@ Class-level minimum, maximum, and default order volumes live in the approved
 `MAX_ORDER_VOLUME` rule. The ticket resolves these per instrument category,
 then reduces the maximum by the applicable account/group and platform caps;
 the order engine enforces the same range.
+In Finnhub mode, `FINNHUB_CANDLE_MODE=auto` enables best-effort REST candle
+snapshots for quiet OANDA commodity feeds; provider failures leave the last
+quote stale and non-executable rather than substituting a tokenized RWA price.
+`enabled` is accepted as a compatibility alias for `auto`.
 CFD exposure and P/L use contract units: signed price
 movement × lots × contract size × quote-currency-to-USD conversion. Margin
 uses the corresponding entry notional divided by the order's leverage; disabling

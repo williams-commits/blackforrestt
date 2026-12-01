@@ -15,12 +15,14 @@ export function getMarketDataMode(): MarketDataMode {
 }
 
 /**
- * auto: try Finnhub historical candles once and fall back without log spam.
- * disabled: use simulated history while retaining the optional live WebSocket.
+ * auto: use best-effort Finnhub history and quiet-market candle snapshots.
+ * disabled: use simulated history while retaining live WebSocket prices.
  * required: historical-candle entitlement is a startup requirement.
+ * "enabled" is accepted as a compatibility alias for "auto".
  */
 export function getFinnhubCandleMode(): FinnhubCandleMode {
   const configured = (process.env.FINNHUB_CANDLE_MODE ?? "auto").trim().toLowerCase();
+  if (configured === "enabled") return "auto";
   if (configured === "auto" || configured === "disabled" || configured === "required") return configured;
   throw new Error(`Invalid FINNHUB_CANDLE_MODE: ${configured}`);
 }

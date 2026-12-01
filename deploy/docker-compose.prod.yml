@@ -150,7 +150,7 @@ services:
       DEV_EMAIL_PREVIEW: "false"
       ALLOW_LOCAL_STUB_SCANNER: "false"
       RECONCILIATION_ENABLED: ${RECONCILIATION_ENABLED:-true}
-      FINNHUB_CANDLE_MODE: ${FINNHUB_CANDLE_MODE:-disabled}
+      FINNHUB_CANDLE_MODE: ${FINNHUB_CANDLE_MODE:-auto}
     expose: ["3000"]
     depends_on:
       postgres:

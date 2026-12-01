@@ -18,11 +18,12 @@ import { Slider } from "@/components/ui/slider";
 import { Alert } from "@/components/ui/Alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  LOT_VOLUME_DEFAULT,
   LOT_VOLUME_MAX,
   LOT_VOLUME_MIN,
-  LOT_VOLUME_SLIDER_MARKERS,
   LOT_VOLUME_SLIDER_MAX,
   lotVolumeFromSliderPosition,
+  lotVolumeSliderMarkers,
   lotVolumeToSliderPosition,
   nextLotVolume,
 } from "@/lib/lotVolumeScale";
@@ -44,6 +45,12 @@ interface InstrumentLeverage {
   contractSize: number | null;
   quoteToAccountRate: number | null;
   conversionAvailable: boolean;
+  lots: {
+    minimumLots: number;
+    maximumLots: number;
+    defaultLots: number | null;
+    available: boolean;
+  };
 }
 
 async function loadInstrumentLeverage(symbol: string): Promise<InstrumentLeverage> {
@@ -73,23 +80,6 @@ export function TradePanel({
   const [type, setType] = useState<"CFD" | "STRIKE">("CFD");
   const [volume, setVolume] = useState("0.10");
   const [volumeSliderPosition, setVolumeSliderPosition] = useState(() => lotVolumeToSliderPosition(0.1));
-  // Quick order entry: remember the last-used size across visits so a
-  // returning trader is one tap away from a familiar ticket.
-  useEffect(() => {
-    const saved = window.localStorage.getItem("blckforest:quick-volume");
-    if (saved) {
-      setVolume(saved);
-      const savedVolume = Number(saved);
-      if (Number.isFinite(savedVolume)) {
-        setVolumeSliderPosition(lotVolumeToSliderPosition(savedVolume));
-      }
-    }
-  }, []);
-  useEffect(() => {
-    try {
-      window.localStorage.setItem("blckforest:quick-volume", volume);
-    } catch { /* storage unavailable */ }
-  }, [volume]);
   // Armed side: tapping a live rate card focuses that side of the ticket —
   // the matching submit button is emphasized. Arming never submits.
   const [armed, setArmed] = useState<PositionSide | null>(initialSide);
@@ -118,6 +108,15 @@ export function TradePanel({
         if (!active) return;
         setLeverage(data);
         setLeverageDraft(data.default);
+        const defaultLots = data.lots.defaultLots;
+        if (defaultLots != null) {
+          setVolume(defaultLots.toFixed(2));
+          setVolumeSliderPosition(lotVolumeToSliderPosition(
+            defaultLots,
+            data.lots.minimumLots,
+            data.lots.maximumLots,
+          ));
+        }
         setLeverageStatus("ready");
       })
       .catch((cause: unknown) => {
@@ -150,14 +149,18 @@ export function TradePanel({
   function updateVolumeFromInput(nextVolume: string): void {
     setVolume(nextVolume);
     if (nextVolume !== "" && Number.isFinite(Number(nextVolume))) {
-      setVolumeSliderPosition(lotVolumeToSliderPosition(Number(nextVolume)));
+      setVolumeSliderPosition(lotVolumeToSliderPosition(
+        Number(nextVolume),
+        volumeMinimum,
+        volumeMaximum,
+      ));
     }
     clearMessages();
   }
 
   function updateVolumeFromSlider(position: number): void {
     setVolumeSliderPosition(position);
-    setVolume(lotVolumeFromSliderPosition(position).toFixed(2));
+    setVolume(lotVolumeFromSliderPosition(position, volumeMinimum, volumeMaximum).toFixed(2));
     clearMessages();
   }
 
@@ -182,6 +185,7 @@ export function TradePanel({
   const quotePriceAvailable = quoteReady || staleQuoteAvailable;
   const canSubmit = (quoteReady || (staleQuoteAvailable && stalePriceAcknowledged)) &&
     leverageStatus === "ready" &&
+    leverage?.lots.available === true &&
     (type !== "CFD" || leverage?.conversionAvailable !== false);
   const nextOpenLabel = formatNextMarketOpen(currentMarketHours);
   const sessionLabel = currentMarketHours.isOpen ? "Open" : "Closed";
@@ -199,11 +203,28 @@ export function TradePanel({
   const spread = ask - bid;
 
   const vol = Number(volume);
-  const sliderVolume = lotVolumeFromSliderPosition(volumeSliderPosition);
-  const volumeDisplay = Number.isFinite(vol) && vol >= LOT_VOLUME_MIN && vol <= LOT_VOLUME_MAX
+  const volumeMinimum = leverage?.lots.minimumLots ?? LOT_VOLUME_MIN;
+  const volumeMaximum = leverage?.lots.maximumLots ?? LOT_VOLUME_MAX;
+  const volumeDefault = leverage ? leverage.lots.defaultLots : LOT_VOLUME_DEFAULT;
+  const volumeDefaultValue = volumeDefault ?? LOT_VOLUME_DEFAULT;
+  const volumeDefaultLabel = volumeDefault == null ? "—" : volumeDefault.toFixed(2);
+  const volumeRangeAvailable = leverage?.lots.available === true;
+  const volumeSliderMaximum = Math.max(volumeMinimum, volumeMaximum);
+  const volumeMarkers = lotVolumeSliderMarkers(volumeMinimum, volumeSliderMaximum);
+  const volumePresets = [...new Set([
+    volumeMinimum,
+    0.1,
+    1,
+    9,
+    10,
+    volumeDefaultValue,
+    volumeMaximum,
+  ].filter((value) => volumeRangeAvailable && value >= volumeMinimum && value <= volumeMaximum))].sort((a, b) => a - b);
+  const sliderVolume = lotVolumeFromSliderPosition(volumeSliderPosition, volumeMinimum, volumeSliderMaximum);
+  const volumeDisplay = Number.isFinite(vol) && vol >= volumeMinimum && vol <= volumeMaximum
     ? `${vol.toFixed(2)} lots`
     : "—";
-  const selectedVolume = Number.isFinite(vol) && vol >= LOT_VOLUME_MIN && vol <= LOT_VOLUME_MAX
+  const selectedVolume = Number.isFinite(vol) && vol >= volumeMinimum && vol <= volumeMaximum
     ? vol.toFixed(2)
     : "";
   const leverageMaximum = Math.max(1, leverage?.maximum ?? 1);
@@ -245,7 +266,10 @@ export function TradePanel({
   // Advances are included in ledger available funds; the Credit metric is
   // informational and must not be added to or subtracted from this pool.
   const freeMargin = account?.available ?? 0;
-  const hasValidVolume = Number.isFinite(vol) && vol >= 0.01 && vol <= 100;
+  const hasValidVolume = volumeRangeAvailable &&
+    Number.isFinite(vol) &&
+    vol >= volumeMinimum &&
+    vol <= volumeMaximum;
   const hasFunds = account != null && freeMargin + 1e-8 >= requiredCash;
 
   useEffect(() => {
@@ -273,7 +297,9 @@ export function TradePanel({
       return;
     }
     if (!hasValidVolume) {
-      setValidationError("Volume must be between 0.01 and 100 lots.");
+      setValidationError(leverage?.lots.available
+        ? `Volume must be between ${volumeMinimum} and ${volumeMaximum} lots for ${instrument.category}.`
+        : `Lot limits are not configured for ${instrument.category}. Contact support.`);
       return;
     }
     if (!hasFunds) {
@@ -541,6 +567,11 @@ export function TradePanel({
 
       {/* ── Volume ─────────────────────────────────────────────────────────── */}
       <div className="space-y-3 px-4 pb-4">
+        {leverageStatus === "ready" && !volumeRangeAvailable && (
+          <Alert tone="err">
+            No valid lot size is available for {instrument.category} under the configured class and account limits. Contact an administrator.
+          </Alert>
+        )}
         <div className="flex items-center justify-between gap-3">
           <label htmlFor={volumeId} className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Volume (lots)</label>
           <span className="rounded-md bg-brand-soft px-2.5 py-1 text-(length:--term-text-xs) font-semibold tabular-nums text-brand">
@@ -553,8 +584,9 @@ export function TradePanel({
             type="number"
             inputMode="decimal"
             step="0.01"
-            min={LOT_VOLUME_MIN}
-            max={LOT_VOLUME_MAX}
+            min={volumeMinimum}
+            max={volumeSliderMaximum}
+            disabled={!volumeRangeAvailable}
             value={volume}
             onChange={(e) => updateVolumeFromInput(e.target.value)}
             aria-describedby={volumeHintId}
@@ -571,7 +603,7 @@ export function TradePanel({
             thumbClassName="size-4 border-2 border-canvas bg-brand shadow-md ring-2 ring-brand/25 transition-transform duration-150 hover:scale-110 focus-visible:ring-4 focus-visible:ring-brand/35"
             markers={
               <div aria-hidden className="pointer-events-none absolute inset-x-2 top-1/2 z-10 h-0 -translate-y-1/2">
-                {LOT_VOLUME_SLIDER_MARKERS.map(({ label, position }) => (
+                {volumeMarkers.map(({ label, position }) => (
                   <span
                     key={label}
                     className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-canvas ring-1 ring-border"
@@ -584,6 +616,7 @@ export function TradePanel({
             max={LOT_VOLUME_SLIDER_MAX}
             step={1}
             value={[volumeSliderPosition]}
+            disabled={!volumeRangeAvailable}
             onValueChange={(value) => {
               if (value[0] != null) updateVolumeFromSlider(value[0]);
             }}
@@ -596,24 +629,19 @@ export function TradePanel({
               if (direction === null) return;
               event.preventDefault();
               event.stopPropagation();
-              updateVolumeFromInput(nextLotVolume(Number.isFinite(vol) ? vol : sliderVolume, direction).toFixed(2));
+              updateVolumeFromInput(nextLotVolume(
+                Number.isFinite(vol) ? vol : sliderVolume,
+                direction,
+                volumeMinimum,
+                volumeSliderMaximum,
+              ).toFixed(2));
             }}
           />
           <div aria-hidden className="relative mx-2 h-4 text-[10px] font-medium tabular-nums text-text-faint">
-            {LOT_VOLUME_SLIDER_MARKERS.map(({ label, position }) => (
+            {volumeMarkers.map(({ label, position }, index) => (
               <span
                 key={label}
-                className={`absolute top-0 ${
-                  position === 0
-                    ? "left-0"
-                    : position === LOT_VOLUME_SLIDER_MAX
-                      ? "right-0"
-                      : position === 500
-                        ? "-translate-x-full"
-                        : position === 750
-                          ? ""
-                          : "-translate-x-1/2"
-                }`}
+                className={`absolute top-0 ${index === 0 ? "left-0" : index === volumeMarkers.length - 1 ? "right-0" : "-translate-x-1/2"}`}
                 style={position > 0 && position < LOT_VOLUME_SLIDER_MAX
                   ? { left: `${(position / LOT_VOLUME_SLIDER_MAX) * 100}%` }
                   : undefined}
@@ -622,8 +650,8 @@ export function TradePanel({
               </span>
             ))}
           </div>
-          <p id={volumeHintId} className="text-[10px] leading-relaxed text-text-faint">
-            0.01–0.1 by 0.01 · 0.1–10 by 0.1 · 10–100 by 1 lot
+          <p id={volumeHintId} className="text-[8px] leading-relaxed text-text-faint">
+            {volumeMinimum}–{volumeMaximum} lots · default {volumeDefaultLabel} · steps: 0.01 below 0.1, 0.1 below 10, then 1
           </p>
           <ChipGroup
             ariaLabel="Quick volume select"
@@ -632,7 +660,7 @@ export function TradePanel({
             size="sm"
             value={selectedVolume}
             onChange={updateVolumeFromInput}
-            options={[0.01, 0.1, 1, 9, 10, 100].map((v) => ({ value: v.toFixed(2), label: v }))}
+            options={volumePresets.map((value) => ({ value: value.toFixed(2), label: Number(value.toFixed(2)) }))}
           />
         </div>
       </div>

@@ -7,6 +7,7 @@ import {
   leverageMaximumForCategory,
   validateLeveragePolicyConfiguration,
 } from "@/server/leverage";
+import { validateLotSizePolicyConfiguration } from "@/server/riskPolicy";
 import {
   canReviewChangeDomain,
   permissionsForRoles,
@@ -118,6 +119,10 @@ export async function createAdminChangeRequest(input: {
   }
   if (change.action === "UPDATE_RISK_RULE" && change.payload.code === "LEVERAGE_POLICY") {
     const error = validateLeveragePolicyConfiguration(change.payload.configuration);
+    if (error) throw new AdminChangeError(error, 400);
+  }
+  if (change.action === "UPDATE_RISK_RULE" && change.payload.code === "MAX_ORDER_VOLUME") {
+    const error = validateLotSizePolicyConfiguration(change.payload.configuration);
     if (error) throw new AdminChangeError(error, 400);
   }
   if (change.action === "UPDATE_INSTRUMENT" && change.entityId.toUpperCase() !== change.payload.symbol) {
@@ -245,6 +250,10 @@ async function executeChange(
             );
           }
         }
+      }
+      if (payload.code === "MAX_ORDER_VOLUME") {
+        const error = validateLotSizePolicyConfiguration(payload.configuration);
+        if (error) throw new AdminChangeError(error, 400);
       }
       await tx.riskRule.upsert({
         where: { code: payload.code },

@@ -34,7 +34,7 @@ import { RecordList, RecordStatusChip, type RecordSort } from "@/components/ui/R
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/badge";
-import { ArrowDown, ArrowDownToLine, ArrowLeftRight, ArrowUp, ArrowUpFromLine, Ban, Braces, CandlestickChart, CheckCircle2, Coins, DollarSign, Download, FileText, LifeBuoy, Percent, RefreshCw, ScrollText, Server, ShieldAlert, SlidersHorizontal, Tag, TrendingDown, TrendingUp, TriangleAlert, UserRound } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowLeftRight, ArrowUp, ArrowUpFromLine, Ban, CandlestickChart, CheckCircle2, Coins, DollarSign, Download, FileText, LifeBuoy, Percent, RefreshCw, ScrollText, Server, ShieldAlert, SlidersHorizontal, Tag, TrendingDown, TrendingUp, TriangleAlert, UserRound } from "lucide-react";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { SymbolLink } from "@/components/trade/SymbolLink";
 import { Label } from "@/components/ui/label";
@@ -2335,6 +2335,7 @@ function ChangeRequestComposer({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [riskPolicyReady, setRiskPolicyReady] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -2368,7 +2369,10 @@ function ChangeRequestComposer({
       <div className="grid gap-3 md:grid-cols-2">
         <div>
           <Label htmlFor="change-action" className="text-xs font-medium text-muted-foreground">Change type</Label>
-          <Select value={action} onValueChange={(value) => setAction(value as ChangeAction)}>
+          <Select value={action} onValueChange={(value) => {
+            setAction(value as ChangeAction);
+            setRiskPolicyReady(false);
+          }}>
             <SelectTrigger id="change-action" className="mt-1 h-9 w-full" startIcon={<ClipboardCheck size={13} strokeWidth={2} aria-hidden />}>
               <SelectValue />
             </SelectTrigger>
@@ -2383,10 +2387,10 @@ function ChangeRequestComposer({
         </div>
       </div>
       {(action === "ASSIGN_ROLE" || action === "REVOKE_ROLE") && <RoleChangeFields userId={prefill?.userId} label={prefill?.label} />}
-      {action === "UPDATE_RISK_RULE" && <RiskChangeFields />}
+      {action === "UPDATE_RISK_RULE" && <RiskChangeFields onSettingsReady={setRiskPolicyReady} />}
       {action === "UPDATE_INSTRUMENT" && <InstrumentChangeFields />}
       {error && <Alert tone="err" className="mt-3">{error}</Alert>}
-      <Button type="submit" loading={busy} loadingLabel="Creating change request" className="mt-3 bg-primary text-primary-foreground">Submit for approval</Button>
+      <Button type="submit" loading={busy} disabled={busy || (action === "UPDATE_RISK_RULE" && !riskPolicyReady)} loadingLabel="Creating change request" className="mt-3 bg-primary text-primary-foreground">Submit for approval</Button>
     </form>
   );
 }
@@ -2411,25 +2415,135 @@ function RoleChangeFields({ userId, label }: { userId?: string; label?: string }
   );
 }
 
-function RiskChangeFields() {
+function riskConfigValue(
+  configuration: unknown,
+  section: string,
+  category: string,
+  fallback: string,
+  field?: string,
+): string {
+  const root = configuration && typeof configuration === "object" && !Array.isArray(configuration)
+    ? configuration as Record<string, unknown>
+    : null;
+  const sectionValue = root?.[section];
+  const classValue = category && sectionValue && typeof sectionValue === "object" && !Array.isArray(sectionValue)
+    ? (sectionValue as Record<string, unknown>)[category]
+    : sectionValue;
+  const value = field && classValue && typeof classValue === "object" && !Array.isArray(classValue)
+    ? (classValue as Record<string, unknown>)[field]
+    : classValue;
+  return typeof value === "number" || typeof value === "string" ? String(value) : fallback;
+}
+
+function RiskChangeFields({ onSettingsReady }: { onSettingsReady: (ready: boolean) => void }) {
+  const [policyType, setPolicyType] = useState<"LEVERAGE_POLICY" | "MAX_ORDER_VOLUME" | "CUSTOM">("LEVERAGE_POLICY");
+  const riskSettings = useResource<{
+    rules: Array<{
+      code: string;
+      name: string;
+      description: string;
+      severity: string;
+      enabled: boolean;
+      configuration: unknown;
+    }>;
+  }>("/api/admin/risk", 0);
+  useEffect(() => {
+    onSettingsReady(!riskSettings.loading && !riskSettings.error);
+  }, [onSettingsReady, riskSettings.error, riskSettings.loading]);
+  const categories = ["FOREX", "CRYPTO", "COMMODITY", "INDEX", "STOCK"] as const;
+  const leverageRule = riskSettings.data?.rules.find((rule) => rule.code === "LEVERAGE_POLICY");
+  const lotRule = riskSettings.data?.rules.find((rule) => rule.code === "MAX_ORDER_VOLUME");
+  const selectedRule = policyType === "LEVERAGE_POLICY" ? leverageRule : policyType === "MAX_ORDER_VOLUME" ? lotRule : undefined;
+  const leverageDefaults: Record<(typeof categories)[number], string> = {
+    FOREX: riskConfigValue(leverageRule?.configuration, "defaults", "FOREX", "1"),
+    CRYPTO: riskConfigValue(leverageRule?.configuration, "defaults", "CRYPTO", "1"),
+    COMMODITY: riskConfigValue(leverageRule?.configuration, "defaults", "COMMODITY", "1"),
+    INDEX: riskConfigValue(leverageRule?.configuration, "defaults", "INDEX", "1"),
+    STOCK: riskConfigValue(leverageRule?.configuration, "defaults", "STOCK", "1"),
+  };
+  const leverageMaximums: Record<(typeof categories)[number], string> = {
+    FOREX: riskConfigValue(leverageRule?.configuration, "maximums", "FOREX", "100"),
+    CRYPTO: riskConfigValue(leverageRule?.configuration, "maximums", "CRYPTO", "100"),
+    COMMODITY: riskConfigValue(leverageRule?.configuration, "maximums", "COMMODITY", "25"),
+    INDEX: riskConfigValue(leverageRule?.configuration, "maximums", "INDEX", "25"),
+    STOCK: riskConfigValue(leverageRule?.configuration, "maximums", "STOCK", "100"),
+  };
+  const lotLimitValue = (category: (typeof categories)[number], key: string, fallback: string) =>
+    riskConfigValue(lotRule?.configuration, "lotLimits", category, fallback, key);
+
+  if (riskSettings.loading) {
+    return <p className="mt-3 text-xs text-muted-foreground">Loading current class policies…</p>;
+  }
+  if (riskSettings.error) {
+    return (
+      <Alert tone="err" className="mt-3">
+        Could not load the current class policies: {riskSettings.error}
+        <Button type="button" size="sm" variant="outline" className="ml-2" onClick={() => void riskSettings.refresh()}>
+          Retry
+        </Button>
+      </Alert>
+    );
+  }
+
   return (
     <div className="mt-3 grid gap-3 md:grid-cols-3">
-      <FieldInput name="code" label="Rule code" defaultValue="LEVERAGE_POLICY" placeholder="MAX_ORDER_VOLUME" required startIcon={<ShieldAlert size={13} strokeWidth={2} aria-hidden />} />
-      <FieldInput name="name" label="Rule name" defaultValue="Leverage default policy" required startIcon={<Tag size={13} strokeWidth={2} aria-hidden />} />
+      <Label className="text-xs">Policy
+        <NativeSelect
+          name="policyType"
+          className="mt-1"
+          value={policyType}
+          onChange={(event) => setPolicyType(event.target.value as typeof policyType)}
+        >
+          <option value="LEVERAGE_POLICY">Asset-class leverage</option>
+          <option value="MAX_ORDER_VOLUME">Asset-class lot limits</option>
+          <option value="CUSTOM">Custom risk rule</option>
+        </NativeSelect>
+      </Label>
+      {policyType === "CUSTOM" && (
+        <FieldInput key={`${policyType}-code`} name="code" label="Rule code" placeholder="STALE_QUOTE_BLOCK" required startIcon={<ShieldAlert size={13} strokeWidth={2} aria-hidden />} />
+      )}
+      <FieldInput key={`${policyType}-name`} name="name" label="Rule name" defaultValue={selectedRule?.name ?? "Asset-class trading policy"} required startIcon={<Tag size={13} strokeWidth={2} aria-hidden />} />
       <Label className="text-xs">Severity
-        <NativeSelect name="severity" className="mt-1" defaultValue="WARNING">
+        <NativeSelect key={`${policyType}-severity`} name="severity" className="mt-1" defaultValue={selectedRule?.severity ?? "WARNING"}>
           <option>INFO</option><option>WARNING</option><option>BLOCKING</option>
         </NativeSelect>
       </Label>
-      <FieldInput name="description" label="Description" defaultValue="Class and instrument defaults and maximum leverage ratios" required startIcon={<FileText size={13} strokeWidth={2} aria-hidden />} />
-      <FieldInput
-        name="configuration"
-        label="Configuration JSON"
-        defaultValue='{"defaults":{"FOREX":"1","CRYPTO":"1","COMMODITY":"1","INDEX":"1","STOCK":"1"},"maximums":{"FOREX":"100","CRYPTO":"100","COMMODITY":"25","INDEX":"25","STOCK":"100"}}'
-        required
-        startIcon={<Braces size={13} strokeWidth={2} aria-hidden />}
-      />
-      <Label className="flex items-center gap-2 self-end pb-2 text-xs"><Checkbox name="enabled" defaultChecked /> Enabled</Label>
+      <FieldInput key={`${policyType}-description`} name="description" label="Description" defaultValue={selectedRule?.description ?? "Configured leverage and lot limits by asset class"} required startIcon={<FileText size={13} strokeWidth={2} aria-hidden />} />
+      {policyType === "LEVERAGE_POLICY" && (
+        <div className="grid gap-3 md:col-span-3 md:grid-cols-3">
+          {categories.map((category) => (
+            <div key={category} className="grid grid-cols-2 gap-2 rounded-md border border-border p-3">
+              <p className="col-span-2 text-xs font-semibold">{category}</p>
+              <FieldInput name={`leverageDefault_${category}`} label="Default leverage (x)" type="number" step="0.01" min="1" defaultValue={leverageDefaults[category]} required />
+              <FieldInput name={`leverageMaximum_${category}`} label="Maximum leverage (x)" type="number" step="0.01" min="1" defaultValue={leverageMaximums[category]} required />
+            </div>
+          ))}
+        </div>
+      )}
+      {policyType === "MAX_ORDER_VOLUME" && (
+        <>
+          <FieldInput name="policyMaxLots" label="Platform maximum lots/order" type="number" step="0.01" min="0.01" max="100" defaultValue={riskConfigValue(lotRule?.configuration, "maxLots", "", "100")} required startIcon={<SlidersHorizontal size={13} strokeWidth={2} aria-hidden />} />
+          <div className="grid gap-3 md:col-span-3 md:grid-cols-3">
+            {categories.map((category) => (
+              <div key={category} className="grid grid-cols-3 gap-2 rounded-md border border-border p-3">
+                <p className="col-span-3 text-xs font-semibold">{category}</p>
+                <FieldInput name={`minimumLots_${category}`} label="Minimum" type="number" step="0.01" min="0.01" max="100" defaultValue={lotLimitValue(category, "minimumLots", "0.01")} required />
+                <FieldInput name={`maximumLots_${category}`} label="Maximum" type="number" step="0.01" min="0.01" max="100" defaultValue={lotLimitValue(category, "maximumLots", "100")} required />
+                <FieldInput name={`defaultLots_${category}`} label="Default" type="number" step="0.01" min="0.01" max="100" defaultValue={lotLimitValue(category, "defaultLots", "0.1")} required />
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground md:col-span-3">
+            The ticket uses each class&apos;s minimum, default, and maximum. Account/group limits and the platform maximum can further reduce the available range; the order API enforces the same bounds.
+          </p>
+        </>
+      )}
+      {policyType === "CUSTOM" && (
+        <Label className="text-xs md:col-span-3">Configuration JSON
+          <Textarea name="configuration" className="mt-1 min-h-24 font-mono text-xs" required defaultValue="{}" />
+        </Label>
+      )}
+      <Label key={`${policyType}-enabled`} className="flex items-center gap-2 self-end pb-2 text-xs"><Checkbox name="enabled" defaultChecked={selectedRule?.enabled ?? true} /> Enabled</Label>
     </div>
   );
 }
@@ -2479,9 +2593,30 @@ function buildChangeRequest(action: ChangeAction, form: FormData): Record<string
     return { action, domain: "ACCESS", entityType: "User", entityId: userId, payload: { userId, role: text("role"), reason: text("reason") } };
   }
   if (action === "UPDATE_RISK_RULE") {
-    const code = text("code").toUpperCase();
+    const policyType = text("policyType");
+    const code = policyType === "CUSTOM" ? text("code").toUpperCase() : policyType;
     let configuration: unknown;
-    try { configuration = JSON.parse(text("configuration")); } catch { throw new Error("Risk configuration must be valid JSON."); }
+    if (policyType === "LEVERAGE_POLICY") {
+      const defaults: Record<string, string> = {};
+      const maximums: Record<string, string> = {};
+      for (const category of ["FOREX", "CRYPTO", "COMMODITY", "INDEX", "STOCK"]) {
+        defaults[category] = text(`leverageDefault_${category}`);
+        maximums[category] = text(`leverageMaximum_${category}`);
+      }
+      configuration = { defaults, maximums };
+    } else if (policyType === "MAX_ORDER_VOLUME") {
+      const lotLimits: Record<string, { minimumLots: string; maximumLots: string; defaultLots: string }> = {};
+      for (const category of ["FOREX", "CRYPTO", "COMMODITY", "INDEX", "STOCK"]) {
+        lotLimits[category] = {
+          minimumLots: text(`minimumLots_${category}`),
+          maximumLots: text(`maximumLots_${category}`),
+          defaultLots: text(`defaultLots_${category}`),
+        };
+      }
+      configuration = { maxLots: text("policyMaxLots"), lotLimits };
+    } else {
+      try { configuration = JSON.parse(text("configuration")); } catch { throw new Error("Risk configuration must be valid JSON."); }
+    }
     return {
       action,
       domain: "RISK",

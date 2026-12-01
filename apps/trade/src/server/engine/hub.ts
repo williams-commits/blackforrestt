@@ -12,7 +12,11 @@ import { Prisma } from "@prisma/client";
 import { prisma, withSerializableRetry } from "../db";
 import { userMutationMutex } from "../locks";
 import { isUserBlocked } from "../reconciliation";
-import { loadTradingRiskPolicy } from "../riskPolicy";
+import {
+  configuredMaxPositionLots,
+  effectiveLotSizeLimits,
+  loadTradingRiskPolicy,
+} from "../riskPolicy";
 import { leverageForOrder, LeverageSettingsError, resolveEffectiveLeverage } from "../leverage";
 import { resolveUserSettings } from "../userSettings";
 import { marketHoursForSymbol, type MarketHoursState } from "../../lib/marketHours";
@@ -114,7 +118,6 @@ const DEFAULT_PERSIST_EVERY_TICKS = 5;
 const STOP_OUT_LEVEL = 50;
 const MAX_STOP_OUT_CLOSES_PER_PASS = 100;
 const MIN_POSITION_LOTS = 0.01;
-const DEFAULT_MAX_POSITION_LOTS = 100;
 
 export interface OpenPositionInput {
   userId: string;
@@ -818,9 +821,20 @@ class Hub {
       if (!userSettings.trading.allowedCategories.includes(state.category)) {
         throw new TradingError(`Trading ${state.category} instruments is not enabled for this account.`, "BLOCKED");
       }
-      const effectiveMaxLots = Math.min(userSettings.trading.maxOrderLots, policy.maxOrderLots);
-      if (input.volume > effectiveMaxLots) {
-        throw new TradingError(`Order volume exceeds the ${effectiveMaxLots}-lot limit.`, "BLOCKED");
+      const lotLimits = effectiveLotSizeLimits(
+        policy.lotLimits[state.category],
+        userSettings.trading.maxOrderLots,
+        policy.maxOrderLots,
+        configuredMaxPositionLots(),
+      );
+      if (!lotLimits.available) {
+        throw new TradingError(`Order volume is unavailable for ${state.category} under the configured lot limits.`, "BLOCKED");
+      }
+      if (input.volume < lotLimits.minimumLots || input.volume > lotLimits.maximumLots) {
+        throw new TradingError(
+          `Order volume must be between ${lotLimits.minimumLots} and ${lotLimits.maximumLots} lots for ${state.category}.`,
+          "BLOCKED",
+        );
       }
       const executableQuote = this.quoteFor(state);
       const staleDecision = staleQuoteDecision(
@@ -953,6 +967,21 @@ class Hub {
             ) {
               throw new TradingError("Leverage settings changed while the order was being placed. Review the ticket and retry.", "CONFLICT");
             }
+          }
+
+          const currentTradingPolicy = await loadTradingRiskPolicy(tx);
+          const currentLotLimits = effectiveLotSizeLimits(
+            currentTradingPolicy.lotLimits[state.category],
+            userSettings.trading.maxOrderLots,
+            currentTradingPolicy.maxOrderLots,
+            configuredMaxPositionLots(),
+          );
+          if (
+            !currentLotLimits.available ||
+            input.volume < currentLotLimits.minimumLots ||
+            input.volume > currentLotLimits.maximumLots
+          ) {
+            throw new TradingError("Lot-size settings changed while the order was being placed. Review the ticket and retry.", "CONFLICT");
           }
 
           const balances = await userLedgerBalances(tx, input.userId, "USD");
@@ -1854,8 +1883,7 @@ class Hub {
   }
 
   private validateOpenInput(input: OpenPositionInput, entryRate: number): void {
-    const maxLots = Number(process.env.MAX_POSITION_LOTS ?? DEFAULT_MAX_POSITION_LOTS);
-    const effectiveMax = Number.isFinite(maxLots) && maxLots > 0 ? maxLots : DEFAULT_MAX_POSITION_LOTS;
+    const effectiveMax = configuredMaxPositionLots();
     if (!Number.isFinite(input.volume) || input.volume < MIN_POSITION_LOTS || input.volume > effectiveMax) {
       throw new TradingError(
         `Volume must be between ${MIN_POSITION_LOTS} and ${effectiveMax} lots.`,

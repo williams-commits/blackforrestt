@@ -111,6 +111,10 @@ per lot), leverage enablement, and optional default/maximum overrides live on
 its class default unless an instrument default overrides it. Traders may adjust
 leverage on the CFD order ticket for that order only; the slider value is
 bounded by the effective maximum and is never persisted as a user preference.
+Class-level minimum, maximum, and default order volumes live in the approved
+`MAX_ORDER_VOLUME` rule. The ticket resolves these per instrument category,
+then reduces the maximum by the applicable account/group and platform caps;
+the order engine enforces the same range.
 CFD exposure and P/L use contract units: signed price
 movement × lots × contract size × quote-currency-to-USD conversion. Margin
 uses the corresponding entry notional divided by the order's leverage; disabling

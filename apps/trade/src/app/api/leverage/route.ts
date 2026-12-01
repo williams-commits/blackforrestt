@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { resolveUserId } from "@/server/db";
+import { prisma, resolveUserId } from "@/server/db";
 import {
   LeverageSettingsError,
   resolveEffectiveLeverage,
 } from "@/server/leverage";
 import { hub } from "@/server/engine/hub";
+import { resolveUserSettings } from "@/server/userSettings";
+import {
+  configuredMaxPositionLots,
+  effectiveLotSizeLimits,
+  loadTradingRiskPolicy,
+} from "@/server/riskPolicy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,17 +32,31 @@ export async function GET(request: Request) {
   try {
     const symbol = new URL(request.url).searchParams.get("symbol")?.trim().toUpperCase();
     if (!symbol) return NextResponse.json({ error: "Instrument symbol is required." }, { status: 400 });
-    const effective = await resolveEffectiveLeverage(symbol);
+    const [effective, instrument, userSettings, riskPolicy] = await Promise.all([
+      resolveEffectiveLeverage(symbol),
+      prisma.instrument.findUnique({ where: { symbol }, select: { category: true } }),
+      resolveUserSettings(userId),
+      loadTradingRiskPolicy(),
+    ]);
+    if (!instrument) return NextResponse.json({ error: "Instrument not found." }, { status: 404 });
     const quoteToAccountRate = hub.quoteToAccountRate(symbol);
     const conversionAvailable = quoteToAccountRate != null && Number.isFinite(quoteToAccountRate) && quoteToAccountRate > 0;
+    const lots = effectiveLotSizeLimits(
+      riskPolicy.lotLimits[instrument.category],
+      userSettings.trading.maxOrderLots,
+      riskPolicy.maxOrderLots,
+      configuredMaxPositionLots(),
+    );
     return NextResponse.json({
       symbol,
+      category: instrument.category,
       enabled: effective.enabled,
       default: effective.default?.toNumber() ?? null,
       maximum: effective.maximum?.toNumber() ?? null,
       contractSize: effective.contractSize?.toNumber() ?? null,
       quoteToAccountRate,
       conversionAvailable,
+      lots,
     });
   } catch (error) {
     if (error instanceof LeverageSettingsError) {

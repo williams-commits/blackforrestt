@@ -5,6 +5,7 @@ import {
   LOT_VOLUME_SLIDER_MARKERS,
   LOT_VOLUME_SLIDER_MAX,
   lotVolumeFromSliderPosition,
+  lotVolumeSliderMarkers,
   lotVolumeToSliderPosition,
   nextLotVolume,
 } from "../src/lib/lotVolumeScale.js";
@@ -75,4 +76,22 @@ test("keyboard volume steps follow the active lot tier and exact transitions", (
   assert.equal(nextLotVolume(10, -1), 9.9);
   assert.equal(nextLotVolume(10, 1), 11);
   assert.equal(nextLotVolume(100, 1), 100);
+});
+
+test("class lot bounds re-scale the slider and expose only in-range anchors", () => {
+  const markers = lotVolumeSliderMarkers(0.01, 10);
+  assert.deepEqual(markers.map(({ volume }) => volume), [0.01, 0.1, 9, 10]);
+  assert.deepEqual(markers.map(({ position }) => position), [0, 1000 / 3, 2000 / 3, 1000]);
+  assert.equal(lotVolumeFromSliderPosition(1_000, 0.01, 10), 10);
+  assert.equal(lotVolumeFromSliderPosition(0, 0.01, 10), 0.01);
+  assert.equal(lotVolumeToSliderPosition(25, 0.01, 10), 1_000);
+});
+
+test("class lot bounds constrain input and keyboard volume changes", () => {
+  assert.equal(nextLotVolume(2, 1, 0.5, 5), 2.1);
+  assert.equal(nextLotVolume(5, 1, 0.5, 5), 5);
+  assert.equal(nextLotVolume(0.5, -1, 0.5, 5), 0.5);
+  assert.equal(lotVolumeToSliderPosition(0.01, 0.5, 5), 0);
+  assert.equal(lotVolumeFromSliderPosition(1_000, 0.5, 5), 5);
+  assert.throws(() => lotVolumeFromSliderPosition(0, 1, 0.5), RangeError);
 });

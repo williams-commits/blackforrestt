@@ -7,7 +7,7 @@
  *   3. Global defaults (env vars + risk rules — the existing platform config)
  *
  * Settings are stored as JSON with a nested structure:
- *   { trading: {...}, deposits: {...}, withdrawals: {...}, pnl: {...}, balance: {...} }
+ *   { trading: { ..., leverageByCategory: {...} }, deposits: {...}, withdrawals: {...}, pnl: {...}, balance: {...} }
  *
  * Missing fields at any layer fall through to the next layer. This means a
  * group or profile can override just one field (e.g. spreadMarkupPips) without
@@ -21,6 +21,14 @@ import { validateDepositAddress } from "@/lib/paymentNetworks";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+export const LEVERAGE_ASSET_CLASSES = ["FOREX", "CRYPTO", "COMMODITY", "INDEX", "STOCK"] as const;
+export type LeverageAssetClass = (typeof LEVERAGE_ASSET_CLASSES)[number];
+
+export interface TradingLeverageOverride {
+  leverageDefault?: number | null;
+  leverageMax?: number | null;
+}
+
 export interface TradingSettings {
   enabled?: boolean;
   allowedCategories?: string[];
@@ -28,6 +36,7 @@ export interface TradingSettings {
   marginWarningPercent?: number;
   leverageDefault?: number | null;
   leverageMax?: number | null;
+  leverageByCategory?: Partial<Record<LeverageAssetClass, TradingLeverageOverride>>;
 }
 
 export interface DepositSettings {
@@ -128,6 +137,31 @@ export function validateUserTradingLeverageOverrides(settings: unknown): string 
   ) {
     return "Default leverage cannot exceed the maximum leverage override.";
   }
+
+  if (trading.leverageByCategory == null) return null;
+  const classes = settingsRecord(trading.leverageByCategory);
+  if (!classes) return "Asset-class leverage overrides must be an object.";
+  for (const [category, value] of Object.entries(classes)) {
+    if (!LEVERAGE_ASSET_CLASSES.includes(category as LeverageAssetClass)) {
+      return `Unsupported leverage asset class: ${category}.`;
+    }
+    const overrides = settingsRecord(value);
+    if (!overrides) return `${category} leverage overrides must be an object.`;
+    for (const [field, label] of [["leverageDefault", "Default"], ["leverageMax", "Maximum"]] as const) {
+      const override = overrides[field];
+      if (override == null) continue;
+      if (typeof override !== "number" || !Number.isFinite(override) || override < 1 || override > 500) {
+        return `${category} ${label.toLowerCase()} leverage must be between 1x and 500x.`;
+      }
+    }
+    if (
+      typeof overrides.leverageDefault === "number" &&
+      typeof overrides.leverageMax === "number" &&
+      overrides.leverageDefault > overrides.leverageMax
+    ) {
+      return `${category} default leverage cannot exceed its maximum leverage override.`;
+    }
+  }
   return null;
 }
 
@@ -140,6 +174,7 @@ export interface ResolvedSettings {
     marginWarningPercent: number;
     leverageDefault: number | null;
     leverageMax: number | null;
+    leverageByCategory: Partial<Record<LeverageAssetClass, TradingLeverageOverride>>;
   };
   deposits: {
     uiEnabled: boolean;
@@ -182,6 +217,7 @@ function getGlobalDefaults(): ResolvedSettings {
       marginWarningPercent: 125,
       leverageDefault: null,
       leverageMax: null,
+      leverageByCategory: {},
     },
     deposits: {
       uiEnabled: (process.env.DEPOSIT_UI_ENABLED ?? "true").toLowerCase() !== "false",
@@ -224,6 +260,18 @@ function getGlobalDefaults(): ResolvedSettings {
 // ─── Merge logic ─────────────────────────────────────────────────────────────
 
 /** Deep-merge a partial config layer onto a resolved baseline. */
+function mergeLeverageByCategory(
+  base: Partial<Record<LeverageAssetClass, TradingLeverageOverride>>,
+  layer: Partial<Record<LeverageAssetClass, TradingLeverageOverride>> | undefined,
+): Partial<Record<LeverageAssetClass, TradingLeverageOverride>> {
+  const merged = { ...base };
+  for (const category of LEVERAGE_ASSET_CLASSES) {
+    const overrides = layer?.[category];
+    if (overrides) merged[category] = { ...base[category], ...overrides };
+  }
+  return merged;
+}
+
 function applyLayer(base: ResolvedSettings, layer: UserSettingsConfig | null): ResolvedSettings {
   if (!layer) return base;
   return {
@@ -234,6 +282,10 @@ function applyLayer(base: ResolvedSettings, layer: UserSettingsConfig | null): R
       marginWarningPercent: layer.trading?.marginWarningPercent ?? base.trading.marginWarningPercent,
       leverageDefault: layer.trading?.leverageDefault ?? base.trading.leverageDefault,
       leverageMax: layer.trading?.leverageMax ?? base.trading.leverageMax,
+      leverageByCategory: mergeLeverageByCategory(
+        base.trading.leverageByCategory,
+        layer.trading?.leverageByCategory,
+      ),
     },
     deposits: {
       uiEnabled: layer.deposits?.uiEnabled ?? base.deposits.uiEnabled,

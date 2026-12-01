@@ -851,15 +851,15 @@ class Hub {
         const message = staleDecision.reason === "MARKET_CLOSED"
           ? `The ${state.symbol} market is closed. New orders resume at the next session.`
           : staleDecision.reason === "ACK_REQUIRED"
-            ? "The quote is stale. Acknowledge the stale-price risk before placing this order."
-            : "No previous valid quote is available. Wait for market data to recover.";
+            ? "Quote is stale. Confirm the last price before placing this order."
+            : "No quote is available. Wait for live data.";
         throw new TradingError(
           message,
           staleDecision.reason === "ACK_REQUIRED" ? "STALE_QUOTE_ACK_REQUIRED" : "BLOCKED",
         );
       }
       if (!staleDecision.useStalePrice && Date.now() - executableQuote.time > policy.maxQuoteAgeMs) {
-        throw new TradingError("The executable quote is stale. Wait for market data to recover.", "BLOCKED");
+        throw new TradingError("Quote is stale. Wait for live data.", "BLOCKED");
       }
 
       // Apply spread markup per user/group + commission override.
@@ -889,7 +889,7 @@ class Hub {
         );
       }
       const leverageSettings = input.type === "CFD"
-        ? applyUserLeverageOverrides(await resolveEffectiveLeverage(symbol), userSettings.trading)
+        ? applyUserLeverageOverrides(await resolveEffectiveLeverage(symbol), userSettings.trading, state.category)
         : null;
       if (leverageSettings?.contractSize && !leverageSettings.contractSize.eq(cfg.contractSize)) {
         throw new TradingError("Instrument contract terms changed. Refresh the terminal and retry.", "CONFLICT");
@@ -954,6 +954,7 @@ class Hub {
             const currentLeverage = applyUserLeverageOverrides(
               await resolveEffectiveLeverage(symbol, tx),
               userSettings.trading,
+              state.category,
             );
             let currentOrderLeverage: Prisma.Decimal | null;
             try {
@@ -1303,8 +1304,8 @@ class Hub {
         const message = staleDecision.reason === "MARKET_CLOSED"
           ? "This position cannot be closed while its market is closed."
           : staleDecision.reason === "ACK_REQUIRED"
-            ? "The quote is stale. Acknowledge the stale-price risk before closing this position."
-            : "No previous valid quote is available. Wait for market data to recover.";
+            ? "Quote is stale. Confirm the last mark before closing this position."
+            : "No quote is available. Wait for live data.";
         throw new TradingError(
           message,
           staleDecision.reason === "ACK_REQUIRED" ? "STALE_QUOTE_ACK_REQUIRED" : "BLOCKED",

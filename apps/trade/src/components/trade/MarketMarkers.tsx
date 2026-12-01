@@ -118,7 +118,7 @@ export function MarketMarkers({
               <div className="flex items-start gap-2">
                 <CircleHelp size={14} strokeWidth={1.8} aria-hidden className="mt-0.5 shrink-0 text-text-faint" />
                 <p className="text-[11px] leading-relaxed text-text-faint">
-                  This feed provides best bid and ask price.
+                  Best bid and ask prices.
                 </p>
               </div>
             </div>
@@ -130,8 +130,8 @@ export function MarketMarkers({
         ) : (
           <UnavailableState
             message={marketDataConnected
-              ? "Waiting for a fresh quote for this instrument."
-              : "Order book unavailable while market data is disconnected."}
+              ? "Waiting for a quote."
+              : "Feed offline. Order book unavailable."}
           />
         )}
       </section>

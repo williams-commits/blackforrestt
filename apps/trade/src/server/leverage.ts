@@ -1,5 +1,6 @@
 import { Prisma, type InstrumentCategory } from "@prisma/client";
 import { prisma } from "@/server/db";
+import type { TradingLeverageOverride } from "./userSettings";
 
 export const LEVERAGE_CATEGORIES = [
   "FOREX",
@@ -38,6 +39,7 @@ export interface EffectiveLeverage {
 export interface UserLeverageOverrides {
   leverageDefault?: number | null;
   leverageMax?: number | null;
+  leverageByCategory?: Partial<Record<InstrumentCategory, TradingLeverageOverride>>;
 }
 
 export class LeverageSettingsError extends Error {
@@ -171,11 +173,19 @@ export async function resolveEffectiveLeverage(
 export function applyUserLeverageOverrides(
   settings: EffectiveLeverage,
   overrides: UserLeverageOverrides,
+  category?: InstrumentCategory,
 ): EffectiveLeverage {
   if (!settings.enabled || settings.default == null || settings.maximum == null) return settings;
-  const requestedMaximum = ratioValue(overrides.leverageMax) ?? settings.maximum;
+  const classOverrides = category ? overrides.leverageByCategory?.[category] : undefined;
+  const overrideFor = (field: keyof TradingLeverageOverride) => {
+    if (classOverrides && Object.prototype.hasOwnProperty.call(classOverrides, field)) {
+      return classOverrides[field] ?? undefined;
+    }
+    return overrides[field] ?? undefined;
+  };
+  const requestedMaximum = ratioValue(overrideFor("leverageMax")) ?? settings.maximum;
   const maximum = Prisma.Decimal.min(settings.maximum, requestedMaximum);
-  const requestedDefault = ratioValue(overrides.leverageDefault) ?? settings.default;
+  const requestedDefault = ratioValue(overrideFor("leverageDefault")) ?? settings.default;
   return {
     ...settings,
     default: Prisma.Decimal.min(requestedDefault, maximum),

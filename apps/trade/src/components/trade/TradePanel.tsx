@@ -194,7 +194,7 @@ export function TradePanel({
     : quoteReady
       ? "Live quote"
       : staleQuoteAvailable
-        ? "Stale quote · acknowledgment required"
+        ? "Stale quote · confirm to trade"
         : !marketDataConnected
           ? "Data offline"
           : "Waiting for quote";
@@ -279,7 +279,7 @@ export function TradePanel({
   async function submit(side: PositionSide): Promise<void> {
     clearMessages();
     if (leverageStatus !== "ready") {
-      setValidationError(leverageError ?? "Leverage settings are still loading. Retry when they are available.");
+      setValidationError(leverageError ?? "Leverage settings are loading. Try again shortly.");
       return;
     }
     if (!currentMarketHours.isOpen) {
@@ -287,13 +287,13 @@ export function TradePanel({
       return;
     }
     if (staleQuoteAvailable && !stalePriceAcknowledged) {
-      setValidationError("Review and acknowledge the stale-price warning before placing this order.");
+      setValidationError("Confirm the last quote before placing this order.");
       return;
     }
     if (!quoteReady && !staleQuoteAvailable) {
       setValidationError(marketDataConnected
-        ? "No valid quote is available. Wait for market data to recover before submitting an order."
-        : "Market data is disconnected. Reconnect before submitting an order.");
+        ? "No quote is available. Wait for live data."
+        : "Market data is offline. Trading is paused.");
       return;
     }
     if (!hasValidVolume) {
@@ -374,7 +374,7 @@ export function TradePanel({
         result.replayed ? "Order confirmed" : "Order opened",
         result.replayed
           ? "This order was already accepted; no additional position was created."
-          : `${side === "BUY" ? "Buy" : "Sell"} ${vol.toFixed(2)} ${instrument.symbol} at ${entryRate.toFixed(instrument.digits)}${staleQuoteAvailable ? " after stale-price acknowledgment." : "."}`,
+          : `${side === "BUY" ? "Buy" : "Sell"} ${vol.toFixed(2)} ${instrument.symbol} at ${entryRate.toFixed(instrument.digits)}${staleQuoteAvailable ? " after stale-quote confirmation." : "."}`,
       );
       setStopLoss("");
       setTakeProfit("");
@@ -460,32 +460,30 @@ export function TradePanel({
             icon={<Radio aria-hidden />}
           >
             {staleQuoteAvailable ? (
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold">Stale market data</p>
-                    <p className="text-(length:--term-text-2xs)">
-                      Last received {formatQuoteAge(currentQuoteAgeMs)} ago
-                    </p>
+                  <div className="min-w-0">
+                    <p className="font-semibold">Stale quote</p>
+                    <p className="text-(length:--term-text-2xs)">Last update · {formatQuoteAge(currentQuoteAgeMs)} ago</p>
                   </div>
-                  <span className="rounded-full bg-background/60 px-2 py-1 text-[10px] font-semibold tracking-wide">
-                    ACKNOWLEDGMENT REQUIRED
+                  <span className="shrink-0 rounded-full bg-background/60 px-2 py-1 text-[10px] font-semibold tracking-wide">
+                    CONFIRM TO TRADE
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-md bg-background/50 px-3 py-2">
+                  <div className="rounded-md bg-background/50 px-2.5 py-1.5">
                     <p className="text-(length:--term-text-2xs)">Last bid</p>
                     <p className="tabular-nums font-semibold">{fmtPrice(bid, instrument.digits)}</p>
                   </div>
-                  <div className="rounded-md bg-background/50 px-3 py-2">
+                  <div className="rounded-md bg-background/50 px-2.5 py-1.5">
                     <p className="text-(length:--term-text-2xs)">Last ask</p>
                     <p className="tabular-nums font-semibold">{fmtPrice(ask, instrument.digits)}</p>
                   </div>
                 </div>
                 <p className="text-(length:--term-text-2xs)">
-                  If the feed is still stale when submitted, this order will use the last recorded quote, subject to applicable spread and commission. A fresh quote arriving first takes precedence; actual execution and P/L may differ.
+                  If no fresh quote arrives first, this order uses the last quote. Final price and P/L may differ.
                 </p>
-                <label htmlFor={stalePriceAcknowledgementId} className="flex cursor-pointer items-start gap-2 rounded-md bg-background/50 p-3 text-(length:--term-text-2xs) font-medium">
+                <label htmlFor={stalePriceAcknowledgementId} className="flex cursor-pointer items-start gap-2 rounded-md bg-background/50 p-2.5 text-(length:--term-text-2xs) font-medium">
                   <Checkbox
                     id={stalePriceAcknowledgementId}
                     checked={stalePriceAcknowledged}
@@ -493,17 +491,15 @@ export function TradePanel({
                     className="mt-0.5"
                   />
                   <span>
-                    I understand the pricing risk and choose to submit this order.
-                    <span className="mt-0.5 block font-normal opacity-80">This acknowledgment applies only to this order.</span>
+                    Use the last quote for this order.
+                    <span className="mt-0.5 block font-normal opacity-80">Applies to this order only.</span>
                   </span>
                 </label>
               </div>
             ) : (
               <div>
-                <p className="font-semibold">No valid prior quote is available</p>
-                <p className="mt-0.5 text-(length:--term-text-2xs)">
-                  Wait for market data to recover. Orders cannot be placed without a recorded quote.
-                </p>
+                <p className="font-semibold">Quote unavailable</p>
+                <p className="mt-0.5 text-(length:--term-text-2xs)">Orders are paused until a valid quote arrives.</p>
               </div>
             )}
           </Alert>
@@ -683,7 +679,9 @@ export function TradePanel({
             <p className="text-(length:--term-text-2xs) text-text-faint">Loading leverage settings…</p>
           )}
           {leverageStatus === "error" && (
-            <Alert tone="err">{leverageError ?? "Unable to load leverage settings."}</Alert>
+            <Alert tone="err" className="rounded-md px-3 py-2 text-(length:--term-text-xs)">
+              {leverageError ?? "Unable to load leverage settings."}
+            </Alert>
           )}
           {leverageStatus === "ready" && leverage?.enabled && leverage.conversionAvailable && (
             <>
@@ -736,13 +734,13 @@ export function TradePanel({
             </>
           )}
           {leverageStatus === "ready" && leverage?.enabled && !leverage.conversionAvailable && (
-            <Alert tone="info">
-              Default {leverage.default ?? "—"}x (maximum {leverage.maximum ?? "—"}x) is configured, but leverage is unavailable until fresh quote-currency conversion is available. The fixed margin preset applies for now.
+            <Alert tone="err" className="rounded-md px-3 py-2 text-(length:--term-text-xs)">
+              Live USD conversion unavailable. Orders are paused; the margin preview uses the fixed preset.
             </Alert>
           )}
           {leverageStatus === "ready" && !leverage?.enabled && leverage?.conversionAvailable !== false && (
-            <Alert tone="info">
-              Leverage is disabled for this instrument. The fixed margin preset applies.
+            <Alert tone="info" className="rounded-md px-3 py-2 text-(length:--term-text-xs)">
+              Leverage is off for this instrument. Fixed margin applies.
             </Alert>
           )}
         </div>
@@ -845,11 +843,6 @@ export function TradePanel({
             <SummaryRow label="Commission" value={`${fmtNum(commission, 2)} USD`} />
             <SummaryRow label="Required to open" value={`${fmtNum(requiredCash, 2)} USD`} valueClass="font-semibold" />
           </div>
-          {leverageStatus === "error" && <Alert tone="err">{leverageError ?? "Unable to load leverage settings."}</Alert>}
-          {leverageStatus === "loading" && <p className="text-xs text-text-muted">Loading leverage settings…</p>}
-          {type === "CFD" && leverage?.conversionAvailable === false && (
-            <Alert tone="err">Quote-currency conversion to USD is unavailable. Wait for fresh conversion-market data before trading.</Alert>
-          )}
         </section>
         <div className="h-px bg-panel-3" aria-hidden />
         <section aria-label="Account impact" className="space-y-2">
@@ -887,14 +880,14 @@ export function TradePanel({
         {status === "accepted" && <span className="text-up">Accepted and open{lastAcceptedAt ? ` at ${new Date(lastAcceptedAt).toLocaleTimeString()}` : ""}</span>}
         {status === "failed" && <span className="text-down">Rejected or failed</span>}
         {status === "unknown" && <span className="text-down">Confirmation pending — retry the same order</span>}
-        {status === "idle" && <span className={quoteReady ? "text-text-muted" : stalePriceAcknowledged && staleQuoteAvailable ? "text-brand" : "text-down"}>{quoteReady ? "Ready for submission" : stalePriceAcknowledged && staleQuoteAvailable ? "Stale price acknowledged · confirm the order below" : quoteStateLabel}</span>}
+        {status === "idle" && <span className={quoteReady ? "text-text-muted" : stalePriceAcknowledged && staleQuoteAvailable ? "text-brand" : "text-down"}>{quoteReady ? "Ready for submission" : stalePriceAcknowledged && staleQuoteAvailable ? "Last quote confirmed · review order" : quoteStateLabel}</span>}
       </div>
 
       {/* ── Error ──────────────────────────────────────────────────────────── */}
       {(validationError || error) && (
-        <div role="alert" className="mx-4 mb-3 wrap-break-words rounded-md bg-down/10 px-3 py-2 text-(length:--term-text-xs) leading-relaxed text-down">
+        <Alert tone="err" className="mx-4 mb-3 w-auto gap-x-2 rounded-md px-3 py-2 text-(length:--term-text-xs) wrap-break-words">
           {validationError ?? error}
-        </div>
+        </Alert>
       )}
 
       </div>
@@ -924,15 +917,15 @@ export function TradePanel({
         </div>
         <p className="mt-2 wrap-break-words rounded-md bg-panel-2 px-3 py-2 text-center text-(length:--term-text-2xs) leading-relaxed text-text-faint">
           {!currentMarketHours.isOpen
-            ? "Orders disabled · session closed"
+            ? "Session closed · trading paused"
             : staleQuoteAvailable && !stalePriceAcknowledged
-              ? "Acknowledge the stale-price risk to enable order entry"
+              ? "Confirm the last quote to trade"
               : !quoteReady && !staleQuoteAvailable
                 ? !marketDataConnected
-                  ? "Orders disabled · market data offline"
-                  : "Orders disabled · waiting for quote"
+                  ? "Feed offline · trading paused"
+                  : "Waiting for quote · trading paused"
                 : staleQuoteAvailable
-                  ? "Stale price acknowledged · order will use the displayed quote"
+                  ? "Last quote confirmed · review the order"
                   : armed
                     ? `${armed === "BUY" ? "Buy" : "Sell"} armed · confirm to submit`
                     : type === "CFD"

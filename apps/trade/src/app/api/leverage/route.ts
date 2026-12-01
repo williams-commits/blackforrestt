@@ -40,7 +40,7 @@ export async function GET(request: Request) {
       loadTradingRiskPolicy(),
     ]);
     if (!instrument) return NextResponse.json({ error: "Instrument not found." }, { status: 404 });
-    const effective = applyUserLeverageOverrides(classEffective, userSettings.trading);
+    const effective = applyUserLeverageOverrides(classEffective, userSettings.trading, instrument.category);
     const quoteToAccountRate = hub.quoteToAccountRate(symbol);
     const conversionAvailable = quoteToAccountRate != null && Number.isFinite(quoteToAccountRate) && quoteToAccountRate > 0;
     const lots = effectiveLotSizeLimits(

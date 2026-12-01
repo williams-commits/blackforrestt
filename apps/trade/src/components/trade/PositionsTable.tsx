@@ -79,7 +79,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
       const profit = result.netProfit ?? 0;
       toast.success(
         `${result.symbol ?? position.symbol} closed`,
-        `Position closed${acknowledgeStalePrice ? " after stale-price acknowledgment" : " at market"}. Realized P/L ${profit >= 0 ? "+" : "−"}${Math.abs(profit).toFixed(2)} USD.`,
+        `Position closed${acknowledgeStalePrice ? " after quote confirmation" : " at market"}. Realized P/L ${profit >= 0 ? "+" : "−"}${Math.abs(profit).toFixed(2)} USD.`,
       );
       setStaleCloseTarget(null);
       setStaleCloseAcknowledged(false);
@@ -262,7 +262,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
           setStaleCloseAcknowledged(false);
         }}
         title={`Confirm close · ${staleCloseTarget?.symbol ?? "position"}`}
-        description="Live pricing is unavailable. Review the last mark and execution risk before confirming."
+        description="No live quote. Review the last mark before confirming."
         className="gap-0 sm:max-w-md"
       >
         {staleCloseTarget && (
@@ -274,7 +274,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
               className="gap-x-2.5 rounded-lg bg-(--term-warning-bg) px-3 py-2.5 text-(--term-warning-fg)"
             >
               <p className="font-semibold">Live quote unavailable</p>
-              <p className="text-xs">This position will close at its last recorded mark.</p>
+              <p className="text-xs">Close uses the last mark. Final price and P/L may differ.</p>
             </Alert>
 
             <dl className="grid grid-cols-2 gap-2">
@@ -292,17 +292,13 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
               </div>
             </dl>
 
-            <p className="text-xs leading-relaxed text-text-muted">
-              The market may have moved. Your final close price and realized P/L can differ from these values.
-            </p>
-
             <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border-soft bg-panel-2/50 p-3 text-sm text-text" onClick={(event) => event.stopPropagation()}>
               <Checkbox
                 checked={staleCloseAcknowledged}
                 onCheckedChange={(checked) => setStaleCloseAcknowledged(checked === true)}
                 className="mt-0.5 border border-border bg-canvas"
               />
-              <span className="leading-snug">I understand this position will close at its last recorded mark.</span>
+              <span className="leading-snug">Confirm close at the last mark.</span>
             </label>
             <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
               <Button
@@ -364,14 +360,14 @@ function SideBadge({ side, type }: { side: "BUY" | "SELL"; type: "CFD" | "STRIKE
 function marketExecutionStatus(marketHours: InstrumentView["marketHours"] | undefined): string | null {
   if (!marketHours) return "Market status unavailable";
   if (marketHours.canTrade) return null;
-  if (marketHours.isOpen) return "Stale quote · acknowledgment required";
+  if (marketHours.isOpen) return "Stale quote · confirm to close";
   return "Market closed";
 }
 
 function marketExecutionTitle(marketHours: InstrumentView["marketHours"] | undefined): string {
   if (!marketHours) return "Market status unavailable";
   if (marketHours.canTrade) return "Market open · executable quote available";
-  if (marketHours.isOpen) return "Market open · stale quote; acknowledgement required to close";
+  if (marketHours.isOpen) return "Market open · confirm last mark to close";
   const nextOpenLabel = formatNextMarketOpen(marketHours);
   return nextOpenLabel ? `Market closed · opens ${nextOpenLabel}` : "Market closed";
 }

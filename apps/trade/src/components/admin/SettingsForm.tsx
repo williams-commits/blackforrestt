@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import type { WalletAddressEntry } from "@/server/userSettings";
+import type {
+  LeverageAssetClass,
+  TradingLeverageOverride,
+  WalletAddressEntry,
+} from "@/server/userSettings";
 import { validateDepositAddress } from "@/lib/paymentNetworks";
 import { NativeSelect } from "@/components/ui/NativeSelect";
 import { Input } from "@/components/ui/Input";
@@ -25,6 +29,7 @@ export interface UserSettingsConfig {
     marginWarningPercent?: number;
     leverageDefault?: number | null;
     leverageMax?: number | null;
+    leverageByCategory?: Partial<Record<LeverageAssetClass, TradingLeverageOverride>>;
   };
   deposits?: {
     uiEnabled?: boolean;
@@ -52,9 +57,14 @@ export interface UserSettingsConfig {
   };
 }
 
-const ALL_CATEGORIES = ["FOREX", "CRYPTO", "COMMODITY", "INDEX", "STOCK"];
+const LEVERAGE_CLASSES = ["FOREX", "CRYPTO", "COMMODITY", "INDEX", "STOCK"] as const satisfies readonly LeverageAssetClass[];
+const ALL_CATEGORIES: string[] = [...LEVERAGE_CLASSES];
 const ALL_METHODS = ["CARD", "BANK_TRANSFER", "CRYPTO"];
 const WALLET_ASSETS = ["USDT", "USDC", "BTC", "ETH"];
+
+function isLeverageClass(value: string): value is LeverageAssetClass {
+  return LEVERAGE_CLASSES.some((category) => category === value);
+}
 
 interface Props {
   initial: UserSettingsConfig;
@@ -83,6 +93,7 @@ export function SettingsForm({
 }: Props) {
   const [s, setS] = useState<UserSettingsConfig>(initial);
   const [defaults, setDefaults] = useState<GlobalDefaults | null>(null);
+  const [activeLeverageClass, setActiveLeverageClass] = useState<LeverageAssetClass>("FOREX");
 
   useEffect(() => { setS(initial); }, [initial]);
 
@@ -204,29 +215,68 @@ export function SettingsForm({
         />
       </SettingsSection>
         {showUserLeverageOverride && (
-          <SettingsSection title="Account leverage overrides">
-            <NumberInput
-              label="Default leverage (x)"
-              icon={<Percent size={13} strokeWidth={2} aria-hidden />}
-              value={s.trading?.leverageDefault ?? undefined}
-              placeholder="Inherit from group / class"
-              min={1}
-              max={500}
-              step={0.01}
-              onChange={(v) => update(["trading", "leverageDefault"], v)}
-              hint="Starting leverage on the ticket. Traders can adjust it up to the effective maximum."
-            />
-            <NumberInput
-              label="Maximum leverage (x)"
-              icon={<Percent size={13} strokeWidth={2} aria-hidden />}
-              value={s.trading?.leverageMax ?? undefined}
-              placeholder="Inherit from group / class"
-              min={1}
-              max={500}
-              step={0.01}
-              onChange={(v) => update(["trading", "leverageMax"], v)}
-              hint="Caps leverage for this account; asset-class and instrument caps still apply."
-            />
+          <SettingsSection title="Leverage by asset class">
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Set a ticket default and account cap for each class. These overrides cannot exceed platform or instrument limits.
+            </p>
+            <TabsRoot
+              value={activeLeverageClass}
+              onValueChange={(value) => {
+                if (isLeverageClass(value)) setActiveLeverageClass(value);
+              }}
+              className="gap-3"
+            >
+              <TabsList
+                aria-label="Leverage asset classes"
+                className="grid h-auto w-full grid-cols-3 min-[480px]:grid-cols-5"
+              >
+                {LEVERAGE_CLASSES.map((category) => (
+                  <TabsTrigger
+                    key={category}
+                    value={category}
+                    className="h-9 min-w-0 px-1 text-[10px] sm:px-2 sm:text-xs"
+                  >
+                    {category}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {LEVERAGE_CLASSES.map((category) => (
+                <TabsContent
+                  key={category}
+                  value={category}
+                  className="grid gap-3 rounded-lg bg-background/50 p-3 sm:grid-cols-2"
+                >
+                  <NumberInput
+                    label={`${category} default leverage (x)`}
+                    icon={<Percent size={13} strokeWidth={2} aria-hidden />}
+                    value={classLeverageOverride(s.trading, category, "leverageDefault")}
+                    placeholder="Inherit class default"
+                    min={1}
+                    max={500}
+                    step={0.01}
+                    onChange={(value) => update(
+                      ["trading", "leverageByCategory", category, "leverageDefault"],
+                      value ?? null,
+                    )}
+                    hint="Starting leverage for new tickets. Blank inherits the effective class policy."
+                  />
+                  <NumberInput
+                    label={`${category} maximum leverage (x)`}
+                    icon={<Percent size={13} strokeWidth={2} aria-hidden />}
+                    value={classLeverageOverride(s.trading, category, "leverageMax")}
+                    placeholder="Inherit class maximum"
+                    min={1}
+                    max={500}
+                    step={0.01}
+                    onChange={(value) => update(
+                      ["trading", "leverageByCategory", category, "leverageMax"],
+                      value ?? null,
+                    )}
+                    hint="Caps this class for the account. Blank inherits the effective class maximum."
+                  />
+                </TabsContent>
+              ))}
+            </TabsRoot>
           </SettingsSection>
         )}
         </TabsContent>
@@ -484,7 +534,6 @@ export function SettingsForm({
   );
 }
 
-const LEVERAGE_CLASSES = ["FOREX", "CRYPTO", "COMMODITY", "INDEX", "STOCK"] as const;
 type LeverageClass = (typeof LEVERAGE_CLASSES)[number];
 type ClassLeverageValues = Record<LeverageClass, string>;
 
@@ -499,8 +548,21 @@ function settingsObject(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+function classLeverageOverride(
+  trading: UserSettingsConfig["trading"],
+  category: LeverageAssetClass,
+  field: keyof TradingLeverageOverride,
+): number | undefined {
+  const classOverride = trading?.leverageByCategory?.[category];
+  if (classOverride && Object.prototype.hasOwnProperty.call(classOverride, field)) {
+    return classOverride[field] ?? undefined;
+  }
+  return trading?.[field] ?? undefined;
+}
+
 export function ClassLeveragePolicyEditor() {
   const [values, setValues] = useState(DEFAULT_CLASS_LEVERAGE);
+  const [activeLeverageClass, setActiveLeverageClass] = useState<LeverageClass>("FOREX");
   const [enabled, setEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -611,44 +673,82 @@ export function ClassLeveragePolicyEditor() {
         </div>
       ) : (
         <>
-          <div className="grid gap-3 md:grid-cols-2">
+          <TabsRoot
+            value={activeLeverageClass}
+            onValueChange={(value) => {
+              if (isLeverageClass(value)) setActiveLeverageClass(value);
+            }}
+            className="gap-3"
+          >
+            <TabsList
+              aria-label="Leverage policy asset classes"
+              className="grid h-auto w-full grid-cols-3 min-[480px]:grid-cols-5"
+            >
+              {LEVERAGE_CLASSES.map((category) => (
+                <TabsTrigger
+                  key={category}
+                  value={category}
+                  className="h-9 min-w-0 px-1 text-[10px] sm:px-2 sm:text-xs"
+                >
+                  {category}
+                </TabsTrigger>
+              ))}
+            </TabsList>
             {LEVERAGE_CLASSES.map((category) => (
-              <div key={category} className="grid grid-cols-2 gap-2 rounded-md border border-border p-3">
-                <p className="col-span-2 text-xs font-semibold">{category}</p>
-                <Label className="text-xs">
-                  Default (x)
-                  <Input
-                    className="mt-1"
-                    type="number"
-                    min={1}
-                    max={500}
-                    step={0.01}
-                    value={values.defaults[category]}
-                    onChange={(event) => {
-                      setSubmitted(false);
-                      setValues((current) => ({ ...current, defaults: { ...current.defaults, [category]: event.target.value } }));
-                    }}
-                  />
-                </Label>
-                <Label className="text-xs">
-                  Maximum (x)
-                  <Input
-                    className="mt-1"
-                    type="number"
-                    min={1}
-                    max={500}
-                    step={0.01}
-                    value={values.maximums[category]}
-                    onChange={(event) => {
-                      setSubmitted(false);
-                      setValues((current) => ({ ...current, maximums: { ...current.maximums, [category]: event.target.value } }));
-                    }}
-                  />
-                </Label>
-              </div>
+              <TabsContent key={category} value={category}>
+                <div className="rounded-xl border border-border-soft bg-card p-4 sm:p-5">
+                  <div className="mb-4">
+                    <h3 className="text-sm font-semibold text-text">{category} leverage</h3>
+                    <p className="mt-1 text-xs text-text-muted">
+                      Set the starting value and hard cap for this asset class.
+                    </p>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Label className="flex flex-col gap-2 text-xs font-medium text-text-muted">
+                      <span>Default leverage (x)</span>
+                      <Input
+                        className="h-11 tabular-nums"
+                        type="number"
+                        min={1}
+                        max={500}
+                        step={0.01}
+                        value={values.defaults[category]}
+                        onChange={(event) => {
+                          setSubmitted(false);
+                          setValues((current) => ({ ...current, defaults: { ...current.defaults, [category]: event.target.value } }));
+                        }}
+                      />
+                      <span className="font-normal">Starting leverage on new orders.</span>
+                    </Label>
+                    <Label className="flex flex-col gap-2 text-xs font-medium text-text-muted">
+                      <span>Maximum leverage (x)</span>
+                      <Input
+                        className="h-11 tabular-nums"
+                        type="number"
+                        min={1}
+                        max={500}
+                        step={0.01}
+                        value={values.maximums[category]}
+                        onChange={(event) => {
+                          setSubmitted(false);
+                          setValues((current) => ({ ...current, maximums: { ...current.maximums, [category]: event.target.value } }));
+                        }}
+                      />
+                      <span className="font-normal">Highest leverage permitted in this class.</span>
+                    </Label>
+                  </div>
+                </div>
+              </TabsContent>
             ))}
-          </div>
-          <Toggle label="Leverage policy enabled" checked={enabled} onChange={setEnabled} />
+          </TabsRoot>
+          <Toggle
+            label="Leverage policy enabled"
+            checked={enabled}
+            onChange={(value) => {
+              setSubmitted(false);
+              setEnabled(value);
+            }}
+          />
           {submitError && <p className="text-xs text-down" role="alert">{submitError}</p>}
           {submitted && (
             <p className="text-xs text-primary" role="status">
@@ -656,9 +756,20 @@ export function ClassLeveragePolicyEditor() {
               {cancelledPending > 0 && ` ${cancelledPending} pending leverage approval${cancelledPending === 1 ? " was" : "s were"} cancelled.`}
             </p>
           )}
-          <Button type="button" size="sm" onClick={() => void submitPolicy()} disabled={saving || loading} loading={saving} loadingLabel="Saving">
-            Save class policy
-          </Button>
+          <div className="flex justify-end border-t border-border-soft pt-3">
+            <Button
+              type="button"
+              size="sm"
+              className="w-full sm:w-auto"
+              onClick={() => void submitPolicy()}
+              disabled={saving || loading}
+              loading={saving}
+              loadingLabel="Saving"
+            >
+              <Save size={13} strokeWidth={2} aria-hidden />
+              Save class policy
+            </Button>
+          </div>
         </>
       )}
     </div>

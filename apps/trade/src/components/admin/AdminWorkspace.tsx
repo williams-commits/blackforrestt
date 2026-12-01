@@ -950,7 +950,7 @@ function UserSettingsDialog({ user, open, onClose }: { user: UserRow | null; ope
   if (!open || !user) return null;
 
   return (
-    <Dialog open={open} onClose={saving ? () => undefined : onClose} title={`User settings · ${user.name ?? user.email ?? "User"}`} description="Per-user overrides for trading, deposits, withdrawals, P/L, and referrals. Empty fields inherit the group or global default." className="sm:max-w-4xl">
+    <Dialog open={open} onClose={saving ? () => undefined : onClose} title={`User settings · ${user.name ?? user.email ?? "User"}`} description="Per-user overrides for trading, deposits, withdrawals, P/L, and referrals. Empty fields inherit the effective class, group, or global setting." className="sm:max-w-4xl">
       <div className="max-h-[74dvh] overflow-y-auto px-5 py-4">
         {error && <Alert tone="err" className="mb-3">{error}</Alert>}
         {loading ? (
@@ -1791,7 +1791,7 @@ function ExecutionsPanel({ canManage }: { canManage: boolean }) {
       open={closeTarget !== null}
       onClose={() => { setCloseTarget(null); setCloseReason(""); }}
       title={closeTarget ? `Close position · ${closeTarget.symbol}` : "Close position"}
-      description="Closes at the current executable price, or at the last recorded position mark if the market is closed or the quote is stale. The pricing override and operator reason are audit-logged."
+      description="Closes at the live price, or the last mark when the market is closed or quotes are stale. Overrides are audit-logged."
       className="sm:max-w-md"
     >
       <form onSubmit={(e) => { e.preventDefault(); void submitClose(); }} className="space-y-4 px-5 py-4">
@@ -1989,10 +1989,10 @@ function RiskPanel({ canManage }: { canManage: boolean }) {
         open={leveragePolicyOpen}
         onClose={() => setLeveragePolicyOpen(false)}
         title="Asset-class leverage policy"
-        description="Set platform-wide defaults and maximums. Saves apply immediately and are recorded in the audit log."
-        className="sm:max-w-2xl"
+        description="Set platform-wide defaults and caps by asset class. Changes apply immediately and are audited."
+        className="sm:max-w-5xl"
       >
-        {leveragePolicyOpen && <div className="p-4 sm:p-5"><ClassLeveragePolicyEditor /></div>}
+        {leveragePolicyOpen && <div className="p-4 sm:p-6"><ClassLeveragePolicyEditor /></div>}
       </Dialog>
     )}
     <div className="grid gap-3 sm:grid-cols-2">

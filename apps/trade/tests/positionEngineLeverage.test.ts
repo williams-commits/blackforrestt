@@ -106,6 +106,35 @@ test("admin user leverage overrides set the ticket default and only reduce the c
   assert.equal(applyUserLeverageOverrides(classSettings, { leverageDefault: 150, leverageMax: 200 }).maximum?.toNumber(), 100);
 });
 
+test("per-asset-class leverage overrides apply only to their class and can inherit class policy", () => {
+  const classSettings: EffectiveLeverage = {
+    enabled: true,
+    default: new Prisma.Decimal(5),
+    maximum: new Prisma.Decimal(100),
+    contractSize: new Prisma.Decimal(100000),
+  };
+  const userOverrides = {
+    leverageDefault: 30,
+    leverageMax: 80,
+    leverageByCategory: {
+      CRYPTO: { leverageDefault: 10, leverageMax: 20 },
+      FOREX: { leverageDefault: null, leverageMax: null },
+    },
+  };
+
+  const crypto = applyUserLeverageOverrides(classSettings, userOverrides, "CRYPTO");
+  assert.equal(crypto.default?.toNumber(), 10);
+  assert.equal(crypto.maximum?.toNumber(), 20);
+
+  const forex = applyUserLeverageOverrides(classSettings, userOverrides, "FOREX");
+  assert.equal(forex.default?.toNumber(), 5);
+  assert.equal(forex.maximum?.toNumber(), 100);
+
+  const stock = applyUserLeverageOverrides(classSettings, userOverrides, "STOCK");
+  assert.equal(stock.default?.toNumber(), 30);
+  assert.equal(stock.maximum?.toNumber(), 80);
+});
+
 test("order leverage rejects values above the configured maximum", () => {
   const settings: EffectiveLeverage = {
     enabled: true,

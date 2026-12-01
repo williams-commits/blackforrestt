@@ -100,14 +100,14 @@ export function InstrumentMarketStatus({
       : `${stale ? "Stale" : "Live"} · ${formatQuoteAge(ageMs)} ago`;
   const source = SOURCE_LABELS[marketDataMode] ?? `${marketDataMode} market data`;
   const statusDescription = sessionClosed
-    ? `Orders are unavailable while the ${marketHours.venue} session is closed.`
+    ? `Market closed. Orders resume when ${marketHours.venue} opens.`
     : offline
-      ? "Market data is offline. Wait for the feed to recover before placing an order."
+      ? "Feed offline. Orders are paused until it reconnects."
       : stale
         ? selectedQuote
-          ? "Stale prices can be used only after you acknowledge the risk in the trade ticket or close confirmation."
-          : "Orders are unavailable until a valid market quote is received."
-        : "Quotes are arriving normally.";
+          ? "Stale quote. Confirm in the ticket before trading."
+          : "Waiting for a quote. Orders are paused."
+        : "Quotes updating normally.";
 
   return (
     <div className="flex min-w-0 shrink items-center gap-1.5">

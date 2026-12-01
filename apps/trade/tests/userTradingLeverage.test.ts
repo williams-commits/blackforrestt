@@ -21,3 +21,30 @@ test("user leverage overrides are optional and bounded to the supported leverage
     /cannot exceed/,
   );
 });
+
+test("asset-class leverage overrides are validated independently", () => {
+  assert.equal(
+    validateUserTradingLeverageOverrides({
+      trading: { leverageByCategory: { FOREX: { leverageDefault: 10, leverageMax: 40 } } },
+    }),
+    null,
+  );
+  assert.match(
+    validateUserTradingLeverageOverrides({
+      trading: { leverageByCategory: { CRYPTO: { leverageDefault: 40, leverageMax: 20 } } },
+    }) ?? "",
+    /CRYPTO default leverage cannot exceed/,
+  );
+  assert.match(
+    validateUserTradingLeverageOverrides({
+      trading: { leverageByCategory: { COMMODITY: { leverageMax: 501 } } },
+    }) ?? "",
+    /COMMODITY maximum leverage must be between 1x and 500x/,
+  );
+  assert.match(
+    validateUserTradingLeverageOverrides({
+      trading: { leverageByCategory: { UNKNOWN: { leverageMax: 10 } } },
+    }) ?? "",
+    /Unsupported leverage asset class/,
+  );
+});

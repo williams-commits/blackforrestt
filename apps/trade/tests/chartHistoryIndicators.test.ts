@@ -145,14 +145,14 @@ test("Finnhub snapshots include listed commodity funds that are not categorized 
   );
 });
 
-test("Finnhub snapshots cover crypto and energy instruments with quiet WebSocket feeds", () => {
+test("Finnhub quote snapshots are limited to stock and ETF-compatible symbols", () => {
   assert.deepEqual(
-    snapshotQuoteSymbolsFor(["XRPUSD", "WTIUSD", "UNIUSD", "EURUSD"]),
-    ["XRPUSD", "WTIUSD", "UNIUSD"],
+    snapshotQuoteSymbolsFor(["XRPUSD", "WTIUSD", "UNIUSD", "EURUSD", "US30", "NAS100", "CORNUSD", "VIX"]),
+    ["US30", "NAS100", "CORNUSD"],
   );
 });
 
-test("Finnhub candle snapshots cover quiet OANDA commodity instruments", () => {
+test("Finnhub candle snapshots cover quiet commodity and crypto instruments", () => {
   assert.deepEqual(
     snapshotCandleSymbolsFor([
       "XAUUSD",
@@ -168,8 +168,45 @@ test("Finnhub candle snapshots cover quiet OANDA commodity instruments", () => {
       "CORNUSD",
       "AAPL",
       "EURUSD",
+      "AAVEUSD",
+      "SUIUSD",
+      "APTUSD",
+      "NEARUSD",
+      "ICPUSD",
+      "FILUSD",
+      "ETCUSD",
+      "XLMUSD",
+      "SHIBUSD",
+      "TONUSD",
+      "TRXUSD",
+      "BNBUSD",
+      "ATOMUSD",
     ]),
-    ["XAUUSD", "XAGUSD", "XPTUSD", "XPDUSD", "NGUSD", "HGUSD", "XBRUSD", "WHEATUSD", "SUGARUSD", "WTIUSD"],
+    [
+      "XAUUSD",
+      "XAGUSD",
+      "XPTUSD",
+      "XPDUSD",
+      "NGUSD",
+      "HGUSD",
+      "XBRUSD",
+      "WHEATUSD",
+      "SUGARUSD",
+      "WTIUSD",
+      "AAVEUSD",
+      "SUIUSD",
+      "APTUSD",
+      "NEARUSD",
+      "ICPUSD",
+      "FILUSD",
+      "ETCUSD",
+      "XLMUSD",
+      "SHIBUSD",
+      "TONUSD",
+      "TRXUSD",
+      "BNBUSD",
+      "ATOMUSD",
+    ],
   );
 });
 
@@ -283,11 +320,13 @@ test("full intraday history is split into contiguous provider-safe requests", ()
 
 test("Finnhub fetches every provider-sized page in a long intraday range", async () => {
   const priorMode = process.env.MARKET_DATA_MODE;
+  const priorCandleMode = process.env.FINNHUB_CANDLE_MODE;
   const priorKey = process.env.FINNHUB_API_KEY;
   const priorDelay = process.env.FINNHUB_CANDLE_DELAY_MS;
   const priorFetch = globalThis.fetch;
   const requestRanges: Array<{ from: number; to: number }> = [];
   process.env.MARKET_DATA_MODE = "finnhub";
+  process.env.FINNHUB_CANDLE_MODE = "auto";
   process.env.FINNHUB_API_KEY = "unit-test-key";
   process.env.FINNHUB_CANDLE_DELAY_MS = "250";
   globalThis.fetch = (async (input: string | URL | Request) => {
@@ -319,6 +358,62 @@ test("Finnhub fetches every provider-sized page in a long intraday range", async
     globalThis.fetch = priorFetch;
     if (priorMode === undefined) delete process.env.MARKET_DATA_MODE;
     else process.env.MARKET_DATA_MODE = priorMode;
+    if (priorCandleMode === undefined) delete process.env.FINNHUB_CANDLE_MODE;
+    else process.env.FINNHUB_CANDLE_MODE = priorCandleMode;
+    if (priorKey === undefined) delete process.env.FINNHUB_API_KEY;
+    else process.env.FINNHUB_API_KEY = priorKey;
+    if (priorDelay === undefined) delete process.env.FINNHUB_CANDLE_DELAY_MS;
+    else process.env.FINNHUB_CANDLE_DELAY_MS = priorDelay;
+  }
+});
+
+test("a denied forex candle entitlement does not disable crypto candles", async () => {
+  const priorMode = process.env.MARKET_DATA_MODE;
+  const priorCandleMode = process.env.FINNHUB_CANDLE_MODE;
+  const priorKey = process.env.FINNHUB_API_KEY;
+  const priorDelay = process.env.FINNHUB_CANDLE_DELAY_MS;
+  const priorFetch = globalThis.fetch;
+  const requestedEndpoints: string[] = [];
+  process.env.MARKET_DATA_MODE = "finnhub";
+  process.env.FINNHUB_CANDLE_MODE = "auto";
+  process.env.FINNHUB_API_KEY = "unit-test-key";
+  process.env.FINNHUB_CANDLE_DELAY_MS = "250";
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    requestedEndpoints.push(url.pathname);
+    if (url.pathname === "/api/v1/forex/candle") {
+      return new Response(null, { status: 403 });
+    }
+    return new Response(JSON.stringify({
+      s: "ok",
+      t: [Number(url.searchParams.get("from"))],
+      o: [1],
+      h: [2],
+      l: [0.5],
+      c: [1.5],
+      v: [3],
+    }), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const [forexDenied, queuedForex, cryptoCandles] = await Promise.all([
+      fetchCandles("XAUUSD", "1m", 1),
+      fetchCandles("XAGUSD", "1m", 1),
+      fetchCandles("AAVEUSD", "1m", 1),
+    ]);
+    assert.equal(forexDenied, null);
+    assert.equal(queuedForex, null);
+    assert.equal(cryptoCandles?.length, 1);
+    assert.deepEqual(requestedEndpoints, [
+      "/api/v1/forex/candle",
+      "/api/v1/crypto/candle",
+    ]);
+  } finally {
+    globalThis.fetch = priorFetch;
+    if (priorMode === undefined) delete process.env.MARKET_DATA_MODE;
+    else process.env.MARKET_DATA_MODE = priorMode;
+    if (priorCandleMode === undefined) delete process.env.FINNHUB_CANDLE_MODE;
+    else process.env.FINNHUB_CANDLE_MODE = priorCandleMode;
     if (priorKey === undefined) delete process.env.FINNHUB_API_KEY;
     else process.env.FINNHUB_API_KEY = priorKey;
     if (priorDelay === undefined) delete process.env.FINNHUB_CANDLE_DELAY_MS;

@@ -1,14 +1,14 @@
 /**
- * FeedClient — streams Finnhub WebSocket prices and fills quiet commodity
- * instruments from fresh REST candle snapshots.
+ * FeedClient — streams Finnhub WebSocket prices and fills quiet crypto and
+ * commodity instruments from fresh REST candle snapshots.
  *
  * Lifecycle:
  *   1. start(symbols) — opens wss://ws.finnhub.io?token=KEY and subscribes to
  *      every instrument's feed symbol.
  *   2. On each "trade" message, resolves the feed symbol back to our instrument
  *      symbol and calls onPrice(symbol, price).
- *   3. Periodically polls REST quotes and, when an OANDA commodity stream is
- *      quiet, its latest fresh one-minute candle.
+ *   3. Periodically polls US-stock-compatible REST quotes and, when a crypto
+ *      or commodity stream is quiet, its latest fresh one-minute candle.
  *   4. On close/error, reconnects with exponential backoff (up to 30s).
  *   5. Live input is used only when MARKET_DATA_MODE=finnhub. A credential by
  *      itself never changes simulation behavior.
@@ -28,28 +28,19 @@ const FINNHUB_REST_URL = "https://finnhub.io/api/v1/quote";
 const SNAPSHOT_INTERVAL_MS = 30_000;
 const MAX_SNAPSHOT_AGE_MS = 5 * 60_000;
 const MAX_SNAPSHOT_FUTURE_SKEW_MS = 5_000;
-const SNAPSHOT_OVERRIDE_SYMBOLS = new Set([
-  "SOLUSD",
-  "POLUSD",
-  "XRPUSD",
-  "UNIUSD",
-  "WTIUSD",
-  "CORNUSD",
-  "WEATUSD",
-  "SOYBUSD",
-]);
 
 export function snapshotQuoteSymbolsFor(symbols: readonly string[]): string[] {
-  return symbols.filter((symbol) =>
-    FEED_SYMBOL_MAP[symbol]?.category === "STOCK" || SNAPSHOT_OVERRIDE_SYMBOLS.has(symbol),
-  );
+  return symbols.filter((symbol) => {
+    const entry = FEED_SYMBOL_MAP[symbol];
+    return entry?.candleEndpoint === "stock" && !entry.feedSymbol.includes(":");
+  });
 }
 
 export function snapshotCandleSymbolsFor(symbols: readonly string[]): string[] {
   return symbols.filter((symbol) => {
     const entry = FEED_SYMBOL_MAP[symbol];
-    return entry?.category === "COMMODITY" &&
-      entry.candleEndpoint === "forex";
+    return (entry?.category === "COMMODITY" || entry?.category === "CRYPTO") &&
+      entry.candleEndpoint !== "stock";
   });
 }
 

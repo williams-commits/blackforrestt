@@ -1,11 +1,12 @@
 /**
  * Historical OHLC adapter for Finnhub.
  *
- * Finnhub forex/crypto candle routes require an entitled plan. In `auto` mode
- * the adapter probes normally, opens a process-level circuit after a 401/403,
- * logs one actionable message, and keeps the simulator's deterministic history.
+ * Finnhub candle routes require the corresponding market-data entitlement. In
+ * `auto` mode the adapter probes normally, opens a circuit only for the denied
+ * endpoint after a 401/403, logs one actionable message, and keeps the
+ * simulator's deterministic history.
  */
-import { candleEndpointFor, feedSymbolFor } from "./symbolMap";
+import { candleEndpointFor, feedSymbolFor, type FeedSymbolEntry } from "./symbolMap";
 import {
   getFinnhubCandleMode,
   getMarketDataMode,
@@ -30,8 +31,13 @@ let candleRequestQueue: Promise<void> = Promise.resolve();
 let lastCandleRequestAt = 0;
 
 type RestCapability = "unknown" | "available" | "denied";
-let restCapability: RestCapability = "unknown";
-let entitlementWarningLogged = false;
+type CandleEndpoint = FeedSymbolEntry["candleEndpoint"];
+const restCapability: Record<CandleEndpoint, RestCapability> = {
+  forex: "unknown",
+  crypto: "unknown",
+  stock: "unknown",
+};
+const entitlementWarningsLogged = new Set<CandleEndpoint>();
 
 interface FinnhubCandleResponse {
   o: number[];
@@ -94,24 +100,25 @@ export function aggregateFourHourCandles(hourlyCandles: Candle[]): Candle[] {
   return [...buckets.values()];
 }
 
-function handleEntitlementDenied(status: number): never | null {
-  restCapability = "denied";
+function handleEntitlementDenied(status: number, endpoint: CandleEndpoint): never | null {
+  restCapability[endpoint] = "denied";
   const mode = getFinnhubCandleMode();
   const message =
-    `Finnhub historical candles returned HTTP ${status}. Forex/crypto OHLC requires the appropriate Finnhub market-data entitlement. ` +
-    "Live WebSocket prices remain enabled; deterministic simulated history will be used.";
-  if (!entitlementWarningLogged) {
-    entitlementWarningLogged = true;
+    `Finnhub ${endpoint} candles returned HTTP ${status}. This endpoint requires the appropriate Finnhub market-data entitlement. ` +
+    "Live WebSocket prices remain enabled; deterministic simulated history will be used for this endpoint.";
+  if (!entitlementWarningsLogged.has(endpoint)) {
+    entitlementWarningsLogged.add(endpoint);
     console.warn(`📊 ${message}`);
   }
   if (mode === "required") throw new Error(message);
   return null;
 }
 
-function scheduleCandleRequest(url: string): Promise<Response> {
+function scheduleCandleRequest(url: string, endpoint: CandleEndpoint): Promise<Response | null> {
   const configured = Number(process.env.FINNHUB_CANDLE_DELAY_MS ?? DEFAULT_CANDLE_DELAY_MS);
   const minDelayMs = Number.isFinite(configured) ? Math.max(250, configured) : DEFAULT_CANDLE_DELAY_MS;
   const request = candleRequestQueue.then(async () => {
+    if (restCapability[endpoint] === "denied") return null;
     const wait = Math.max(0, lastCandleRequestAt + minDelayMs - Date.now());
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     lastCandleRequestAt = Date.now();
@@ -133,11 +140,11 @@ export async function fetchCandles(
 ): Promise<Candle[] | null> {
   if (getMarketDataMode() !== "finnhub") return null;
   const candleMode = getFinnhubCandleMode();
-  if (candleMode === "disabled" || restCapability === "denied") return null;
-  const apiKey = requireFinnhubKey();
   const entry = candleEndpointFor(symbol);
   const feedSymbol = feedSymbolFor(symbol);
   if (!entry || !feedSymbol) return null;
+  if (candleMode === "disabled" || restCapability[entry] === "denied") return null;
+  const apiKey = requireFinnhubKey();
 
   const seconds = INTERVAL_SECONDS[interval];
   const to = Math.min(before ?? Math.floor(Date.now() / 1000), Math.floor(Date.now() / 1000));
@@ -160,8 +167,11 @@ export async function fetchCandles(
     const candlesByTime = new Map<number, Candle>();
     for (const range of requests) {
       const url = `${endpoint}?symbol=${encodeURIComponent(feedSymbol)}&resolution=${resolution}&from=${range.from}&to=${range.to - 1}&token=${apiKey}`;
-      const response = await scheduleCandleRequest(url);
-      if (response.status === 401 || response.status === 403) return handleEntitlementDenied(response.status);
+      const response = await scheduleCandleRequest(url, entry);
+      if (!response) return null;
+      if (response.status === 401 || response.status === 403) {
+        return handleEntitlementDenied(response.status, entry);
+      }
       if (!response.ok) {
         console.warn(`📉 Finnhub candle request ${symbol} ${interval} failed with HTTP ${response.status}; simulated history retained.`);
         return null;
@@ -169,7 +179,7 @@ export async function fetchCandles(
 
       const data = (await response.json()) as FinnhubCandleResponse;
       if (data.s === "no_data") {
-        restCapability = "available";
+        restCapability[entry] = "available";
         continue;
       }
       const length = data.t?.length ?? 0;
@@ -183,7 +193,7 @@ export async function fetchCandles(
         console.warn(`📉 Finnhub candle request ${symbol} ${interval} returned an invalid response; simulated history retained.`);
         return null;
       }
-      restCapability = "available";
+      restCapability[entry] = "available";
 
       for (let index = 0; index < length; index += 1) {
         const point = {
@@ -236,9 +246,14 @@ export async function seedCandleHistory(
 
   console.log(`📊 Checking Finnhub historical-candle access for ${symbols.length} instruments…`);
   let fetched = 0;
+  const endpoints = new Set(
+    symbols.flatMap((symbol) => {
+      const endpoint = candleEndpointFor(symbol);
+      return endpoint ? [endpoint] : [];
+    }),
+  );
 
   for (let index = 0; index < symbols.length; index += 1) {
-    if (restCapability === "denied") break;
     const symbol = symbols[index];
     const candles = await fetchCandles(symbol, "1m", 300);
     if (!candles?.length) continue;
@@ -246,9 +261,13 @@ export async function seedCandleHistory(
     fetched += 1;
   }
 
-  if (restCapability === "denied") {
+  const deniedEndpoints = [...endpoints].filter((endpoint) => restCapability[endpoint] === "denied");
+  if (endpoints.size > 0 && deniedEndpoints.length === endpoints.size) {
     console.log(`📊 Historical source: simulated fallback for all ${symbols.length} instruments; Finnhub WebSocket remains independent.`);
   } else {
-    console.log(`📊 Historical source: ${fetched}/${symbols.length} instruments seeded from Finnhub; remaining instruments use simulation.`);
+    const denied = deniedEndpoints.length > 0
+      ? `; unavailable endpoints: ${deniedEndpoints.join(", ")}`
+      : "";
+    console.log(`📊 Historical source: ${fetched}/${symbols.length} instruments seeded from Finnhub; remaining instruments use simulation${denied}.`);
   }
 }

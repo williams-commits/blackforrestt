@@ -221,12 +221,13 @@ export function TradePanel({
     volumeMaximum,
   ].filter((value) => volumeRangeAvailable && value >= volumeMinimum && value <= volumeMaximum))].sort((a, b) => a - b);
   const sliderVolume = lotVolumeFromSliderPosition(volumeSliderPosition, volumeMinimum, volumeSliderMaximum);
-  const volumeDisplay = Number.isFinite(vol) && vol >= volumeMinimum && vol <= volumeMaximum
-    ? `${vol.toFixed(2)} lots`
-    : "—";
   const selectedVolume = Number.isFinite(vol) && vol >= volumeMinimum && vol <= volumeMaximum
     ? vol.toFixed(2)
     : "";
+  const stopLossTakeProfitStatus = [
+    stopLoss.trim() ? "SL set" : null,
+    takeProfit.trim() ? "TP set" : null,
+  ].filter((value): value is string => value !== null).join(" · ") || "Not set";
   const leverageMaximum = Math.max(1, leverage?.maximum ?? 1);
   const leverageTicks = [...new Set(
     Array.from({ length: 5 }, (_, index) => index === 0
@@ -271,6 +272,21 @@ export function TradePanel({
     vol >= volumeMinimum &&
     vol <= volumeMaximum;
   const hasFunds = account != null && freeMargin + 1e-8 >= requiredCash;
+  const footerStatus = !currentMarketHours.isOpen
+    ? "Session closed · trading paused"
+    : staleQuoteAvailable && !stalePriceAcknowledged
+      ? "Confirm the last quote to trade"
+      : !quoteReady && !staleQuoteAvailable
+        ? !marketDataConnected
+          ? "Feed offline · trading paused"
+          : "Waiting for quote · trading paused"
+        : staleQuoteAvailable
+          ? "Last quote confirmed · review the order"
+          : armed
+            ? `${armed === "BUY" ? "Buy" : "Sell"} selected · ready to submit`
+            : type === "CFD"
+              ? "Market order · accepted at displayed rate"
+              : `Strike order · settles in ${expiryMinutes} min`;
 
   useEffect(() => {
     setStalePriceAcknowledged(false);
@@ -384,7 +400,7 @@ export function TradePanel({
 
   return (
     <div className="glass-noise flex min-h-0 min-w-0 w-full flex-1 flex-col">
-      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pb-4">
       {/* ── Instrument header — the ticket's asset selector ──────────────── */}
       <div className="bg-panel-2/60 px-4 py-3">
         {onSwitchInstrument ? (
@@ -403,7 +419,12 @@ export function TradePanel({
                   {instrument.category}
                 </span>
               </span>
-              <span className="block truncate text-(length:--term-text-2xs) text-text-faint">{instrument.name}</span>
+              <span
+                title={instrument.name}
+                className="block line-clamp-2 text-(length:--term-text-2xs) text-text-faint"
+              >
+                {instrument.name}
+              </span>
             </span>
             <ArrowRight size={14} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
           </button>
@@ -570,8 +591,8 @@ export function TradePanel({
         )}
         <div className="flex items-center justify-between gap-3">
           <label htmlFor={volumeId} className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Volume (lots)</label>
-          <span className="rounded-md bg-brand-soft px-2.5 py-1 text-(length:--term-text-xs) font-semibold tabular-nums text-brand">
-            {volumeDisplay}
+          <span className="text-[10px] font-medium tabular-nums text-text-faint">
+            Range {volumeMinimum}–{volumeMaximum} lots
           </span>
         </div>
         <div className="space-y-2">
@@ -646,13 +667,13 @@ export function TradePanel({
               </span>
             ))}
           </div>
-          <p id={volumeHintId} className="text-[8px] leading-relaxed text-text-faint">
-            {volumeMinimum}–{volumeMaximum} lots · default {volumeDefaultLabel} · steps: 0.01 below 0.1, 0.1 below 10, then 1
+          <p id={volumeHintId} className="text-[10px] leading-relaxed text-text-faint">
+            Default {volumeDefaultLabel} lots · step 0.01 below 0.1, 0.1 below 10, then 1
           </p>
           <ChipGroup
             ariaLabel="Quick volume select"
-            className="grid grid-cols-3 gap-1.5"
-            chipClassName="h-10 w-full min-w-0 px-1 text-[11px] tabular-nums"
+            className="flex gap-1.5 overflow-x-auto pb-1"
+            chipClassName="h-9 min-w-[3.75rem] shrink-0 px-2 text-[11px] tabular-nums"
             size="sm"
             value={selectedVolume}
             onChange={updateVolumeFromInput}
@@ -666,8 +687,8 @@ export function TradePanel({
         <div className="space-y-2 px-4 pb-4" aria-label="Leverage">
           <div className="flex items-center justify-between gap-3 rounded-md bg-panel-2/60 px-3 py-2">
             <div>
-              <p className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Leverage</p>
-              <p className="text-(length:--term-text-2xs) text-text-faint">{instrument.symbol}</p>
+              <p className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Order leverage</p>
+              <p className="text-(length:--term-text-2xs) text-text-faint">{instrument.symbol} · This order only</p>
             </div>
             {leverageStatus === "ready" && leverage?.enabled && leverage.conversionAvailable && (
               <div className="flex items-center gap-2">
@@ -726,9 +747,9 @@ export function TradePanel({
               <div className="flex justify-between text-(length:--term-text-2xs) tabular-nums text-text-faint">
                 {leverageTicks.map((tick) => <span key={tick}>{Number(tick.toFixed(2))}x</span>)}
               </div>
-              <div className="flex items-center justify-between gap-2 text-(length:--term-text-2xs) text-text-faint">
-                <span>Default {leverage.default ?? 1}x · max {leverageMaximum}x</span>
-                <span>This order only</span>
+              <div className="flex items-center justify-between gap-3 text-(length:--term-text-2xs) text-text-faint">
+                <span><span className="text-text-muted">Default</span> <strong className="font-semibold tabular-nums text-text">{leverage.default ?? 1}x</strong></span>
+                <span><span className="text-text-muted">Maximum</span> <strong className="font-semibold tabular-nums text-text">{leverageMaximum}x</strong></span>
               </div>
               {leverageError && <Alert tone="err">{leverageError}</Alert>}
             </>
@@ -787,6 +808,9 @@ export function TradePanel({
             className="flex min-h-9 w-full items-center justify-between gap-3 rounded-md text-left text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-brand"
           >
             <span>Stop Loss / Take Profit</span>
+            <span className="ml-auto text-[10px] font-normal normal-case tracking-normal text-text-faint">
+              {stopLossTakeProfitStatus}
+            </span>
             <ChevronDown size={15} strokeWidth={2} aria-hidden className={`shrink-0 transition-transform ${showSLTP ? "rotate-180" : ""}`} />
           </button>
           {showSLTP && (
@@ -915,22 +939,13 @@ export function TradePanel({
             </span>
           </Button>
         </div>
-        <p className="mt-2 wrap-break-words rounded-md bg-panel-2 px-3 py-2 text-center text-(length:--term-text-2xs) leading-relaxed text-text-faint">
-          {!currentMarketHours.isOpen
-            ? "Session closed · trading paused"
-            : staleQuoteAvailable && !stalePriceAcknowledged
-              ? "Confirm the last quote to trade"
-              : !quoteReady && !staleQuoteAvailable
-                ? !marketDataConnected
-                  ? "Feed offline · trading paused"
-                  : "Waiting for quote · trading paused"
-                : staleQuoteAvailable
-                  ? "Last quote confirmed · review the order"
-                  : armed
-                    ? `${armed === "BUY" ? "Buy" : "Sell"} armed · confirm to submit`
-                    : type === "CFD"
-                      ? "CFD market order · accepted at the displayed rate"
-                      : `Strike order · settles in ${expiryMinutes} min`}
+        <p
+          className="mt-2 min-w-0 truncate text-center text-[10px] leading-4 text-text-faint"
+          role="status"
+          aria-live="polite"
+          title={footerStatus}
+        >
+          {footerStatus}
         </p>
       </div>
     </div>

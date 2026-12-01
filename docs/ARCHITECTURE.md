@@ -134,12 +134,15 @@ The protected Trade service-health endpoint includes provider, cache, request,
 and per-symbol freshness diagnostics.
 
 In Finnhub mode, `FINNHUB_CANDLE_MODE=auto` enables best-effort REST candle
-snapshots; provider failures leave the last quote stale and non-executable
-rather than substituting another asset's price. Finnhub free-plan endpoint and
-symbol entitlements are account-specific and are not inferred from a valid
-symbol mapping. `enabled` is accepted as a compatibility alias for `auto`.
-Finnhub candle history may therefore be unavailable even while its WebSocket
-quote feed is active; simulated chart history is identified as simulated.
+snapshots; provider failures leave the last quote stale rather than
+substituting another asset's price. During an open session, orders may use a
+valid last-known quote when the provider has not delivered a fresh one; stale
+status and quote age remain visible. Missing/invalid quotes and closed markets
+still block orders. Finnhub free-plan endpoint and symbol entitlements are
+account-specific and are not inferred from a valid symbol mapping. `enabled` is
+accepted as a compatibility alias for `auto`. Finnhub candle history may
+therefore be unavailable even while its WebSocket quote feed is active;
+simulated chart history is identified as simulated.
 CFD exposure and P/L use contract units: signed price
 movement × lots × contract size × quote-currency-to-USD conversion. Margin
 uses the corresponding entry notional divided by the order's leverage; disabling

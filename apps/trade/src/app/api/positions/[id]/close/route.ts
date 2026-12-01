@@ -8,11 +8,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const IdSchema = z.string().cuid();
-const CloseSchema = z.object({
-  acknowledgeStalePrice: z.boolean().default(false),
-});
+const CloseSchema = z.object({});
 
-/** POST /api/positions/[id]/close — close at the executable or acknowledged stale mark. */
+/** POST /api/positions/[id]/close — close at the executable or last available mark. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!IdSchema.safeParse(id).success) {
@@ -43,7 +41,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
   try {
-    const result = await hub.closePositionReq(userId, id, parsed.data.acknowledgeStalePrice);
+    const result = await hub.closePositionReq(userId, id);
     if (!result) {
       return NextResponse.json({ error: "Position not found or already closed." }, { status: 404 });
     }
@@ -53,7 +51,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (tradingError) {
       const status = tradingError.code === "VALIDATION"
         ? 400
-        : tradingError.code === "BLOCKED" || tradingError.code === "STALE_QUOTE_ACK_REQUIRED"
+        : tradingError.code === "BLOCKED"
           ? 403
           : 409;
       return NextResponse.json({ error: tradingError.message, code: tradingError.code }, { status });
@@ -71,8 +69,7 @@ function getTradingErrorDetails(error: unknown): { message: string; code: Tradin
     candidate.code !== "VALIDATION" &&
     candidate.code !== "INSUFFICIENT_FUNDS" &&
     candidate.code !== "CONFLICT" &&
-    candidate.code !== "BLOCKED" &&
-    candidate.code !== "STALE_QUOTE_ACK_REQUIRED"
+    candidate.code !== "BLOCKED"
   ) return null;
   return { message: candidate.message, code: candidate.code };
 }

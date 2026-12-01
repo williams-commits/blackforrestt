@@ -11,12 +11,15 @@ import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { SimpleTabs as Tabs } from "@/components/ui/Tabs";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
-import { formatQuoteAge, hasUsableMarketPrice, isExecutableQuote, quoteAgeMs } from "@/lib/marketFreshness";
+import {
+  formatQuoteAge,
+  hasUsableMarketPrice,
+  MAX_EXECUTABLE_QUOTE_AGE_MS,
+} from "@/lib/marketFreshness";
 import { formatNextMarketOpen, marketHoursForSymbol } from "@/lib/marketHours";
 import { Input } from "@/components/ui/Input";
 import { Slider } from "@/components/ui/slider";
 import { Alert } from "@/components/ui/Alert";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   LOT_VOLUME_DEFAULT,
   LOT_VOLUME_MAX,
@@ -89,7 +92,6 @@ export function TradePanel({
   const [takeProfit, setTakeProfit] = useState("");
   const [showSLTP, setShowSLTP] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [stalePriceAcknowledged, setStalePriceAcknowledged] = useState(false);
   const [leverage, setLeverage] = useState<InstrumentLeverage | null>(null);
   const [leverageDraft, setLeverageDraft] = useState<number | null>(null);
   const leveragePointerInteraction = useRef(false);
@@ -138,7 +140,6 @@ export function TradePanel({
   const stopLossId = useId();
   const takeProfitId = useId();
   const riskControlsId = useId();
-  const stalePriceAcknowledgementId = useId();
   const volumeHintId = useId();
 
   function clearMessages(): void {
@@ -167,30 +168,38 @@ export function TradePanel({
   const quote = useForexStore((s) => s.quote);
   const account = useForexStore((s) => s.account);
   const currentQuote = quote?.symbol === instrument.symbol ? quote : null;
-  const quoteMatches = currentQuote !== null;
   const bid = currentQuote?.bid ?? instrument.bid;
   const ask = currentQuote?.ask ?? instrument.ask;
-  const currentQuoteAgeMs = quoteAgeMs(currentQuote, now);
+  const quoteRecord = currentQuote?.marketData ?? instrument.marketData;
+  const quoteTimestamp = currentQuote
+    ? currentQuote.time
+    : instrument.marketData.provider_timestamp ?? 0;
+  const currentQuoteAgeMs = quoteTimestamp > 0 ? Math.max(0, now - quoteTimestamp) : null;
   const freshnessWindowMs = currentQuote?.marketData.fresh_after_ms ??
-    instrument.marketData.fresh_after_ms;
+    instrument.marketData.fresh_after_ms ??
+    MAX_EXECUTABLE_QUOTE_AGE_MS;
   const currentMarketHours = marketHoursForSymbol(
     instrument.symbol,
     now,
-    currentQuote?.time ?? 0,
+    quoteTimestamp,
     freshnessWindowMs,
   );
-  const hasFreshQuote = isExecutableQuote(currentQuote, instrument.symbol, now, freshnessWindowMs);
+  const quoteDataAvailable = hasUsableMarketPrice(quoteRecord);
+  const quoteTimestampValid = quoteTimestamp > 0 &&
+    quoteTimestamp <= now + 5_000 &&
+    currentQuoteAgeMs != null;
+  const hasFreshQuote = quoteDataAvailable &&
+    quoteTimestampValid &&
+    currentQuoteAgeMs <= freshnessWindowMs;
   const quoteReady = hasFreshQuote && currentMarketHours.canTrade;
   const staleQuoteAvailable = Boolean(
-    quoteMatches &&
-    currentQuote?.time &&
-    currentQuote.time > 0 &&
-    currentQuote.time <= now + 5_000 &&
+    quoteTimestampValid &&
+    quoteDataAvailable &&
     currentMarketHours.isOpen &&
-    !currentMarketHours.canTrade,
+    !quoteReady,
   );
   const quotePriceAvailable = quoteReady || staleQuoteAvailable;
-  const canSubmit = (quoteReady || (staleQuoteAvailable && stalePriceAcknowledged)) &&
+  const canSubmit = (quoteReady || staleQuoteAvailable) &&
     leverageStatus === "ready" &&
     leverage?.lots.available === true &&
     (type !== "CFD" || leverage?.conversionAvailable !== false);
@@ -201,11 +210,11 @@ export function TradePanel({
     : quoteReady
       ? "Live quote"
       : staleQuoteAvailable
-        ? "Stale quote · confirm to trade"
+        ? "Stale quote · using last known price"
         : !currentQuote && !marketDataConnected
           ? "Data offline"
           : "Waiting for quote";
-  const hasQuotePrice = hasUsableMarketPrice(currentQuote?.marketData ?? instrument.marketData);
+  const hasQuotePrice = quoteDataAvailable;
   const changePct = currentQuote?.changePct ?? instrument.changePct;
   const changeIsPositive = changePct >= 0;
   const spread = ask - bid;
@@ -282,23 +291,17 @@ export function TradePanel({
   const hasFunds = account != null && freeMargin + 1e-8 >= requiredCash;
   const footerStatus = !currentMarketHours.isOpen
     ? "Session closed · trading paused"
-    : staleQuoteAvailable && !stalePriceAcknowledged
-      ? "Confirm the last quote to trade"
-      : !quoteReady && !staleQuoteAvailable
-        ? !currentQuote && !marketDataConnected
-          ? "Feed offline · trading paused"
-          : "Waiting for quote · trading paused"
-        : staleQuoteAvailable
-          ? "Last quote confirmed · review the order"
-          : armed
-            ? `${armed === "BUY" ? "Buy" : "Sell"} selected · ready to submit`
-            : type === "CFD"
-              ? "Market order · accepted at displayed rate"
-              : `Strike order · settles in ${expiryMinutes} min`;
-
-  useEffect(() => {
-    setStalePriceAcknowledged(false);
-  }, [instrument.symbol, currentMarketHours.isOpen, currentMarketHours.canTrade]);
+    : !quoteReady && !staleQuoteAvailable
+      ? !currentQuote && !marketDataConnected
+        ? "Feed offline · trading paused"
+        : "Waiting for quote · trading paused"
+      : staleQuoteAvailable
+        ? "Using last known quote · review the order"
+        : armed
+          ? `${armed === "BUY" ? "Buy" : "Sell"} selected · ready to submit`
+          : type === "CFD"
+            ? "Market order · accepted at displayed rate"
+            : `Strike order · settles in ${expiryMinutes} min`;
 
   async function submit(side: PositionSide): Promise<void> {
     clearMessages();
@@ -308,10 +311,6 @@ export function TradePanel({
     }
     if (!currentMarketHours.isOpen) {
       setValidationError(`The ${instrument.symbol} market is closed.${nextOpenLabel ? ` It reopens ${nextOpenLabel}.` : ""}`);
-      return;
-    }
-    if (staleQuoteAvailable && !stalePriceAcknowledged) {
-      setValidationError("Confirm the last quote before placing this order.");
       return;
     }
     if (!quoteReady && !staleQuoteAvailable) {
@@ -386,7 +385,6 @@ export function TradePanel({
       expiryMinutes: type === "STRIKE" ? Number(expiryMinutes) : null,
       stopLoss: type === "CFD" ? parsedStopLoss : null,
       takeProfit: type === "CFD" ? parsedTakeProfit : null,
-      acknowledgeStalePrice: staleQuoteAvailable && stalePriceAcknowledged,
       ...(type === "CFD" && leverage?.enabled && leverageDraft != null
         ? { leverage: leverageDraft }
         : {}),
@@ -398,11 +396,10 @@ export function TradePanel({
         result.replayed ? "Order confirmed" : "Order opened",
         result.replayed
           ? "This order was already accepted; no additional position was created."
-          : `${side === "BUY" ? "Buy" : "Sell"} ${vol.toFixed(2)} ${instrument.symbol} at ${entryRate.toFixed(instrument.digits)}${staleQuoteAvailable ? " after stale-quote confirmation." : "."}`,
+          : `${side === "BUY" ? "Buy" : "Sell"} ${vol.toFixed(2)} ${instrument.symbol} at ${entryRate.toFixed(instrument.digits)}${staleQuoteAvailable ? " using the last known quote." : "."}`,
       );
       setStopLoss("");
       setTakeProfit("");
-      if (staleQuoteAvailable) setStalePriceAcknowledged(false);
     }
   }
 
@@ -498,7 +495,7 @@ export function TradePanel({
                     <p className="text-(length:--term-text-2xs)">Last update · {formatQuoteAge(currentQuoteAgeMs)} ago</p>
                   </div>
                   <span className="shrink-0 rounded-full bg-background/60 px-2 py-1 text-[10px] font-semibold tracking-wide">
-                    CONFIRM TO TRADE
+                    LAST KNOWN PRICE
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -512,20 +509,8 @@ export function TradePanel({
                   </div>
                 </div>
                 <p className="text-(length:--term-text-2xs)">
-                  If no fresh quote arrives first, this order uses the last quote. Final price and P/L may differ.
+                  This order uses the last available quote. The execution price and resulting P/L may differ from a fresh market quote.
                 </p>
-                <label htmlFor={stalePriceAcknowledgementId} className="flex cursor-pointer items-start gap-2 rounded-md bg-background/50 p-2.5 text-(length:--term-text-2xs) font-medium">
-                  <Checkbox
-                    id={stalePriceAcknowledgementId}
-                    checked={stalePriceAcknowledged}
-                    onCheckedChange={(checked) => setStalePriceAcknowledged(checked === true)}
-                    className="mt-0.5"
-                  />
-                  <span>
-                    Use the last quote for this order.
-                    <span className="mt-0.5 block font-normal opacity-80">Applies to this order only.</span>
-                  </span>
-                </label>
               </div>
             ) : (
               <div>
@@ -914,7 +899,7 @@ export function TradePanel({
         {status === "accepted" && <span className="text-up">Accepted and open{lastAcceptedAt ? ` at ${new Date(lastAcceptedAt).toLocaleTimeString()}` : ""}</span>}
         {status === "failed" && <span className="text-down">Rejected or failed</span>}
         {status === "unknown" && <span className="text-down">Confirmation pending — retry the same order</span>}
-        {status === "idle" && <span className={quoteReady ? "text-text-muted" : stalePriceAcknowledged && staleQuoteAvailable ? "text-brand" : "text-down"}>{quoteReady ? "Ready for submission" : stalePriceAcknowledged && staleQuoteAvailable ? "Last quote confirmed · review order" : quoteStateLabel}</span>}
+        {status === "idle" && <span className={quoteReady ? "text-text-muted" : staleQuoteAvailable ? "text-brand" : "text-down"}>{quoteReady ? "Ready for submission" : quoteStateLabel}</span>}
       </div>
 
       {/* ── Error ──────────────────────────────────────────────────────────── */}

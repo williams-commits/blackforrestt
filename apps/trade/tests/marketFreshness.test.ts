@@ -98,37 +98,37 @@ test("execution quotes remain fresh for five minutes, then become stale", () => 
   assert.equal(isExecutableQuote({ ...quote, time: now + 6_000 }, "EURUSD", now), false);
 });
 
-test("stale quote execution requires a valid prior quote and explicit acknowledgement", () => {
+test("stale quotes remain executable during an open session when a valid prior quote exists", () => {
   const now = 1_000_000;
   const openAndStale: Pick<MarketHoursView, "isOpen" | "canTrade"> = {
     isOpen: true,
     canTrade: false,
   };
 
-  assert.deepEqual(  staleQuoteDecision(openAndStale, now - (5 * 60_000 + 1), false, now), {
-    allowed: false,
-    reason: "ACK_REQUIRED",
-  });
-  assert.deepEqual(staleQuoteDecision(openAndStale, 0, true, now), {
-    allowed: false,
-    reason: "NO_VALID_QUOTE",
-  });
-  assert.deepEqual(  staleQuoteDecision(openAndStale, now - (5 * 60_000 + 1), true, now), {
+  assert.deepEqual(staleQuoteDecision(openAndStale, now - (5 * 60_000 + 1), now), {
     allowed: true,
     useStalePrice: true,
   });
+  assert.deepEqual(staleQuoteDecision(openAndStale, 0, now), {
+    allowed: false,
+    reason: "NO_VALID_QUOTE",
+  });
+  assert.deepEqual(staleQuoteDecision(openAndStale, now + 6_000, now), {
+    allowed: false,
+    reason: "NO_VALID_QUOTE",
+  });
 });
 
-test("stale quote acknowledgement never overrides a closed market", () => {
+test("stale quotes never override a closed market", () => {
   assert.deepEqual(
-    staleQuoteDecision({ isOpen: false, canTrade: false }, 900_000, true, 1_000_000),
+    staleQuoteDecision({ isOpen: false, canTrade: false }, 900_000, 1_000_000),
     { allowed: false, reason: "MARKET_CLOSED" },
   );
 });
 
-test("fresh executable quotes do not require stale-price acknowledgement", () => {
+test("fresh executable quotes use the live market price", () => {
   assert.deepEqual(
-    staleQuoteDecision({ isOpen: true, canTrade: true }, 990_000, false, 1_000_000),
+    staleQuoteDecision({ isOpen: true, canTrade: true }, 990_000, 1_000_000),
     { allowed: true, useStalePrice: false },
   );
 });

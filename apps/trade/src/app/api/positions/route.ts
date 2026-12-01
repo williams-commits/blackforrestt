@@ -19,7 +19,6 @@ const OpenSchema = z.object({
   stopLoss: z.number().finite().positive().optional().nullable(),
   takeProfit: z.number().finite().positive().optional().nullable(),
   leverage: z.number().finite().min(1).max(500).optional(),
-  acknowledgeStalePrice: z.boolean().default(false),
 }).superRefine((value, context) => {
   if (value.type === "STRIKE" && value.expiryMinutes == null) {
     context.addIssue({ code: "custom", path: ["expiryMinutes"], message: "Strike positions require an expiry." });
@@ -97,7 +96,6 @@ export async function POST(req: Request) {
       stopLoss: parsed.data.stopLoss ?? null,
       takeProfit: parsed.data.takeProfit ?? null,
       leverage: parsed.data.leverage,
-      acknowledgeStalePrice: parsed.data.acknowledgeStalePrice,
       idempotencyKey,
     });
     return NextResponse.json(result, { status: 201 });
@@ -118,7 +116,6 @@ export async function POST(req: Request) {
             leverage: parsed.data.leverage?.toString() ?? null,
             code: tradingError.code,
             reason: tradingError.message,
-            acknowledgeStalePrice: parsed.data.acknowledgeStalePrice,
             simulation: true,
           },
         }));
@@ -126,7 +123,7 @@ export async function POST(req: Request) {
         console.error("Position rejection audit failed:", auditError);
       }
       const status =
-        tradingError.code === "BLOCKED" || tradingError.code === "STALE_QUOTE_ACK_REQUIRED"
+        tradingError.code === "BLOCKED"
           ? 403
           : tradingError.code === "INSUFFICIENT_FUNDS" || tradingError.code === "CONFLICT"
             ? 409
@@ -149,8 +146,7 @@ function getTradingErrorDetails(error: unknown): { message: string; code: Tradin
     candidate.code !== "VALIDATION" &&
     candidate.code !== "INSUFFICIENT_FUNDS" &&
     candidate.code !== "CONFLICT" &&
-    candidate.code !== "BLOCKED" &&
-    candidate.code !== "STALE_QUOTE_ACK_REQUIRED"
+    candidate.code !== "BLOCKED"
   ) return null;
   return { message: candidate.message, code: candidate.code };
 }

@@ -151,7 +151,6 @@ export interface OpenPositionInput {
   stopLoss: number | null;
   takeProfit: number | null;
   leverage?: number;
-  acknowledgeStalePrice?: boolean;
   idempotencyKey: string;
 }
 
@@ -194,7 +193,7 @@ interface CloseMarketOverride {
   quoteTimestamp: number | null;
   quoteAgeMs: number | null;
   closeRate: string;
-  acknowledgedBy: "ADMIN" | "TRADER";
+  authorizedBy: "ADMIN" | "SYSTEM";
 }
 
 class Hub {
@@ -1045,23 +1044,16 @@ class Hub {
       const staleDecision = staleQuoteDecision(
         executableQuote.marketHours,
         executableQuote.time,
-        input.acknowledgeStalePrice === true,
       );
       if (!staleDecision.allowed) {
         const message = staleDecision.reason === "MARKET_CLOSED"
           ? `The ${state.symbol} market is closed. New orders resume at the next session.`
-          : staleDecision.reason === "ACK_REQUIRED"
-            ? "Quote is stale. Confirm the last price before placing this order."
-            : "No quote is available. Wait for live data.";
+          : "No quote is available. Wait for live data.";
         throw new TradingError(
           message,
-          staleDecision.reason === "ACK_REQUIRED" ? "STALE_QUOTE_ACK_REQUIRED" : "BLOCKED",
+          "BLOCKED",
         );
       }
-      if (!staleDecision.useStalePrice && Date.now() - executableQuote.time > policy.maxQuoteAgeMs) {
-        throw new TradingError("Quote is stale. Wait for live data.", "BLOCKED");
-      }
-
       // Apply spread markup per user/group + commission override.
       const spreadMarkupPips = userSettings.pnl.spreadMarkupPips;
       const effectiveAsk = spreadMarkupPips > 0
@@ -1461,7 +1453,7 @@ class Hub {
             quoteTimestamp: quote.time > 0 ? quote.time : null,
             quoteAgeMs: quote.time > 0 ? Math.max(0, Date.now() - quote.time) : null,
             closeRate: closeRate.toFixed(8),
-            acknowledgedBy: "ADMIN",
+            authorizedBy: "ADMIN",
           }
         : undefined;
       // Same dealer P/L adjustment the tick loop applies, so the booked close
@@ -1488,7 +1480,6 @@ class Hub {
   async closePositionReq(
     userId: string,
     positionId: string,
-    acknowledgeStalePrice = false,
   ): Promise<OpenPositionResult | null> {
     return userMutationMutex.runExclusive(userId, async () => {
       const positions = this.openPositions.get(userId);
@@ -1499,16 +1490,14 @@ class Hub {
       const state = this.instruments.get(current.symbol);
       if (!state) return null;
       const quote = this.quoteFor(state);
-      const staleDecision = staleQuoteDecision(quote.marketHours, quote.time, acknowledgeStalePrice);
+      const staleDecision = staleQuoteDecision(quote.marketHours, quote.time);
       if (!staleDecision.allowed) {
         const message = staleDecision.reason === "MARKET_CLOSED"
           ? "This position cannot be closed while its market is closed."
-          : staleDecision.reason === "ACK_REQUIRED"
-            ? "Quote is stale. Confirm the last mark before closing this position."
-            : "No quote is available. Wait for live data.";
+          : "No quote is available. Wait for live data.";
         throw new TradingError(
           message,
-          staleDecision.reason === "ACK_REQUIRED" ? "STALE_QUOTE_ACK_REQUIRED" : "BLOCKED",
+          "BLOCKED",
         );
       }
       const cfg = this.cfg(state);
@@ -1522,7 +1511,7 @@ class Hub {
             quoteTimestamp: quote.time,
             quoteAgeMs: Math.max(0, Date.now() - quote.time),
             closeRate: closeRate.toFixed(8),
-            acknowledgedBy: "TRADER",
+            authorizedBy: "SYSTEM",
           }
         : undefined;
       // Same dealer P/L adjustment the tick loop applies, so the booked close
@@ -1540,7 +1529,7 @@ class Hub {
         userId,
         null,
         staleDecision.useStalePrice
-          ? { allowNonExecutableMarket: "ACKNOWLEDGED_STALE", marketOverride }
+          ? { allowNonExecutableMarket: "STALE_QUOTE", marketOverride }
           : undefined,
       );
     });
@@ -1628,7 +1617,7 @@ class Hub {
     recomputeAfter: boolean,
     actorId: string | null = null,
     operatorNote: string | null = null,
-    options: { allowNonExecutableMarket?: "ADMIN" | "ACKNOWLEDGED_STALE"; marketOverride?: CloseMarketOverride } = {},
+    options: { allowNonExecutableMarket?: "ADMIN" | "STALE_QUOTE"; marketOverride?: CloseMarketOverride } = {},
   ): Promise<OpenPositionResult | null> {
     const positions = this.openPositions.get(userId);
     const index = positions?.findIndex((position) => position.id === positionId) ?? -1;
@@ -1638,12 +1627,12 @@ class Hub {
     const quote = state ? this.quoteFor(state) : null;
     const canOverrideMarket = options.allowNonExecutableMarket === "ADMIN" ||
       (
-        options.allowNonExecutableMarket === "ACKNOWLEDGED_STALE" &&
+        options.allowNonExecutableMarket === "STALE_QUOTE" &&
         quote?.marketHours.isOpen === true &&
-        options.marketOverride?.acknowledgedBy === "TRADER"
+        options.marketOverride?.authorizedBy === "SYSTEM"
       );
     if (!state || (!quote?.marketHours.canTrade && !canOverrideMarket)) {
-      throw new TradingError("This position cannot be closed while its market is closed or waiting for a fresh quote.", "BLOCKED");
+      throw new TradingError("This position cannot be closed while its market is closed or no valid price is available.", "BLOCKED");
     }
 
     const margin = marginForPosition(position, cfg.marginPerLot);
@@ -1823,7 +1812,7 @@ class Hub {
                   quoteTimestamp: options.marketOverride.quoteTimestamp,
                   quoteAgeMs: options.marketOverride.quoteAgeMs,
                   closeRate: options.marketOverride.closeRate,
-                  acknowledgedBy: options.marketOverride.acknowledgedBy,
+                  authorizedBy: options.marketOverride.authorizedBy,
                 }
               : null,
           },
@@ -2259,8 +2248,7 @@ export type TradingErrorCode =
   | "VALIDATION"
   | "INSUFFICIENT_FUNDS"
   | "CONFLICT"
-  | "BLOCKED"
-  | "STALE_QUOTE_ACK_REQUIRED";
+  | "BLOCKED";
 
 export class TradingError extends Error {
   constructor(message: string, readonly code: TradingErrorCode) {

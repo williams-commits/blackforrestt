@@ -25,7 +25,7 @@ export const DEFAULT_MARKET_DATA_POLICIES: Record<InstrumentCategory, MarketData
 
 export type StaleQuoteDecision =
   | { allowed: true; useStalePrice: boolean }
-  | { allowed: false; reason: "MARKET_CLOSED" | "NO_VALID_QUOTE" | "ACK_REQUIRED" };
+  | { allowed: false; reason: "MARKET_CLOSED" | "NO_VALID_QUOTE" };
 
 export function normalizeMarketSymbol(symbol: string): string {
   return symbol.trim().toUpperCase();
@@ -143,7 +143,6 @@ export function formatQuoteAge(ageMs: number | null): string {
 export function staleQuoteDecision(
   marketHours: Pick<MarketHoursView, "isOpen" | "canTrade">,
   quoteTimestamp: number,
-  acknowledged: boolean,
   now = Date.now(),
 ): StaleQuoteDecision {
   if (!marketHours.isOpen) return { allowed: false, reason: "MARKET_CLOSED" };
@@ -151,7 +150,6 @@ export function staleQuoteDecision(
   if (!Number.isFinite(quoteTimestamp) || quoteTimestamp <= 0 || quoteTimestamp > now + 5_000) {
     return { allowed: false, reason: "NO_VALID_QUOTE" };
   }
-  if (!acknowledged) return { allowed: false, reason: "ACK_REQUIRED" };
   return { allowed: true, useStalePrice: true };
 }
 

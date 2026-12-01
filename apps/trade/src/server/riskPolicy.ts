@@ -3,7 +3,6 @@ import { prisma } from "@/server/db";
 
 export interface TradingRiskPolicy {
   maxOrderLots: number;
-  maxQuoteAgeMs: number;
   lotLimits: Record<InstrumentCategory, LotSizeLimits>;
 }
 
@@ -30,7 +29,6 @@ export const DEFAULT_LOT_SIZE_LIMITS: Record<InstrumentCategory, LotSizeLimits> 
 
 const SAFE_DEFAULTS: TradingRiskPolicy = {
   maxOrderLots: 100,
-  maxQuoteAgeMs: 5 * 60_000,
   lotLimits: DEFAULT_LOT_SIZE_LIMITS,
 };
 type RiskPolicyClient = Pick<Prisma.TransactionClient, "riskRule">;
@@ -140,7 +138,7 @@ export async function loadTradingRiskPolicy(
   client: RiskPolicyClient = prisma,
 ): Promise<TradingRiskPolicy> {
   const rules = await client.riskRule.findMany({
-    where: { enabled: true, code: { in: ["MAX_ORDER_VOLUME", "STALE_QUOTE_BLOCK"] } },
+    where: { enabled: true, code: "MAX_ORDER_VOLUME" },
     select: { code: true, configuration: true },
   });
   const policy: TradingRiskPolicy = {
@@ -154,12 +152,6 @@ export async function loadTradingRiskPolicy(
         positiveNumber(objectValue(rule.configuration)?.maxLots, SAFE_DEFAULTS.maxOrderLots),
       );
       policy.lotLimits = parseLotSizeLimits(rule.configuration);
-    }
-    if (rule.code === "STALE_QUOTE_BLOCK") {
-      policy.maxQuoteAgeMs = Math.min(
-        SAFE_DEFAULTS.maxQuoteAgeMs,
-        positiveNumber(objectValue(rule.configuration)?.maxAgeMs, SAFE_DEFAULTS.maxQuoteAgeMs),
-      );
     }
   }
   return policy;

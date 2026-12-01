@@ -15,7 +15,6 @@ export interface OpenPositionArgs {
   expiryMinutes?: number | null;
   stopLoss?: number | null;
   takeProfit?: number | null;
-  acknowledgeStalePrice?: boolean;
   leverage?: number;
 }
 
@@ -174,13 +173,12 @@ export function useOpenPosition() {
  *  so callers can give immediate, exact feedback. */
 export async function closePosition(
   positionId: string,
-  acknowledgeStalePrice = false,
 ): Promise<{ ok: boolean; symbol?: string; netProfit?: number; error?: string; code?: string }> {
   try {
     const response = await fetch(`/api/positions/${encodeURIComponent(positionId)}/close`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ acknowledgeStalePrice }),
+      body: JSON.stringify({}),
     });
     if (!response.ok) {
       const { message, code } = await readApiError(response, "Failed to close position.");

@@ -16,6 +16,7 @@
     "test:instrument-assets": "node --import tsx --test tests/instrumentAssets.test.ts",
     "test:market-instruments": "node --import tsx --test tests/marketInstruments.test.ts",
     "test:market-data": "node --import tsx --test tests/marketFreshness.test.ts tests/finnhubRequest.test.ts tests/candleCache.test.ts tests/marketDataStore.test.ts",
+    "audit:finnhub-coverage": "node --env-file-if-exists=.env --import tsx scripts/audit-finnhub-coverage.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy"

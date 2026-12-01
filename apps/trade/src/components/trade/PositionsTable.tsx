@@ -8,7 +8,6 @@ import {
   PanelBottomOpen,
   Pencil,
   Save,
-  TriangleAlert,
   TrendingDown,
   TrendingUp,
   X,
@@ -24,8 +23,6 @@ import { SimpleTabs as Tabs } from "@/components/ui/Tabs";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { SimpleDialog } from "@/components/ui/Dialog";
-import { Alert } from "@/components/ui/Alert";
-import { Checkbox } from "@/components/ui/checkbox";
 import { fmtPrice, fmtNum } from "@/lib/format";
 import { rowNavigate, SymbolLink } from "@/components/trade/SymbolLink";
 import type { InstrumentView, MarketDataRecord, PositionView } from "@/lib/types";
@@ -91,8 +88,6 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("open");
   const [editingPosition, setEditingPosition] = useState<PositionView | null>(null);
-  const [staleCloseTarget, setStaleCloseTarget] = useState<PositionView | null>(null);
-  const [staleCloseAcknowledged, setStaleCloseAcknowledged] = useState(false);
 
   const marketHoursFor = useCallback(
     (symbol: string) => instruments.find((instrument) => instrument.symbol === symbol)?.marketHours,
@@ -102,24 +97,17 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
     (symbol: string) => instruments.find((instrument) => instrument.symbol === symbol)?.marketData,
     [instruments],
   );
-  const performClose = useCallback(async (position: PositionView, acknowledgeStalePrice = false) => {
+  const performClose = useCallback(async (position: PositionView) => {
     if (busy) return;
     setBusy(position.id);
-    const result = await closePosition(position.id, acknowledgeStalePrice);
+    const result = await closePosition(position.id);
     setBusy(null);
-    if (!result.ok && result.code === "STALE_QUOTE_ACK_REQUIRED") {
-      setStaleCloseTarget(position);
-      setStaleCloseAcknowledged(false);
-      return;
-    }
     if (result.ok) {
       const profit = result.netProfit ?? 0;
       toast.success(
         `${result.symbol ?? position.symbol} closed`,
-        `Position closed${acknowledgeStalePrice ? " after quote confirmation" : " at market"}. Realized P/L ${profit >= 0 ? "+" : "−"}${Math.abs(profit).toFixed(2)} USD.`,
+        `Position closed at the latest available mark. Realized P/L ${profit >= 0 ? "+" : "−"}${Math.abs(profit).toFixed(2)} USD.`,
       );
-      setStaleCloseTarget(null);
-      setStaleCloseAcknowledged(false);
     } else {
       toast.error(
         result.error ? `${position.symbol}: ${result.error}` : `Failed to close ${position.symbol}. Try again or contact support.`,
@@ -127,14 +115,8 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
     }
   }, [busy]);
   const requestClose = useCallback((position: PositionView) => {
-    const marketHours = marketHoursFor(position.symbol);
-    if (marketHours?.isOpen && !marketHours.canTrade) {
-      setStaleCloseTarget(position);
-      setStaleCloseAcknowledged(false);
-      return;
-    }
     void performClose(position);
-  }, [marketHoursFor, performClose]);
+  }, [performClose]);
   const digitsFor = (symbol: string) => instruments.find((i) => i.symbol === symbol)?.digits ?? 5;
   // Match AccountBar's floatingPl: profit + swap (excludes commission, which is
   // already booked into balance at order-open to avoid double-counting in equity).
@@ -291,82 +273,6 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
           onClose={() => setEditingPosition(null)}
         />
       )}
-      <SimpleDialog
-        open={staleCloseTarget !== null}
-        onClose={() => {
-          if (busy) return;
-          setStaleCloseTarget(null);
-          setStaleCloseAcknowledged(false);
-        }}
-        title={`Confirm close · ${staleCloseTarget?.symbol ?? "position"}`}
-        description="No live quote. Review the last mark before confirming."
-        className="gap-0 sm:max-w-md"
-      >
-        {staleCloseTarget && (
-          <div className="flex flex-col gap-3 px-4 py-4 sm:px-5">
-            <Alert
-              tone="info"
-              role="alert"
-              icon={<TriangleAlert aria-hidden />}
-              className="gap-x-2.5 rounded-lg bg-(--term-warning-bg) px-3 py-2.5 text-(--term-warning-fg)"
-            >
-              <p className="font-semibold">Live quote unavailable</p>
-              <p className="text-xs">Close uses the last mark. Final price and P/L may differ.</p>
-            </Alert>
-
-            <dl className="grid grid-cols-2 gap-2">
-              <div className="min-w-0 rounded-md bg-panel-2/60 px-3 py-2.5">
-                <dt className="text-[10px] font-medium uppercase tracking-wide text-text-faint">Last recorded mark</dt>
-                <dd className="mt-1 truncate font-mono text-sm font-semibold tabular-nums text-text">
-                  {fmtPrice(staleCloseTarget.currentRate, digitsFor(staleCloseTarget.symbol))}
-                </dd>
-              </div>
-              <div className="min-w-0 rounded-md bg-panel-2/60 px-3 py-2.5">
-                <dt className="text-[10px] font-medium uppercase tracking-wide text-text-faint">Unrealized P/L</dt>
-                <dd className={`mt-1 truncate font-mono text-sm font-semibold tabular-nums ${staleCloseTarget.netProfit >= 0 ? "text-up" : "text-down"}`}>
-                  {staleCloseTarget.netProfit >= 0 ? "+" : ""}{fmtNum(staleCloseTarget.netProfit, 2)} USD
-                </dd>
-              </div>
-            </dl>
-
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border-soft bg-panel-2/50 p-3 text-sm text-text" onClick={(event) => event.stopPropagation()}>
-              <Checkbox
-                checked={staleCloseAcknowledged}
-                onCheckedChange={(checked) => setStaleCloseAcknowledged(checked === true)}
-                className="mt-0.5 border border-border bg-canvas"
-              />
-              <span className="leading-snug">Confirm close at the last mark.</span>
-            </label>
-            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-full sm:w-auto"
-                disabled={busy === staleCloseTarget.id}
-                onClick={() => {
-                  setStaleCloseTarget(null);
-                  setStaleCloseAcknowledged(false);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                className="w-full sm:w-auto"
-                loading={busy === staleCloseTarget.id}
-                disabled={!staleCloseAcknowledged}
-                onClick={() => void performClose(staleCloseTarget, true)}
-              >
-                <X aria-hidden />
-                Close at last mark
-              </Button>
-            </div>
-          </div>
-        )}
-      </SimpleDialog>
     </div>
   );
 }

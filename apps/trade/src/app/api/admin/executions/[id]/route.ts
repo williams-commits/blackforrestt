@@ -50,7 +50,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (tradingError) {
       const status = tradingError.code === "VALIDATION"
         ? 400
-        : tradingError.code === "BLOCKED" || tradingError.code === "STALE_QUOTE_ACK_REQUIRED"
+        : tradingError.code === "BLOCKED"
           ? 403
           : 409;
       return NextResponse.json({ error: tradingError.message, code: tradingError.code }, { status });
@@ -75,8 +75,7 @@ function getTradingErrorDetails(error: unknown): { message: string; code: Tradin
     candidate.code !== "VALIDATION" &&
     candidate.code !== "INSUFFICIENT_FUNDS" &&
     candidate.code !== "CONFLICT" &&
-    candidate.code !== "BLOCKED" &&
-    candidate.code !== "STALE_QUOTE_ACK_REQUIRED"
+    candidate.code !== "BLOCKED"
   ) return null;
   return { message: candidate.message, code: candidate.code };
 }

@@ -2518,7 +2518,7 @@ function RiskChangeFields({ onSettingsReady }: { onSettingsReady: (ready: boolea
         </NativeSelect>
       </Label>
       {policyType === "CUSTOM" && (
-        <FieldInput key={`${policyType}-code`} name="code" label="Rule code" placeholder="STALE_QUOTE_BLOCK" required startIcon={<ShieldAlert size={13} strokeWidth={2} aria-hidden />} />
+        <FieldInput key={`${policyType}-code`} name="code" label="Rule code" placeholder="CUSTOM_POLICY_CODE" required startIcon={<ShieldAlert size={13} strokeWidth={2} aria-hidden />} />
       )}
       <FieldInput key={`${policyType}-name`} name="name" label="Rule name" defaultValue={selectedRule?.name ?? "Asset-class order-volume policy"} required startIcon={<Tag size={13} strokeWidth={2} aria-hidden />} />
       <Label className="text-xs">Severity

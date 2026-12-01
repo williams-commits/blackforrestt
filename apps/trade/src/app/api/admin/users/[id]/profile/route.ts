@@ -3,7 +3,10 @@ import { z } from "zod";
 import { AdminError, requireAdmin } from "@/server/admin";
 import { prisma } from "@/server/db";
 import { appendAuditEvent } from "@/server/ledger";
-import { invalidateUserSettings } from "@/server/userSettings";
+import {
+  invalidateUserSettings,
+  validateUserTradingLeverageOverrides,
+} from "@/server/userSettings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,6 +55,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     const previous = await prisma.userProfile.findUnique({ where: { userId: id } });
     const settingsJson = body.data.settings ? JSON.parse(JSON.stringify(body.data.settings)) : {};
+    const leverageError = validateUserTradingLeverageOverrides(settingsJson);
+    if (leverageError) return NextResponse.json({ error: leverageError }, { status: 400 });
     const groupIdVal = body.data.groupId !== undefined ? body.data.groupId : previous?.groupId ?? null;
 
     const updated = await prisma.userProfile.upsert({

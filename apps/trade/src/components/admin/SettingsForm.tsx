@@ -23,6 +23,8 @@ export interface UserSettingsConfig {
     allowedCategories?: string[];
     maxOrderLots?: number;
     marginWarningPercent?: number;
+    leverageDefault?: number | null;
+    leverageMax?: number | null;
   };
   deposits?: {
     uiEnabled?: boolean;
@@ -60,6 +62,7 @@ interface Props {
   saving?: boolean;
   /** Label for the save button. */
   saveLabel?: string;
+  showUserLeverageOverride?: boolean;
 }
 
 interface GlobalDefaults {
@@ -71,7 +74,13 @@ interface GlobalDefaults {
   referrals: { enabled: boolean; referrerReward: number; referredReward: number };
 }
 
-export function SettingsForm({ initial, onSave, saving = false, saveLabel = "Save Settings" }: Props) {
+export function SettingsForm({
+  initial,
+  onSave,
+  saving = false,
+  saveLabel = "Save Settings",
+  showUserLeverageOverride = false,
+}: Props) {
   const [s, setS] = useState<UserSettingsConfig>(initial);
   const [defaults, setDefaults] = useState<GlobalDefaults | null>(null);
 
@@ -194,6 +203,32 @@ export function SettingsForm({ initial, onSave, saving = false, saveLabel = "Sav
           hint={fmtHint("Equity/margin ratio that triggers a warning", defaults?.trading.marginWarningPercent, "", "%")}
         />
       </SettingsSection>
+        {showUserLeverageOverride && (
+          <SettingsSection title="Account leverage overrides">
+            <NumberInput
+              label="Default leverage (x)"
+              icon={<Percent size={13} strokeWidth={2} aria-hidden />}
+              value={s.trading?.leverageDefault ?? undefined}
+              placeholder="Inherit from group / class"
+              min={1}
+              max={500}
+              step={0.01}
+              onChange={(v) => update(["trading", "leverageDefault"], v)}
+              hint="Starting leverage on the ticket. Traders can adjust it up to the effective maximum."
+            />
+            <NumberInput
+              label="Maximum leverage (x)"
+              icon={<Percent size={13} strokeWidth={2} aria-hidden />}
+              value={s.trading?.leverageMax ?? undefined}
+              placeholder="Inherit from group / class"
+              min={1}
+              max={500}
+              step={0.01}
+              onChange={(v) => update(["trading", "leverageMax"], v)}
+              hint="Caps leverage for this account; asset-class and instrument caps still apply."
+            />
+          </SettingsSection>
+        )}
         </TabsContent>
 
         <TabsContent value="funding" className="flex flex-col gap-3">
@@ -449,6 +484,187 @@ export function SettingsForm({ initial, onSave, saving = false, saveLabel = "Sav
   );
 }
 
+const LEVERAGE_CLASSES = ["FOREX", "CRYPTO", "COMMODITY", "INDEX", "STOCK"] as const;
+type LeverageClass = (typeof LEVERAGE_CLASSES)[number];
+type ClassLeverageValues = Record<LeverageClass, string>;
+
+const DEFAULT_CLASS_LEVERAGE: { defaults: ClassLeverageValues; maximums: ClassLeverageValues } = {
+  defaults: { FOREX: "1", CRYPTO: "1", COMMODITY: "1", INDEX: "1", STOCK: "1" },
+  maximums: { FOREX: "100", CRYPTO: "100", COMMODITY: "25", INDEX: "25", STOCK: "100" },
+};
+
+function settingsObject(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+export function ClassLeveragePolicyEditor() {
+  const [values, setValues] = useState(DEFAULT_CLASS_LEVERAGE);
+  const [enabled, setEnabled] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [cancelledPending, setCancelledPending] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError(null);
+    void fetch("/api/admin/risk", { cache: "no-store" })
+      .then(async (response) => {
+        const body = await response.json().catch(() => ({})) as {
+          error?: string;
+          rules?: Array<{
+            code: string;
+            name: string;
+            description: string;
+            severity: "INFO" | "WARNING" | "BLOCKING";
+            enabled: boolean;
+            configuration: unknown;
+          }>;
+        };
+        if (!response.ok) throw new Error(body.error ?? "Unable to load the class leverage policy.");
+        const current = body.rules?.find((item) => item.code === "LEVERAGE_POLICY");
+        if (!active) return;
+        if (current) {
+          const configuration = settingsObject(current.configuration);
+          const configuredDefaults = settingsObject(configuration?.defaults);
+          const configuredMaximums = settingsObject(configuration?.maximums);
+          const readClassValues = (source: Record<string, unknown> | null, fallback: ClassLeverageValues) =>
+            Object.fromEntries(LEVERAGE_CLASSES.map((category) => {
+              const value = source?.[category];
+              return [category, typeof value === "number" || typeof value === "string" ? String(value) : fallback[category]];
+            })) as ClassLeverageValues;
+          setValues({
+            defaults: readClassValues(configuredDefaults, DEFAULT_CLASS_LEVERAGE.defaults),
+            maximums: readClassValues(configuredMaximums, DEFAULT_CLASS_LEVERAGE.maximums),
+          });
+          setEnabled(current.enabled);
+        } else {
+          setValues(DEFAULT_CLASS_LEVERAGE);
+          setEnabled(true);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (active) setLoadError(cause instanceof Error ? cause.message : "Unable to load the class leverage policy.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [loadAttempt]);
+
+  async function submitPolicy() {
+    if (saving || loading || loadError) return;
+    setSubmitError(null);
+    setSubmitted(false);
+    setCancelledPending(0);
+    const defaults: Record<string, string> = {};
+    const maximums: Record<string, string> = {};
+    for (const category of LEVERAGE_CLASSES) {
+      const defaultValue = Number(values.defaults[category]);
+      const maximumValue = Number(values.maximums[category]);
+      if (
+        !Number.isFinite(defaultValue) || !Number.isFinite(maximumValue) ||
+        defaultValue < 1 || maximumValue > 500 || maximumValue < defaultValue
+      ) {
+        setSubmitError(`${category}: enter a default and maximum between 1x and 500x, with the default no greater than the maximum.`);
+        return;
+      }
+      defaults[category] = values.defaults[category];
+      maximums[category] = values.maximums[category];
+    }
+
+    setSaving(true);
+    try {
+      const response = await fetch("/api/admin/risk/leverage", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          enabled,
+          configuration: { defaults, maximums },
+        }),
+      });
+      const body = await response.json().catch(() => ({})) as { error?: string; cancelledPendingRequests?: number };
+      if (!response.ok) throw new Error(body.error ?? "Unable to save the class leverage policy.");
+      setCancelledPending(body.cancelledPendingRequests ?? 0);
+      setSubmitted(true);
+    } catch (cause) {
+      setSubmitError(cause instanceof Error ? cause.message : "Unable to submit the leverage policy.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {loading ? (
+        <p className="text-xs text-muted-foreground" role="status">Loading current class policy…</p>
+      ) : loadError ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-xs text-down">{loadError}</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Retry</Button>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-3 md:grid-cols-2">
+            {LEVERAGE_CLASSES.map((category) => (
+              <div key={category} className="grid grid-cols-2 gap-2 rounded-md border border-border p-3">
+                <p className="col-span-2 text-xs font-semibold">{category}</p>
+                <Label className="text-xs">
+                  Default (x)
+                  <Input
+                    className="mt-1"
+                    type="number"
+                    min={1}
+                    max={500}
+                    step={0.01}
+                    value={values.defaults[category]}
+                    onChange={(event) => {
+                      setSubmitted(false);
+                      setValues((current) => ({ ...current, defaults: { ...current.defaults, [category]: event.target.value } }));
+                    }}
+                  />
+                </Label>
+                <Label className="text-xs">
+                  Maximum (x)
+                  <Input
+                    className="mt-1"
+                    type="number"
+                    min={1}
+                    max={500}
+                    step={0.01}
+                    value={values.maximums[category]}
+                    onChange={(event) => {
+                      setSubmitted(false);
+                      setValues((current) => ({ ...current, maximums: { ...current.maximums, [category]: event.target.value } }));
+                    }}
+                  />
+                </Label>
+              </div>
+            ))}
+          </div>
+          <Toggle label="Leverage policy enabled" checked={enabled} onChange={setEnabled} />
+          {submitError && <p className="text-xs text-down" role="alert">{submitError}</p>}
+          {submitted && (
+            <p className="text-xs text-primary" role="status">
+              Class leverage policy saved and active.
+              {cancelledPending > 0 && ` ${cancelledPending} pending leverage approval${cancelledPending === 1 ? " was" : "s were"} cancelled.`}
+            </p>
+          )}
+          <Button type="button" size="sm" onClick={() => void submitPolicy()} disabled={saving || loading} loading={saving} loadingLabel="Saving">
+            Save class policy
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
 // ─── UI primitives ───────────────────────────────────────────────────────────
 
 function SettingsSection({ title, children }: { title: string; children: React.ReactNode }) {
@@ -476,6 +692,9 @@ function NumberInput({
   onChange,
   hint,
   icon,
+  min,
+  max,
+  step,
 }: {
   label: string;
   value: number | undefined;
@@ -483,6 +702,9 @@ function NumberInput({
   onChange: (v: number | undefined) => void;
   hint?: string;
   icon?: React.ReactNode;
+  min?: number;
+  max?: number;
+  step?: number;
 }) {
   return (
     <div>
@@ -491,6 +713,9 @@ function NumberInput({
         type="number"
         value={value ?? ""}
         placeholder={placeholder}
+        min={min}
+        max={max}
+        step={step}
         onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
         startIcon={icon}
       />

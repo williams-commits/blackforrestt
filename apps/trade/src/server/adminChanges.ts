@@ -118,8 +118,7 @@ export async function createAdminChangeRequest(input: {
     throw new AdminChangeError("The risk-rule target does not match the payload code.", 400);
   }
   if (change.action === "UPDATE_RISK_RULE" && change.payload.code === "LEVERAGE_POLICY") {
-    const error = validateLeveragePolicyConfiguration(change.payload.configuration);
-    if (error) throw new AdminChangeError(error, 400);
+    throw new AdminChangeError("Class leverage policies are saved directly from Admin Settings → Trading.", 400);
   }
   if (change.action === "UPDATE_RISK_RULE" && change.payload.code === "MAX_ORDER_VOLUME") {
     const error = validateLotSizePolicyConfiguration(change.payload.configuration);

@@ -35,6 +35,11 @@ export interface EffectiveLeverage {
   contractSize: Prisma.Decimal | null;
 }
 
+export interface UserLeverageOverrides {
+  leverageDefault?: number | null;
+  leverageMax?: number | null;
+}
+
 export class LeverageSettingsError extends Error {
   constructor(message: string, readonly status = 400) {
     super(message);
@@ -160,6 +165,21 @@ export async function resolveEffectiveLeverage(
     default: limits.default,
     maximum: limits.maximum,
     contractSize: instrument.contractSize,
+  };
+}
+
+export function applyUserLeverageOverrides(
+  settings: EffectiveLeverage,
+  overrides: UserLeverageOverrides,
+): EffectiveLeverage {
+  if (!settings.enabled || settings.default == null || settings.maximum == null) return settings;
+  const requestedMaximum = ratioValue(overrides.leverageMax) ?? settings.maximum;
+  const maximum = Prisma.Decimal.min(settings.maximum, requestedMaximum);
+  const requestedDefault = ratioValue(overrides.leverageDefault) ?? settings.default;
+  return {
+    ...settings,
+    default: Prisma.Decimal.min(requestedDefault, maximum),
+    maximum,
   };
 }
 

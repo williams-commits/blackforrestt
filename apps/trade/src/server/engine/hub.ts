@@ -17,7 +17,12 @@ import {
   effectiveLotSizeLimits,
   loadTradingRiskPolicy,
 } from "../riskPolicy";
-import { leverageForOrder, LeverageSettingsError, resolveEffectiveLeverage } from "../leverage";
+import {
+  applyUserLeverageOverrides,
+  leverageForOrder,
+  LeverageSettingsError,
+  resolveEffectiveLeverage,
+} from "../leverage";
 import { resolveUserSettings } from "../userSettings";
 import { marketHoursForSymbol, type MarketHoursState } from "../../lib/marketHours";
 import { staleQuoteDecision } from "../../lib/marketFreshness";
@@ -884,7 +889,7 @@ class Hub {
         );
       }
       const leverageSettings = input.type === "CFD"
-        ? await resolveEffectiveLeverage(symbol)
+        ? applyUserLeverageOverrides(await resolveEffectiveLeverage(symbol), userSettings.trading)
         : null;
       if (leverageSettings?.contractSize && !leverageSettings.contractSize.eq(cfg.contractSize)) {
         throw new TradingError("Instrument contract terms changed. Refresh the terminal and retry.", "CONFLICT");
@@ -946,7 +951,10 @@ class Hub {
           }
 
           if (input.type === "CFD" && leverageSettings) {
-            const currentLeverage = await resolveEffectiveLeverage(symbol, tx);
+            const currentLeverage = applyUserLeverageOverrides(
+              await resolveEffectiveLeverage(symbol, tx),
+              userSettings.trading,
+            );
             let currentOrderLeverage: Prisma.Decimal | null;
             try {
               currentOrderLeverage = leverageForOrder(currentLeverage, input.leverage);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma, resolveUserId } from "@/server/db";
 import {
+  applyUserLeverageOverrides,
   LeverageSettingsError,
   resolveEffectiveLeverage,
 } from "@/server/leverage";
@@ -32,13 +33,14 @@ export async function GET(request: Request) {
   try {
     const symbol = new URL(request.url).searchParams.get("symbol")?.trim().toUpperCase();
     if (!symbol) return NextResponse.json({ error: "Instrument symbol is required." }, { status: 400 });
-    const [effective, instrument, userSettings, riskPolicy] = await Promise.all([
+    const [classEffective, instrument, userSettings, riskPolicy] = await Promise.all([
       resolveEffectiveLeverage(symbol),
       prisma.instrument.findUnique({ where: { symbol }, select: { category: true } }),
       resolveUserSettings(userId),
       loadTradingRiskPolicy(),
     ]);
     if (!instrument) return NextResponse.json({ error: "Instrument not found." }, { status: 404 });
+    const effective = applyUserLeverageOverrides(classEffective, userSettings.trading);
     const quoteToAccountRate = hub.quoteToAccountRate(symbol);
     const conversionAvailable = quoteToAccountRate != null && Number.isFinite(quoteToAccountRate) && quoteToAccountRate > 0;
     const lots = effectiveLotSizeLimits(

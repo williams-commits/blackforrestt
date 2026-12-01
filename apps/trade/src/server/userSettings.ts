@@ -26,6 +26,8 @@ export interface TradingSettings {
   allowedCategories?: string[];
   maxOrderLots?: number;
   marginWarningPercent?: number;
+  leverageDefault?: number | null;
+  leverageMax?: number | null;
 }
 
 export interface DepositSettings {
@@ -103,6 +105,32 @@ export interface UserSettingsConfig {
   referrals?: ReferralSettings;
 }
 
+function settingsRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+export function validateUserTradingLeverageOverrides(settings: unknown): string | null {
+  const trading = settingsRecord(settingsRecord(settings)?.trading);
+  if (!trading) return null;
+  for (const [field, label] of [["leverageDefault", "Default"], ["leverageMax", "Maximum"]] as const) {
+    const value = trading[field];
+    if (value == null) continue;
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 1 || value > 500) {
+      return `${label} leverage override must be between 1x and 500x.`;
+    }
+  }
+  if (
+    typeof trading.leverageDefault === "number" &&
+    typeof trading.leverageMax === "number" &&
+    trading.leverageDefault > trading.leverageMax
+  ) {
+    return "Default leverage cannot exceed the maximum leverage override.";
+  }
+  return null;
+}
+
 /** Fully resolved settings (all fields guaranteed non-null). */
 export interface ResolvedSettings {
   trading: {
@@ -110,6 +138,8 @@ export interface ResolvedSettings {
     allowedCategories: string[];
     maxOrderLots: number;
     marginWarningPercent: number;
+    leverageDefault: number | null;
+    leverageMax: number | null;
   };
   deposits: {
     uiEnabled: boolean;
@@ -150,6 +180,8 @@ function getGlobalDefaults(): ResolvedSettings {
       allowedCategories: ["FOREX", "CRYPTO", "COMMODITY", "INDEX", "STOCK"],
       maxOrderLots: Number(process.env.MAX_POSITION_LOTS ?? 100),
       marginWarningPercent: 125,
+      leverageDefault: null,
+      leverageMax: null,
     },
     deposits: {
       uiEnabled: (process.env.DEPOSIT_UI_ENABLED ?? "true").toLowerCase() !== "false",
@@ -200,6 +232,8 @@ function applyLayer(base: ResolvedSettings, layer: UserSettingsConfig | null): R
       allowedCategories: layer.trading?.allowedCategories ?? base.trading.allowedCategories,
       maxOrderLots: layer.trading?.maxOrderLots ?? base.trading.maxOrderLots,
       marginWarningPercent: layer.trading?.marginWarningPercent ?? base.trading.marginWarningPercent,
+      leverageDefault: layer.trading?.leverageDefault ?? base.trading.leverageDefault,
+      leverageMax: layer.trading?.leverageMax ?? base.trading.leverageMax,
     },
     deposits: {
       uiEnabled: layer.deposits?.uiEnabled ?? base.deposits.uiEnabled,

@@ -108,9 +108,15 @@ Three apps under `apps/`, one deploy pipeline (`deploy/` compose + Caddy):
 `LEVERAGE_POLICY` risk rule; per-instrument `contractSize` (underlying units
 per lot), leverage enablement, and optional default/maximum overrides live on
 `Instrument` and use the maker-checker workflow. Every active asset inherits
-its class default unless an instrument default overrides it. Traders may adjust
-leverage on the CFD order ticket for that order only; the slider value is
-bounded by the effective maximum and is never persisted as a user preference.
+its class default unless an instrument default overrides it. Admin per-user
+trading settings may select a ticket default and reduce the maximum; they can
+never raise the effective class/instrument limit. Traders may adjust leverage
+on the CFD order ticket for that order only; the slider value is bounded by the
+effective maximum and is never persisted as a user preference.
+The user Settings → Trading tab exposes per-user leverage overrides. The Admin
+Risk controls panel exposes class-policy editing. Class leverage policy saves
+require `RISK_MANAGE`, apply immediately, and are recorded in the audit chain;
+other risk-rule changes retain the maker-checker approval workflow.
 Class-level minimum, maximum, and default order volumes live in the approved
 `MAX_ORDER_VOLUME` rule. The ticket resolves these per instrument category,
 then reduces the maximum by the applicable account/group and platform caps;

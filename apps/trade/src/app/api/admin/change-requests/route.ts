@@ -32,7 +32,10 @@ export async function GET(request: Request) {
     });
     return NextResponse.json({ requests: requests.map((item) => ({
       ...item,
-      canReview: hasAdminPermission(context, "CHANGE_REQUEST_APPROVE") && canReviewChangeDomain(context, item.domain),
+      canReview: item.requestedById !== context.actorId &&
+        hasAdminPermission(context, "CHANGE_REQUEST_APPROVE") &&
+        canReviewChangeDomain(context, item.domain),
+      isMaker: item.requestedById === context.actorId,
       createdAt: item.createdAt.toISOString(),
       reviewedAt: item.reviewedAt?.toISOString() ?? null,
       executedAt: item.executedAt?.toISOString() ?? null,

@@ -9,6 +9,7 @@ import {
   type InstrumentCfg,
 } from "../src/server/engine/positionEngine.js";
 import {
+  applyUserLeverageOverrides,
   hasValidContractSize,
   leverageForOrder,
   LeverageSettingsError,
@@ -88,6 +89,21 @@ test("an order may use a slider leverage up to the configured maximum", () => {
   };
 
   assert.equal(leverageForOrder(settings, 25)?.toNumber(), 25);
+});
+
+test("admin user leverage overrides set the ticket default and only reduce the class maximum", () => {
+  const classSettings: EffectiveLeverage = {
+    enabled: true,
+    default: new Prisma.Decimal(5),
+    maximum: new Prisma.Decimal(100),
+    contractSize: new Prisma.Decimal(100000),
+  };
+  const overridden = applyUserLeverageOverrides(classSettings, { leverageDefault: 25, leverageMax: 40 });
+
+  assert.equal(overridden.default?.toNumber(), 25);
+  assert.equal(overridden.maximum?.toNumber(), 40);
+  assert.equal(applyUserLeverageOverrides(classSettings, { leverageDefault: 80, leverageMax: 20 }).default?.toNumber(), 20);
+  assert.equal(applyUserLeverageOverrides(classSettings, { leverageDefault: 150, leverageMax: 200 }).maximum?.toNumber(), 100);
 });
 
 test("order leverage rejects values above the configured maximum", () => {

@@ -124,10 +124,22 @@ Class-level minimum, maximum, and default order volumes live in the approved
 `MAX_ORDER_VOLUME` rule. The ticket resolves these per instrument category,
 then reduces the maximum by the applicable account/group and platform caps;
 the order engine enforces the same range.
+**Market data ownership:** Trade is the single provider collector. It validates
+quotes and publishes freshness records to Redis (`blackforest:market-data:v1:quotes`);
+Web reads that shared cache instead of opening a second quote feed. Provider
+timestamps remain distinct from fetch/cache times, and unknown timestamps are
+never replaced with fetch times. Landing clients share one polling loop and
+reject out-of-order updates. Freshness limits can be configured by asset class.
+The protected Trade service-health endpoint includes provider, cache, request,
+and per-symbol freshness diagnostics.
+
 In Finnhub mode, `FINNHUB_CANDLE_MODE=auto` enables best-effort REST candle
-snapshots for quiet OANDA commodity feeds; provider failures leave the last
-quote stale and non-executable rather than substituting a tokenized RWA price.
-`enabled` is accepted as a compatibility alias for `auto`.
+snapshots; provider failures leave the last quote stale and non-executable
+rather than substituting another asset's price. Finnhub free-plan endpoint and
+symbol entitlements are account-specific and are not inferred from a valid
+symbol mapping. `enabled` is accepted as a compatibility alias for `auto`.
+Finnhub candle history may therefore be unavailable even while its WebSocket
+quote feed is active; simulated chart history is identified as simulated.
 CFD exposure and P/L use contract units: signed price
 movement × lots × contract size × quote-currency-to-USD conversion. Margin
 uses the corresponding entry notional divided by the order's leverage; disabling

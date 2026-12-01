@@ -78,7 +78,6 @@ export function Hero({ content, instruments, heroBackground }: { content: GbfxsH
               ask: content.panel.ask,
               spread: content.panel.spread,
               trade: content.panel.trade,
-              live: content.panel.live,
             }}
           />
         </Reveal>

@@ -4,16 +4,10 @@ import { useTranslations } from "next-intl";
 import { useTheme } from "@/components/ThemeProvider";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { useInstruments } from "@/components/landing/useInstruments";
-
-interface Instrument {
-  symbol: string;
-  name: string;
-  digits: number;
-  bid: number;
-  ask: number;
-  mid: number;
-  changePct: number;
-}
+import { MarketDataStatusBadge } from "./MarketDataStatusBadge";
+import type { InstrumentView } from "@/lib/types";
+import { formatChange, formatPrice } from "@/lib/landingUi";
+import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
 
 interface InformersWidgetProps {
   /** Brand domain from the server, so the embed snippet matches between SSR and client. */
@@ -32,7 +26,7 @@ interface InformersWidgetProps {
  */
 export function InformersWidget({ domain }: InformersWidgetProps) {
   const t = useTranslations("informers");
-  const instruments: Instrument[] = useInstruments([], 2000);
+  const instruments: InstrumentView[] = useInstruments([], 2000);
   const { theme } = useTheme();
   const themeWord = theme === "dim" ? t("themeHintDim") : t("themeHintLight");
 
@@ -52,14 +46,16 @@ export function InformersWidget({ domain }: InformersWidgetProps) {
         <div className="rounded-xl p-4 overflow-x-auto bg-canvas border border-border">
           <div className="flex items-center gap-6 whitespace-nowrap">
             {instruments.map((i) => {
-              const up = i.changePct >= 0;
+              const hasPrice = hasUsableMarketPrice(i.marketData);
+              const up = hasPrice && i.changePct >= 0;
               return (
                 <div key={i.symbol} className="flex items-baseline gap-2">
                   <span className="flex items-center"><InstrumentIcon symbol={i.symbol} size={16} /></span>
                   <span className="text-sm font-semibold text-text">{i.symbol}</span>
-                  <span className="text-sm tnum text-text">{i.mid.toFixed(i.digits)}</span>
-                  <span className={`text-xs tnum ${up ? "text-up" : "text-down"}`}>
-                    {up ? "▲" : "▼"} {Math.abs(i.changePct).toFixed(2)}%
+                  <MarketDataStatusBadge record={i.marketData} />
+                  <span className="text-sm tnum text-text">{formatPrice(hasPrice ? i.mid : 0, i.digits)}</span>
+                  <span className={`text-xs tnum ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
+                    {hasPrice ? formatChange(i.changePct) : "—"}
                   </span>
                 </div>
               );
@@ -86,20 +82,22 @@ export function InformersWidget({ domain }: InformersWidgetProps) {
             </thead>
             <tbody>
               {instruments.map((i) => {
-                const up = i.changePct >= 0;
+                const hasPrice = hasUsableMarketPrice(i.marketData);
+                const up = hasPrice && i.changePct >= 0;
                 return (
                   <tr key={i.symbol} className="border-t border-border">
                     <td className="px-4 py-2">
                       <div className="flex items-center gap-2">
                         <InstrumentIcon symbol={i.symbol} size={16} />
                         <div className="text-sm font-medium text-text">{i.symbol}</div>
+                        <MarketDataStatusBadge record={i.marketData} />
                       </div>
                       <div className="text-[11px] text-text-muted">{i.name}</div>
                     </td>
-                    <td className="px-4 py-2 text-right text-sm tnum text-down">{i.bid.toFixed(i.digits)}</td>
-                    <td className="px-4 py-2 text-right text-sm tnum text-up">{i.ask.toFixed(i.digits)}</td>
-                    <td className={`px-4 py-2 text-right text-sm tnum ${up ? "text-up" : "text-down"}`}>
-                      {up ? "+" : ""}{i.changePct.toFixed(2)}%
+                    <td className="px-4 py-2 text-right text-sm tnum text-down">{formatPrice(hasPrice ? i.bid : 0, i.digits)}</td>
+                    <td className="px-4 py-2 text-right text-sm tnum text-up">{formatPrice(hasPrice ? i.ask : 0, i.digits)}</td>
+                    <td className={`px-4 py-2 text-right text-sm tnum ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
+                      {hasPrice ? formatChange(i.changePct) : "—"}
                     </td>
                   </tr>
                 );

@@ -13,6 +13,7 @@
  */
 import type { Candle, CandleInterval, Quote } from "./types";
 import { INTERVAL_SECONDS } from "./types";
+import { unavailableMarketData } from "@/lib/marketDataFreshness";
 
 export interface InstrumentConfig {
   symbol: string;
@@ -265,6 +266,7 @@ export class ForexSimulator {
       ask,
       mid: this.mid,
       time: Date.now(),
+      marketData: unavailableMarketData(this.symbol),
       open24h: this.open24h,
       high24h: this.high24h,
       low24h: this.low24h,

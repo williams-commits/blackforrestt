@@ -33,7 +33,7 @@ export async function GET(request: Request) {
   const snapshot = hub.snapshot(symbolParam, interval, null);
   const candles = snapshot.candles as Candle[];
   const quote = snapshot.quote;
-  if (candles.length < 20 || !quote) {
+  if (candles.length < 20 || !quote || quote.mid <= 0) {
     return NextResponse.json({ error: "Not enough price history yet for this instrument." }, { status: 503 });
   }
 
@@ -60,6 +60,11 @@ export async function GET(request: Request) {
     bias: directional,
     high24h: quote.high24h,
     low24h: quote.low24h,
-    asOf: new Date().toISOString(),
+    marketData: quote.marketData,
+    historySource: "simulated",
+    asOf: quote.marketData.provider_timestamp == null
+      ? null
+      : new Date(quote.marketData.provider_timestamp).toISOString(),
+    computedAt: new Date().toISOString(),
   });
 }

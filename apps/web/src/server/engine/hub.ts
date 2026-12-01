@@ -24,12 +24,9 @@ import {
   userLedgerBalances,
 } from "../ledger";
 import { ForexSimulator } from "./forexSimulator";
-import { getFeedClient, type FeedClient } from "./feedClient";
-import { seedCandleHistory } from "./candleFetcher";
-import { getAlphavantageFeed, type AlphaVantageFeed } from "./alphavantageFeed";
-import { seedAlphavantageCandles } from "./alphavantageCandles";
-import { getGenericFeed, type GenericFeed } from "./genericFeed";
-import { getMarketDataMode } from "./marketDataMode";
+import { classifyMarketData, normalizeMarketSymbol, unavailableMarketData } from "@/lib/marketDataFreshness";
+import { marketDataPolicyFor } from "./marketDataPolicy";
+import { readSharedMarketData } from "./sharedMarketData";
 import {
   applyPnlAdjustment,
   computeMetrics,
@@ -49,6 +46,7 @@ import type {
   CandleInterval,
   InstrumentCategory,
   InstrumentView,
+  MarketDataRecord,
   PositionSide,
   PositionType,
   PositionView,
@@ -148,7 +146,7 @@ interface CloseRequest {
 
 class Hub {
   private instruments = new Map<string, InstrumentState>();
-  private readonly marketDataTimestamps = new Map<string, number>();
+  private readonly marketDataRecords = new Map<string, MarketDataRecord>();
   private openPositions = new Map<string, Position[]>();
   private broadcast: BroadcastFn = () => undefined;
   private tickTimer: NodeJS.Timeout | null = null;
@@ -156,9 +154,9 @@ class Hub {
   private tickCount = 0;
   private stopOutTickCount = 0;
   private initPromise: Promise<void> | null = null;
-  private feedClient: FeedClient | null = null;
-  private avFeed: AlphaVantageFeed | null = null;
-  private genericFeed: GenericFeed | null = null;
+  private sharedMarketDataTimer: NodeJS.Timeout | null = null;
+  private sharedMarketReadInProgress = false;
+  private sharedMarketReadFailed = false;
   private projectionRefreshes = new Map<string, Promise<AccountMetricsView>>();
 
   setBroadcaster(fn: BroadcastFn): void {
@@ -203,7 +201,7 @@ class Hub {
   }
 
   instrumentView(state: InstrumentState): InstrumentView {
-    const quote = state.sim.getQuote();
+    const quote = this.quoteFor(state);
     return {
       symbol: state.symbol,
       name: state.name,
@@ -220,6 +218,7 @@ class Hub {
       ask: quote.ask,
       mid: quote.mid,
       changePct: quote.changePct,
+      marketData: quote.marketData,
     };
   }
 
@@ -244,7 +243,6 @@ class Hub {
     this.instruments.clear();
     this.openPositions.clear();
 
-    const symbols: string[] = [];
     for (const row of rows) {
       const params = SIM_PARAMS_BY_CATEGORY[row.category] ?? SIM_PARAMS_BY_CATEGORY.FOREX;
       const state: InstrumentState = {
@@ -271,15 +269,13 @@ class Hub {
         }),
       };
       this.instruments.set(row.symbol, state);
-      symbols.push(row.symbol);
     }
 
-    // The Web app serves public market data only. Trade owns durable positions.
-    console.log(`⚙️ Market-data hub initialized with ${this.instruments.size} instruments (quote-only).`);
+    console.log(`⚙️ Market-data reader initialized with ${this.instruments.size} instruments.`);
 
+    await this.refreshSharedMarketData();
+    this.startSharedMarketPolling();
     this.startTicking();
-    this.startLiveFeed(symbols);
-    void this.seedHistory(symbols);
   }
 
   async shutdown(): Promise<void> {
@@ -287,59 +283,106 @@ class Hub {
       clearInterval(this.tickTimer);
       this.tickTimer = null;
     }
-    this.feedClient?.stop();
-    this.feedClient = null;
-    this.avFeed?.stop();
-    this.avFeed = null;
-    this.genericFeed?.stop();
-    this.genericFeed = null;
+    if (this.sharedMarketDataTimer) {
+      clearInterval(this.sharedMarketDataTimer);
+      this.sharedMarketDataTimer = null;
+    }
     await this.persistOpenPositions();
   }
 
-  private startLiveFeed(symbols: string[]): void {
-    const mode = getMarketDataMode();
-    const onPrice = (symbol: string, price: number, timestamp?: number) => this.setLivePrice(symbol, price, timestamp);
-    if (mode === "alphavantage") {
-      this.avFeed = getAlphavantageFeed((symbol, price, timestamp) =>
-        this.setLivePrice(symbol, price, timestamp),
-      );
-      this.avFeed.start(symbols);
-    } else if (mode === "tickerlayer" || mode === "sifting" || mode === "lse") {
-      this.genericFeed = getGenericFeed(onPrice);
-      this.genericFeed.start(symbols);
-    } else {
-      this.feedClient = getFeedClient(onPrice);
-      this.feedClient.start(symbols);
-    }
+  private startSharedMarketPolling(): void {
+    if (this.sharedMarketDataTimer) return;
+    const configured = Number(process.env.MARKET_DATA_SHARED_POLL_MS ?? 1_000);
+    const intervalMs = Number.isFinite(configured) ? Math.max(500, configured) : 1_000;
+    this.sharedMarketDataTimer = setInterval(() => void this.refreshSharedMarketData(), intervalMs);
+    this.sharedMarketDataTimer.unref?.();
   }
 
-  private async seedHistory(symbols: string[]): Promise<void> {
-    const mode = getMarketDataMode();
-    const onCandles = (symbol: string, interval: CandleInterval, candles: Candle[]) => {
-      const state = this.instruments.get(symbol);
-      if (!state) return;
-      state.sim.seedCandles(interval, candles);
-      const latest = candles[candles.length - 1];
-      if (latest) this.broadcast({ kind: "candle", symbol, interval, candle: latest });
-    };
+  private async refreshSharedMarketData(): Promise<void> {
+    if (this.sharedMarketReadInProgress) return;
+    this.sharedMarketReadInProgress = true;
     try {
-      if (mode === "alphavantage") {
-        await seedAlphavantageCandles(symbols, onCandles);
-      } else {
-        await seedCandleHistory(symbols, onCandles);
+      const records = await readSharedMarketData();
+      let changed = false;
+      for (const [symbol, record] of records) {
+        const normalizedSymbol = normalizeMarketSymbol(symbol);
+        const state = this.instruments.get(normalizedSymbol);
+        if (!state) continue;
+        const previous = this.marketDataRecords.get(normalizedSymbol);
+        const previousProviderTimestamp = previous?.provider_timestamp ?? 0;
+        const nextProviderTimestamp = record.provider_timestamp ?? 0;
+        if (previousProviderTimestamp > nextProviderTimestamp) continue;
+        if (
+          previousProviderTimestamp === nextProviderTimestamp &&
+          (previous?.fetched_at ?? 0) > (record.fetched_at ?? 0)
+        ) continue;
+        if (
+          previousProviderTimestamp === nextProviderTimestamp &&
+          previous?.fetched_at === record.fetched_at &&
+          (previous?.cache_updated_at ?? 0) > (record.cache_updated_at ?? 0)
+        ) continue;
+        if (
+          previous &&
+          previous.fetched_at === record.fetched_at &&
+          previous.provider_timestamp === record.provider_timestamp &&
+          previous.cache_updated_at === record.cache_updated_at &&
+          previous.market_status === record.market_status
+        ) {
+          continue;
+        }
+        this.marketDataRecords.set(normalizedSymbol, record);
+        if (record.current_price != null && Number.isFinite(record.current_price) && record.current_price > 0) {
+          state.sim.setPrice(record.current_price);
+        }
+        changed = true;
+      }
+      this.sharedMarketReadFailed = false;
+      if (changed) {
+        this.broadcast({
+          kind: "instruments",
+          instruments: this.listInstruments().map((instrument) => this.instrumentView(instrument)),
+        });
       }
     } catch (error) {
-      console.warn("Historical candle seeding failed; simulated history remains active.", error);
+      if (!this.sharedMarketReadFailed) {
+        console.error("Shared market-data read from Redis failed.", error);
+      }
+      this.sharedMarketReadFailed = true;
+    } finally {
+      this.sharedMarketReadInProgress = false;
     }
   }
 
-  setLivePrice(symbol: string, price: number, timestamp = Date.now()): void {
-    const state = this.instruments.get(symbol);
-    if (!state) return;
-    const previousTimestamp = this.marketDataTimestamps.get(symbol) ?? 0;
-    if (timestamp < previousTimestamp) return;
-    this.marketDataTimestamps.set(symbol, timestamp);
-    state.sim.setPrice(price);
+  private marketDataFor(state: InstrumentState): MarketDataRecord {
+    const record = this.marketDataRecords.get(state.symbol);
+    if (!record) return unavailableMarketData(state.symbol);
+    const defaults = marketDataPolicyFor(state.category);
+    return classifyMarketData(
+      record,
+      record.market_status,
+      {
+        freshAfterMs: record.fresh_after_ms ?? defaults.freshAfterMs,
+        staleAfterMs: record.stale_after_ms ?? defaults.staleAfterMs,
+        marketClosedMaxAgeMs:
+          record.market_closed_max_age_ms ?? defaults.marketClosedMaxAgeMs,
+      },
+      Date.now(),
+    );
+  }
+
+  private quoteFor(state: InstrumentState): Quote {
+    const simulatedQuote = state.sim.getQuote();
+    const marketData = this.marketDataFor(state);
+    return {
+      ...simulatedQuote,
+      bid: marketData.bid ?? 0,
+      ask: marketData.ask ?? 0,
+      mid: marketData.current_price ?? 0,
+      changePct: marketData.change_pct ?? 0,
+      time: marketData.provider_timestamp ??
+        (marketData.provider === "simulation" ? marketData.fetched_at ?? simulatedQuote.time : 0),
+      marketData,
+    };
   }
 
   private startTicking(): void {
@@ -417,7 +460,7 @@ class Hub {
 
   private tickMarket(state: InstrumentState): void {
     const { updatedIntervals } = state.sim.tick();
-    const quote = state.sim.getQuote();
+    const quote = this.quoteFor(state);
     this.broadcast({ kind: "quote", quote });
 
     for (const interval of updatedIntervals) {
@@ -1407,7 +1450,7 @@ class Hub {
       symbol,
       interval,
       candles: state?.sim.getCandles(interval, 300) ?? [],
-      quote: state?.sim.getQuote() ?? null,
+      quote: state ? this.quoteFor(state) : null,
       instruments: this.listInstruments().map((instrument) => this.instrumentView(instrument)),
       positions,
       account: null as AccountMetricsView | null,

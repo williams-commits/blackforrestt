@@ -8,6 +8,7 @@ import { TradeSearchButton } from "@/components/GlobalSearchPalette";
 import { MobileTabBar } from "@/components/trade/MobileTabBar";
 import type { InstrumentView } from "@/lib/types";
 import { marketHoursForSymbol } from "@/lib/marketHours";
+import { unavailableMarketData } from "@/lib/marketFreshness";
 import { ADDRESS_DOCUMENT_TYPES, IDENTITY_DOCUMENT_TYPES } from "@/lib/kyc";
 import { currentBrandProfile } from "@/lib/branding";
 import { resolveUserSettings } from "@/server/userSettings";
@@ -146,6 +147,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       mid: Number(i.basePrice),
       changePct: 0,
       marketHours: marketHoursForSymbol(i.symbol, Date.now(), 0),
+      marketData: unavailableMarketData(i.symbol),
     };
   }
 

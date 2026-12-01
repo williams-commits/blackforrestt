@@ -12,5 +12,13 @@ export function isExecutableQuote(
   now = Date.now(),
   maxAgeMs = MAX_EXECUTABLE_QUOTE_AGE_MS,
 ): boolean {
-  return Boolean(quote && quote.symbol === symbol && quoteAgeMs(quote, now)! <= maxAgeMs);
+  const ageMs = quoteAgeMs(quote, now);
+  return Boolean(
+    quote &&
+    quote.symbol === symbol &&
+    quote.time > 0 &&
+    quote.time <= now + 5_000 &&
+    ageMs != null &&
+    ageMs <= maxAgeMs,
+  );
 }

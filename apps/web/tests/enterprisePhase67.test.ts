@@ -10,6 +10,7 @@ import {
   isExecutableQuote,
   MAX_EXECUTABLE_QUOTE_AGE_MS,
 } from "../src/lib/marketFreshness.js";
+import { unavailableMarketData } from "../src/lib/marketDataFreshness.js";
 
 test("seven-role policy enforces least privilege", () => {
   const compliance = permissionsForRoles(["COMPLIANCE"]);
@@ -70,6 +71,7 @@ test("quote freshness blocks missing, mismatched, and stale execution data", () 
     ask: 1.1002,
     mid: 1.1001,
     time: now,
+    marketData: unavailableMarketData("EURUSD"),
     open24h: 1.09,
     high24h: 1.11,
     low24h: 1.08,

@@ -20,6 +20,7 @@ export interface Quote {
   ask: number;
   mid: number;
   time: number;
+  marketData: MarketDataRecord;
   open24h: number;
   high24h: number;
   low24h: number;
@@ -27,6 +28,38 @@ export interface Quote {
 }
 
 export type InstrumentCategory = "FOREX" | "COMMODITY" | "INDEX" | "CRYPTO" | "STOCK";
+
+export type MarketDataStatus =
+  | "FRESH"
+  | "DELAYED"
+  | "STALE"
+  | "UNAVAILABLE"
+  | "MARKET_CLOSED"
+  | "UNKNOWN"
+  | "SIMULATED";
+
+export interface MarketDataRecord {
+  symbol: string;
+  current_price: number | null;
+  bid: number | null;
+  ask: number | null;
+  change_pct: number | null;
+  provider: string | null;
+  provider_timestamp: number | null;
+  fetched_at: number | null;
+  cache_updated_at: number | null;
+  last_successful_fetch: number | null;
+  price_age_seconds: number | null;
+  fetch_age_seconds: number | null;
+  fresh_after_ms?: number;
+  stale_after_ms?: number;
+  market_closed_max_age_ms?: number;
+  market_status: "OPEN" | "CLOSED" | "UNKNOWN";
+  data_status: MarketDataStatus;
+  is_stale: boolean;
+  is_delayed: boolean;
+  fallback_used: boolean;
+}
 
 export interface InstrumentView {
   symbol: string;
@@ -44,6 +77,7 @@ export interface InstrumentView {
   ask: number;
   mid: number;
   changePct: number;
+  marketData: MarketDataRecord;
 }
 
 export interface AccountMetricsView {

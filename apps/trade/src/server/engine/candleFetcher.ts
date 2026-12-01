@@ -12,8 +12,10 @@ import {
   getMarketDataMode,
   requireFinnhubKey,
 } from "./marketDataMode";
+import { fetchFinnhub } from "./finnhubRequest";
 import type { Candle, CandleInterval } from "./types";
 import { INTERVAL_SECONDS } from "./types";
+import { cacheGet, cacheSet } from "../cache";
 
 const FINNHUB_BASE = "https://finnhub.io/api/v1";
 const FOUR_HOUR_SECONDS = 4 * 60 * 60;
@@ -25,11 +27,6 @@ const RESOLUTION_MAP: Record<Exclude<CandleInterval, "4h">, string> = {
   "1h": "60",
   "1d": "D",
 };
-const DEFAULT_CANDLE_DELAY_MS = 1_050;
-
-let candleRequestQueue: Promise<void> = Promise.resolve();
-let lastCandleRequestAt = 0;
-
 type RestCapability = "unknown" | "available" | "denied";
 type CandleEndpoint = FeedSymbolEntry["candleEndpoint"];
 const restCapability: Record<CandleEndpoint, RestCapability> = {
@@ -52,6 +49,26 @@ interface FinnhubCandleResponse {
 export interface CandleRequestRange {
   from: number;
   to: number;
+}
+
+const localCache = new Map<string, { expiresAt: number; candles: Candle[] }>();
+const inFlightRequests = new Map<string, Promise<Candle[] | null>>();
+const MAX_LOCAL_CACHE_ENTRIES = 1_000;
+let cacheHits = 0;
+let cacheMisses = 0;
+let deduplicatedRequests = 0;
+
+function setLocalCache(key: string, candles: Candle[], ttlMs: number): void {
+  const now = Date.now();
+  for (const [cachedKey, value] of localCache) {
+    if (value.expiresAt <= now) localCache.delete(cachedKey);
+  }
+  while (localCache.size >= MAX_LOCAL_CACHE_ENTRIES && !localCache.has(key)) {
+    const oldestKey = localCache.keys().next().value;
+    if (oldestKey == null) break;
+    localCache.delete(oldestKey);
+  }
+  localCache.set(key, { expiresAt: now + ttlMs, candles });
 }
 
 export function planCandleRequestRanges(
@@ -114,25 +131,56 @@ function handleEntitlementDenied(status: number, endpoint: CandleEndpoint): neve
   return null;
 }
 
-function scheduleCandleRequest(url: string, endpoint: CandleEndpoint): Promise<Response | null> {
-  const configured = Number(process.env.FINNHUB_CANDLE_DELAY_MS ?? DEFAULT_CANDLE_DELAY_MS);
-  const minDelayMs = Number.isFinite(configured) ? Math.max(250, configured) : DEFAULT_CANDLE_DELAY_MS;
-  const request = candleRequestQueue.then(async () => {
-    if (restCapability[endpoint] === "denied") return null;
-    const wait = Math.max(0, lastCandleRequestAt + minDelayMs - Date.now());
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    lastCandleRequestAt = Date.now();
-    return fetch(url, {
-      signal: AbortSignal.timeout(10_000),
-      headers: { "User-Agent": "blckforest-market-adapter/1.0" },
-    });
-  });
-  candleRequestQueue = request.then(() => undefined, () => undefined);
+/** Fetch historical candles for one instrument at one interval. */
+export async function fetchCandles(
+  symbol: string,
+  interval: CandleInterval,
+  count: number,
+  before?: number,
+): Promise<Candle[] | null> {
+  if (getMarketDataMode() !== "finnhub") return null;
+  const entry = candleEndpointFor(symbol);
+  if (!entry || !feedSymbolFor(symbol)) return null;
+  const bucketSeconds = INTERVAL_SECONDS[interval];
+  const cacheBefore = before ?? Math.floor(Date.now() / (bucketSeconds * 1_000)) * bucketSeconds;
+  const key = `${symbol.toUpperCase()}:${interval}:${count}:${cacheBefore}`;
+  const local = localCache.get(key);
+  if (local && local.expiresAt > Date.now()) {
+    cacheHits += 1;
+    return local.candles.map((candle) => ({ ...candle }));
+  }
+  const inFlight = inFlightRequests.get(key);
+  if (inFlight) {
+    deduplicatedRequests += 1;
+    return inFlight;
+  }
+
+  const sharedCacheKey = `market:candles:v1:${key}`;
+  const request = (async () => {
+    const shared = await cacheGet<Candle[]>(sharedCacheKey);
+    if (shared && shared.length > 0) {
+      cacheHits += 1;
+      setLocalCache(key, shared, 10_000);
+      return shared.map((candle) => ({ ...candle }));
+    }
+
+    cacheMisses += 1;
+    const candles = await fetchCandlesUncached(symbol, interval, count, before);
+    if (!candles?.length) return candles;
+    const configuredTtl = Number(process.env.FINNHUB_CANDLE_CACHE_TTL_SECONDS ?? 60);
+    const ttlSeconds = Number.isFinite(configuredTtl) && configuredTtl > 0
+      ? Math.floor(configuredTtl)
+      : 60;
+    setLocalCache(key, candles, ttlSeconds * 1_000);
+    await cacheSet(sharedCacheKey, candles, ttlSeconds);
+    return candles;
+  })()
+    .finally(() => inFlightRequests.delete(key));
+  inFlightRequests.set(key, request);
   return request;
 }
 
-/** Fetch historical candles for one instrument at one interval. */
-export async function fetchCandles(
+async function fetchCandlesUncached(
   symbol: string,
   interval: CandleInterval,
   count: number,
@@ -167,11 +215,13 @@ export async function fetchCandles(
     const candlesByTime = new Map<number, Candle>();
     for (const range of requests) {
       const url = `${endpoint}?symbol=${encodeURIComponent(feedSymbol)}&resolution=${resolution}&from=${range.from}&to=${range.to - 1}&token=${apiKey}`;
-      const response = await scheduleCandleRequest(url, entry);
-      if (!response) return null;
+      const response = await fetchFinnhub(url, {
+        headers: { "User-Agent": "blckforest-market-adapter/1.0" },
+      }, { timeoutMs: 10_000, circuitKey: `candles:${entry}` });
       if (response.status === 401 || response.status === 403) {
         return handleEntitlementDenied(response.status, entry);
       }
+
       if (!response.ok) {
         console.warn(`📉 Finnhub candle request ${symbol} ${interval} failed with HTTP ${response.status}; simulated history retained.`);
         return null;
@@ -188,7 +238,8 @@ export async function fetchCandles(
         data.o?.length !== length ||
         data.h?.length !== length ||
         data.l?.length !== length ||
-        data.c?.length !== length
+        data.c?.length !== length ||
+        (data.v != null && data.v.length !== length)
       ) {
         console.warn(`📉 Finnhub candle request ${symbol} ${interval} returned an invalid response; simulated history retained.`);
         return null;
@@ -212,7 +263,12 @@ export async function fetchCandles(
           !Number.isFinite(point.high) ||
           !Number.isFinite(point.low) ||
           !Number.isFinite(point.close) ||
-          point.open <= 0 || point.high <= 0 || point.low <= 0 || point.close <= 0 || point.low > point.high
+          !Number.isFinite(point.volume) ||
+          point.open <= 0 || point.high <= 0 || point.low <= 0 || point.close <= 0 ||
+          point.volume < 0 ||
+          point.low > point.high ||
+          point.open < point.low || point.open > point.high ||
+          point.close < point.low || point.close > point.high
         ) continue;
         candlesByTime.set(point.time, point);
       }
@@ -226,6 +282,16 @@ export async function fetchCandles(
     console.warn(`📉 Finnhub candle adapter unavailable (${error instanceof Error ? error.message : String(error)}); simulated history retained.`);
     return null;
   }
+}
+
+export function candleCacheHealth() {
+  return {
+    cacheHits,
+    cacheMisses,
+    deduplicatedRequests,
+    inFlightRequests: inFlightRequests.size,
+    localEntries: localCache.size,
+  };
 }
 
 /** Seed all instruments without repeating entitlement failures. */

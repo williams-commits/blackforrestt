@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { ArticleLayout, Section } from "@/platform/composition";
+import type { MarketDataRecord } from "@/lib/types";
+import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
 
 type Bias = "bullish" | "bearish" | "neutral";
 
@@ -17,7 +19,10 @@ interface AnalysisResponse {
   bias: Bias;
   high24h: number;
   low24h: number;
-  asOf: string;
+  asOf: string | null;
+  computedAt: string;
+  historySource: "simulated";
+  marketData: MarketDataRecord;
 }
 
 interface InstrumentListItem {
@@ -114,10 +119,16 @@ export default function TechnicalPage() {
             <div className="flex items-center gap-2">
               <span className="text-base font-bold">{data.symbol}</span>
               <span className={`text-[11px] px-2 py-0.5 rounded font-medium ${biasStyle.chip}`}>{t(biasStyle.labelKey)}</span>
+              <MarketDataStatusBadge record={data.marketData} />
             </div>
-            <span className="text-[11px] text-text-faint">{data.interval.toUpperCase()} · {new Date(data.asOf).toLocaleTimeString("en-GB")}</span>
+            <span className="text-[11px] text-text-faint">
+              {data.interval.toUpperCase()} · {data.asOf ? new Date(data.asOf).toLocaleTimeString("en-GB") : "Provider time unknown"}
+            </span>
           </div>
           <div className="p-5 space-y-4">
+            <p className="text-xs text-text-faint">
+              Indicator history: {data.historySource}. Price source: {data.marketData.provider ?? "unknown"}.
+            </p>
             <Section>
               <p>
                 {data.symbol} trades at <strong>{fmt(data.price, digits)}</strong>{" "}

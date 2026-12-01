@@ -47,7 +47,12 @@ export function ChartPanel({
   const watermarkCurrency =
     instrument.base && instrument.quote ? `${instrument.base} / ${instrument.quote}` : instrument.symbol;
   const liveQuote =
-    marketDataConnected && isExecutableQuote(quote, instrument.symbol, now || Date.now())
+    isExecutableQuote(
+      quote,
+      instrument.symbol,
+      now || Date.now(),
+      quote?.marketData.fresh_after_ms ?? instrument.marketData.fresh_after_ms,
+    )
       ? quote
       : null;
 

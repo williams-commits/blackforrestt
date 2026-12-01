@@ -7,6 +7,8 @@ import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { useInstruments } from "@/components/landing/useInstruments";
 import type { InstrumentCategory, InstrumentView } from "@/lib/types";
 import { CATEGORY_LABEL, formatPrice, formatChange } from "@/lib/landingUi";
+import { MarketDataStatusBadge } from "./MarketDataStatusBadge";
+import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
 
 interface TradingPlaygroundProps {
   /** Server-rendered instrument list (initial values, avoids empty flash). */
@@ -62,8 +64,8 @@ export function TradingPlayground({ initial, content }: TradingPlaygroundProps) 
         <span className="h-2.5 w-2.5 rounded-full bg-brand/70" />
         <span className="h-2.5 w-2.5 rounded-full bg-up/60" />
         <span className="ml-3 text-[10px] font-mono text-text-faint">{content.windowTitle}</span>
-        <span className="ml-auto inline-flex items-center gap-1.5 text-[10px] font-mono text-up">
-          <span className="h-1.5 w-1.5 rounded-full bg-up animate-pulse" /> {content.connected}
+        <span className="ml-auto text-[10px] font-mono text-text-faint">
+          Market data
         </span>
       </div>
 
@@ -137,7 +139,8 @@ export function TradingPlayground({ initial, content }: TradingPlaygroundProps) 
               </div>
               <ul>
                 {g.items.map((inst) => {
-                  const up = inst.changePct >= 0;
+                  const hasPrice = hasUsableMarketPrice(inst.marketData);
+                  const up = hasPrice && inst.changePct >= 0;
                   return (
                     <li key={inst.symbol}>
                       <a
@@ -147,16 +150,17 @@ export function TradingPlayground({ initial, content }: TradingPlaygroundProps) 
                         <span className="flex items-center gap-2 min-w-0">
                           <InstrumentIcon symbol={inst.symbol} size={18} />
                           <span className="font-mono text-sm font-semibold text-text">{inst.symbol}</span>
+                          <MarketDataStatusBadge record={inst.marketData} />
                           <span className="truncate text-xs text-text-muted font-sans">{inst.name}</span>
                         </span>
                         <span className="tnum font-mono text-xs text-down text-right">
-                          {formatPrice(inst.bid, inst.digits)}
+                          {formatPrice(hasPrice ? inst.bid : 0, inst.digits)}
                         </span>
                         <span className="tnum font-mono text-xs text-up text-right">
-                          {formatPrice(inst.ask, inst.digits)}
+                          {formatPrice(hasPrice ? inst.ask : 0, inst.digits)}
                         </span>
-                        <span className={`tnum font-mono text-xs font-semibold text-right w-16 ${up ? "text-up" : "text-down"}`}>
-                          {formatChange(inst.changePct)}
+                        <span className={`tnum font-mono text-xs font-semibold text-right w-16 ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
+                          {hasPrice ? formatChange(inst.changePct) : "—"}
                         </span>
                       </a>
                     </li>

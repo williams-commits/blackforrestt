@@ -5,6 +5,7 @@ import type { LandingPageContent } from "@/content/contracts";
 import { ConvertioStyles, convertioFonts } from "../ConvertioStyles";
 import { getLandingInstruments } from "@/lib/landingData";
 import { Reveal } from "@/components/landing/Reveal";
+import { ConvertioLivePrice } from "./ConvertioLivePrice";
 import type { InstrumentView } from "@/lib/types";
 
 /**
@@ -196,7 +197,7 @@ function ConvertioHero({ content, brand, instruments }: {
 
           {/* Right: dashboard mockup */}
           <Reveal delay={150}>
-            <ConvertioDashboard instruments={instruments} liveLabel={hero.panel?.tickerLive} />
+            <ConvertioDashboard instruments={instruments} />
           </Reveal>
         </div>
       </div>
@@ -207,12 +208,11 @@ function ConvertioHero({ content, brand, instruments }: {
 /* ══════════════════════════════════════════════════════════════════════════
    DASHBOARD MOCKUP — the floating product-UI card stack
    ══════════════════════════════════════════════════════════════════════════ */
-function ConvertioDashboard({ instruments, liveLabel }: { instruments: InstrumentView[]; liveLabel?: string }) {
+function ConvertioDashboard({ instruments }: { instruments: InstrumentView[] }) {
   const visible = instruments.slice(0, 5);
   // Live headline instrument — replaces the earlier fabricated portfolio
   // figures ("$48,294.16 / +12.4%"). Only real quote data is ever shown.
   const headline = visible[0];
-  const headlineUp = headline ? headline.changePct >= 0 : true;
   return (
     <div style={{ position: "relative" }}>
       {/* Main dashboard card */}
@@ -225,61 +225,12 @@ function ConvertioDashboard({ instruments, liveLabel }: { instruments: Instrumen
       }}>
         {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-          {headline ? (
-          <div>
-            <span style={{ fontSize: "0.6875rem", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--cv-on-dark-soft)" }}>
-              {headline.symbol}
-            </span>
-            <div style={{ fontFamily: "var(--cv-font-mono)", fontSize: "2rem", fontWeight: 500, color: "#fff", marginTop: 4 }}>
-              {headline.mid.toFixed(headline.digits)}
-            </div>
-          </div>
-          ) : null}
-          {headline ? (
-          <div style={{
-            display: "inline-flex", alignItems: "center", gap: 6,
-            padding: "6px 12px", borderRadius: 100,
-            background: headlineUp ? "rgba(5,177,105,0.12)" : "rgba(207,32,47,0.12)",
-            border: `1px solid ${headlineUp ? "rgba(5,177,105,0.2)" : "rgba(207,32,47,0.2)"}`,
-          }}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={headlineUp ? "#05b169" : "#cf202f"} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M23 6l-9.5 9.5-5-5L1 18" /><path d="M17 6h6v6" />
-            </svg>
-            <span style={{ fontFamily: "var(--cv-font-mono)", fontSize: "0.8125rem", fontWeight: 500, color: headlineUp ? "#05b169" : "#cf202f" }}>
-              {headlineUp ? "+" : ""}{headline.changePct.toFixed(2)}%
-            </span>
-          </div>
-          ) : null}
-        </div>
-
-        {/* Sparkline chart */}
-        <div style={{ marginBottom: 20, height: 80 }}>
-          <svg viewBox="0 0 300 80" style={{ width: "100%", height: "100%" }} preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="cv-hero-grad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="rgba(0,82,255,0.3)" />
-                <stop offset="100%" stopColor="rgba(0,82,255,0)" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M0,60 C20,55 30,50 45,52 C60,54 70,42 85,44 C100,46 110,38 125,40 C140,42 150,30 165,32 C180,34 190,28 205,26 C220,24 230,18 245,16 C260,14 275,12 300,8 L300,80 L0,80 Z"
-              fill="url(#cv-hero-grad)"
-            />
-            <path
-              d="M0,60 C20,55 30,50 45,52 C60,54 70,42 85,44 C100,46 110,38 125,40 C140,42 150,30 165,32 C180,34 190,28 205,26 C220,24 230,18 245,16 C260,14 275,12 300,8"
-              fill="none"
-              stroke="#0052ff"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-            <circle cx="300" cy="8" r="4" fill="#0052ff" />
-          </svg>
+          {headline ? <ConvertioLivePrice initial={headline} variant="headline" /> : null}
         </div>
 
         {/* Asset rows */}
         <div>
           {visible.map((inst) => {
-            const up = inst.changePct >= 0;
             return (
               <div key={inst.symbol} style={{
                 display: "flex", alignItems: "center", gap: 12,
@@ -302,17 +253,7 @@ function ConvertioDashboard({ instruments, liveLabel }: { instruments: Instrumen
                     {inst.name}
                   </div>
                 </div>
-                <div style={{ marginLeft: "auto", textAlign: "right" }}>
-                  <div style={{ fontFamily: "var(--cv-font-mono)", fontSize: "0.8125rem", fontWeight: 500, color: "#fff" }}>
-                    {inst.mid.toFixed(inst.digits)}
-                  </div>
-                  <div style={{
-                    fontFamily: "var(--cv-font-mono)", fontSize: "0.6875rem", fontWeight: 500,
-                    color: up ? "#05b169" : "#cf202f",
-                  }}>
-                    {up ? "+" : ""}{inst.changePct.toFixed(2)}%
-                  </div>
-                </div>
+                <ConvertioLivePrice initial={inst} variant="row" />
               </div>
             );
           })}
@@ -331,9 +272,7 @@ function ConvertioDashboard({ instruments, liveLabel }: { instruments: Instrumen
         display: "flex", alignItems: "center", gap: 8,
         boxShadow: "0 12px 24px -8px rgba(0,0,0,0.4)",
       }}>
-        <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#0052ff", animation: "pulse 2s infinite" }} />
-        {liveLabel ? <span style={{ fontSize: "0.75rem", fontWeight: 500, color: "#fff" }}>{liveLabel}</span> : null}
-        <style>{`@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }`}</style>
+        <span style={{ fontSize: "0.75rem", fontWeight: 500, color: "#fff" }}>Market quote</span>
       </div>
     </div>
   );
@@ -500,7 +439,6 @@ function ConvertioMarkets({ instruments, content }: { instruments: InstrumentVie
             overflow: "hidden",
           }}>
             {visible.map((inst, i) => {
-              const up = inst.changePct >= 0;
               return (
                 <Link key={inst.symbol} href={`/trade/${inst.symbol}`} style={{
                   display: "flex", alignItems: "center", gap: 16,
@@ -525,21 +463,7 @@ function ConvertioMarkets({ instruments, content }: { instruments: InstrumentVie
                       {inst.name}
                     </div>
                   </div>
-                  <div style={{ marginLeft: "auto", textAlign: "right" }}>
-                    <div style={{ fontFamily: "var(--cv-font-mono)", fontSize: "1rem", fontWeight: 500, color: "var(--cv-ink)" }}>
-                      {inst.mid.toFixed(inst.digits)}
-                    </div>
-                  </div>
-                  <div style={{
-                    fontFamily: "var(--cv-font-mono)",
-                    fontSize: "0.875rem",
-                    fontWeight: 500,
-                    color: up ? "var(--cv-up)" : "var(--cv-down)",
-                    width: 80,
-                    textAlign: "right",
-                  }}>
-                    {up ? "+" : ""}{inst.changePct.toFixed(2)}%
-                  </div>
+                  <ConvertioLivePrice initial={inst} variant="table" />
                 </Link>
               );
             })}

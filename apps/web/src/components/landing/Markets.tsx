@@ -51,10 +51,6 @@ async function MarketSection({
           <p className="font-prose mt-3 text-text-muted leading-relaxed">
             {editorial?.tagline}. {content.common.body}
           </p>
-          <div className="mt-5 inline-flex items-center gap-2 text-xs text-text-faint font-mono">
-            <span className="h-1.5 w-1.5 rounded-full bg-up animate-pulse" />
-            {content.common.live}
-          </div>
         </div>
 
         {/* Right: live table */}

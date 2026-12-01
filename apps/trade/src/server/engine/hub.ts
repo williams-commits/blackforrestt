@@ -25,7 +25,12 @@ import {
 } from "../leverage";
 import { resolveUserSettings } from "../userSettings";
 import { marketHoursForSymbol, type MarketHoursState } from "../../lib/marketHours";
-import { staleQuoteDecision } from "../../lib/marketFreshness";
+import {
+  classifyMarketData,
+  normalizeMarketSymbol,
+  staleQuoteDecision,
+  unavailableMarketData,
+} from "../../lib/marketFreshness";
 import {
   appendAuditEvent,
   ensureSystemAccount,
@@ -36,12 +41,15 @@ import {
   userLedgerBalances,
 } from "../ledger";
 import { ForexSimulator } from "./forexSimulator";
-import { getFeedClient, type FeedClient } from "./feedClient";
-import { fetchCandles, seedCandleHistory } from "./candleFetcher";
+import { getFeedClient, type FeedClient, type PriceUpdateMetadata } from "./feedClient";
+import { candleCacheHealth, fetchCandles, seedCandleHistory } from "./candleFetcher";
 import { getAlphavantageFeed, type AlphaVantageFeed } from "./alphavantageFeed";
 import { seedAlphavantageCandles } from "./alphavantageCandles";
 import { getGenericFeed, type GenericFeed } from "./genericFeed";
 import { getMarketDataMode } from "./marketDataMode";
+import { marketDataPolicyFor } from "./marketDataPolicy";
+import { marketDataPublisherHealth, publishMarketDataRecord } from "./marketDataPublisher";
+import { finnhubRequestHealth } from "./finnhubRequest";
 import {
   applyPnlAdjustment,
   computeMetrics,
@@ -67,9 +75,17 @@ import type {
   PositionType,
   PositionView,
   Quote,
+  MarketDataRecord,
 } from "./types";
 
 const { Decimal } = Prisma;
+
+function averageNullable(values: Array<number | null>): number | null {
+  const known = values.filter((value): value is number => value != null && Number.isFinite(value));
+  return known.length > 0
+    ? Math.round(known.reduce((sum, value) => sum + value, 0) / known.length)
+    : null;
+}
 
 /** Human wording for a position's close reason, used in customer notifications. */
 /** Resolve a user's dealer P/L percentage; 0 when settings are unreadable. */
@@ -184,7 +200,10 @@ interface CloseMarketOverride {
 class Hub {
   private instruments = new Map<string, InstrumentState>();
   private readonly marketDataTimestamps = new Map<string, number>();
-  private readonly lastLiveQuotes = new Map<string, Omit<Quote, "marketHours">>();
+  private readonly lastLiveQuotes = new Map<string, Omit<Quote, "marketHours" | "marketData">>();
+  private readonly marketDataRecords = new Map<string, MarketDataRecord>();
+  private readonly lastPublishedMarketStatus = new Map<string, MarketDataRecord["market_status"]>();
+  private readonly lastMarketDataFetchAt = new Map<string, number>();
   private openPositions = new Map<string, Position[]>();
   private broadcast: BroadcastFn = () => undefined;
   private tickTimer: NodeJS.Timeout | null = null;
@@ -205,6 +224,59 @@ class Hub {
 
   isReady(): boolean {
     return this.instruments.size > 0;
+  }
+
+  marketDataDiagnostics() {
+    const now = Date.now();
+    const statuses: Record<string, number> = {};
+    const records = [...this.instruments.values()].map((state) => this.quoteFor(state).marketData);
+    for (const record of records) {
+      statuses[record.data_status] = (statuses[record.data_status] ?? 0) + 1;
+    }
+    const feed = this.feedClient?.healthSnapshot() ?? { state: "NOT_STARTED", connected: false };
+    const candleCache = candleCacheHealth();
+    const providerIsHealthy = records.some((record) =>
+      ["FRESH", "DELAYED", "MARKET_CLOSED"].includes(record.data_status),
+    );
+    return {
+      provider: getMarketDataMode(),
+      providerHealth: getMarketDataMode() === "simulation"
+        ? "SIMULATED"
+        : providerIsHealthy ? "UP" : "DEGRADED",
+      feed,
+      symbolsLoaded: this.instruments.size,
+      recordsReceived: this.marketDataRecords.size,
+      statuses,
+      fallbackRecords: records.filter((record) => record.fallback_used).length,
+      oldestProviderTimestamp: records
+        .map((record) => record.provider_timestamp)
+        .filter((timestamp): timestamp is number => timestamp != null)
+        .reduce<number | null>((oldest, timestamp) => oldest == null ? timestamp : Math.min(oldest, timestamp), null),
+      averagePriceAgeSeconds: averageNullable(records.map((record) => record.price_age_seconds)),
+      staleSymbols: records
+        .filter((record) => record.is_stale)
+        .map((record) => record.symbol)
+        .slice(0, 50),
+      symbolAges: records.map((record) => ({
+        symbol: record.symbol,
+        provider: record.provider,
+        providerTimestamp: record.provider_timestamp,
+        fetchedAt: record.fetched_at,
+        priceAgeSeconds: record.price_age_seconds,
+        fetchAgeSeconds: record.fetch_age_seconds,
+        status: record.data_status,
+        fallbackUsed: record.fallback_used,
+      })),
+      redis: marketDataPublisherHealth(),
+      requests: finnhubRequestHealth(),
+      candleCache: {
+        ...candleCache,
+        hitRatePercent: candleCache.cacheHits + candleCache.cacheMisses > 0
+          ? Math.round(100 * candleCache.cacheHits / (candleCache.cacheHits + candleCache.cacheMisses))
+          : null,
+      },
+      checkedAt: now,
+    };
   }
 
   // ── Live presence ──────────────────────────────────────────────────────────
@@ -280,6 +352,7 @@ class Hub {
       mid: quote.mid,
       changePct: quote.changePct,
       marketHours: quote.marketHours,
+      marketData: quote.marketData,
     };
   }
 
@@ -292,17 +365,112 @@ class Hub {
   }
 
   private rawQuoteFor(state: InstrumentState): Quote {
-    const quoteTimestamp = this.marketDataTimestamps.get(state.symbol) ?? 0;
     const now = Date.now();
-    const marketHours = marketHoursForSymbol(state.symbol, now, quoteTimestamp);
+    const simulated = getMarketDataMode() === "simulation";
+    const simQuote = state.sim.getQuote();
+    const quoteTimestamp = simulated ? simQuote.time : this.marketDataTimestamps.get(state.symbol) ?? 0;
+    const marketHours = marketHoursForSymbol(
+      state.symbol,
+      now,
+      quoteTimestamp,
+      marketDataPolicyFor(state.category).freshAfterMs,
+    );
     const lastLiveQuote = marketHours.state === "WAITING_FOR_QUOTE"
       ? this.lastLiveQuotes.get(state.symbol)
       : undefined;
+    const sourceQuote = lastLiveQuote ?? simQuote;
+    const marketStatus = marketHours.venue === "Schedule unavailable"
+      ? "UNKNOWN"
+      : marketHours.isOpen ? "OPEN" : "CLOSED";
+    const marketData = this.marketDataFor(state, sourceQuote, marketStatus, now);
     return {
-      ...(lastLiveQuote ?? state.sim.getQuote()),
+      ...sourceQuote,
       time: quoteTimestamp,
       marketHours,
+      marketData,
     };
+  }
+
+  private marketDataFor(
+    state: InstrumentState,
+    quote: Omit<Quote, "marketHours" | "marketData">,
+    marketStatus: MarketDataRecord["market_status"],
+    now: number,
+  ): MarketDataRecord {
+    const stored = this.marketDataRecords.get(state.symbol);
+    if (stored) {
+      return classifyMarketData(stored, marketStatus, marketDataPolicyFor(state.category), now);
+    }
+    if (getMarketDataMode() === "simulation") {
+      return classifyMarketData({
+        symbol: state.symbol,
+        current_price: quote.mid,
+        bid: quote.bid,
+        ask: quote.ask,
+        change_pct: quote.changePct,
+        provider: "simulation",
+        provider_timestamp: null,
+        fetched_at: now,
+        cache_updated_at: now,
+        last_successful_fetch: now,
+        fallback_used: false,
+      }, marketStatus, marketDataPolicyFor(state.category), now);
+    }
+    return unavailableMarketData(state.symbol, marketStatus);
+  }
+
+  private recordMarketData(
+    state: InstrumentState,
+    provider: string,
+    providerTimestamp: number | null,
+    fetchedAt: number,
+    fallbackUsed: boolean,
+  ): void {
+    const quote = state.sim.getQuote();
+    const hours = marketHoursForSymbol(state.symbol, fetchedAt, providerTimestamp ?? 0);
+    const marketStatus: MarketDataRecord["market_status"] = hours.venue === "Schedule unavailable"
+      ? "UNKNOWN"
+      : hours.isOpen ? "OPEN" : "CLOSED";
+    const record = classifyMarketData({
+      symbol: state.symbol,
+      current_price: quote.mid,
+      bid: quote.bid,
+      ask: quote.ask,
+      change_pct: quote.changePct,
+      provider,
+      provider_timestamp: providerTimestamp,
+      fetched_at: fetchedAt,
+      cache_updated_at: fetchedAt,
+      last_successful_fetch: fetchedAt,
+      fallback_used: fallbackUsed,
+    }, marketStatus, marketDataPolicyFor(state.category), fetchedAt);
+    this.marketDataRecords.set(state.symbol, record);
+    void publishMarketDataRecord(record)
+      .then((stored) => {
+        if (stored) this.lastPublishedMarketStatus.set(state.symbol, marketStatus);
+      })
+      .catch((error) => console.error(`Market-data Redis publish failed for ${state.symbol}:`, error));
+  }
+
+  private publishMarketStatusIfChanged(state: InstrumentState, now: number): void {
+    const record = this.marketDataRecords.get(state.symbol);
+    if (!record) return;
+    const quoteTimestamp = record.provider_timestamp ?? 0;
+    const hours = marketHoursForSymbol(state.symbol, now, quoteTimestamp);
+    const marketStatus: MarketDataRecord["market_status"] = hours.venue === "Schedule unavailable"
+      ? "UNKNOWN"
+      : hours.isOpen ? "OPEN" : "CLOSED";
+    if (marketStatus === record.market_status && marketStatus === this.lastPublishedMarketStatus.get(state.symbol)) {
+      return;
+    }
+
+    const updated = { ...record, market_status: marketStatus, cache_updated_at: now };
+    this.marketDataRecords.set(state.symbol, updated);
+    void publishMarketDataRecord(updated)
+      .then((stored) => {
+        if (stored) this.lastPublishedMarketStatus.set(state.symbol, marketStatus);
+      })
+      .catch((error) => console.error(`Market-data status publish failed for ${state.symbol}:`, error));
   }
 
   private currencyRate(fromCurrency: string, toCurrency: string): number | null {
@@ -409,8 +577,13 @@ class Hub {
 
   private startLiveFeed(symbols: string[]): void {
     const mode = getMarketDataMode();
-    const onPrice = (symbol: string, price: number, volume?: number, timestamp?: number) =>
-      this.setLivePrice(symbol, price, volume, timestamp);
+    const onPrice = (
+      symbol: string,
+      price: number,
+      volume?: number,
+      timestamp?: number,
+      metadata?: PriceUpdateMetadata,
+    ) => this.setLivePrice(symbol, price, volume, timestamp, metadata);
     if (mode === "simulation") {
       this.feedClient = getFeedClient(onPrice);
       this.feedClient.start(symbols);
@@ -462,19 +635,42 @@ class Hub {
     }
   }
 
-  setLivePrice(symbol: string, price: number, volume?: number, timestamp = Date.now()): void {
-    const state = this.instruments.get(symbol);
+  setLivePrice(
+    symbol: string,
+    price: number,
+    volume?: number,
+    timestamp?: number,
+    metadata?: PriceUpdateMetadata,
+  ): void {
+    const normalizedSymbol = normalizeMarketSymbol(symbol);
+    const state = this.instruments.get(normalizedSymbol);
     if (!state) return;
-    const previousTimestamp = this.marketDataTimestamps.get(symbol) ?? 0;
-    if (timestamp < previousTimestamp) return;
-    this.marketDataTimestamps.set(symbol, timestamp);
+    if (!Number.isFinite(price) || price <= 0) return;
+    const providerTimestamp = Number.isFinite(timestamp) && timestamp! > 0 ? timestamp! : null;
+    const fetchedAt = metadata?.fetchedAt ?? Date.now();
+    if (providerTimestamp != null && providerTimestamp > fetchedAt + 5_000) return;
+    const previousTimestamp = this.marketDataTimestamps.get(normalizedSymbol) ?? 0;
+    if (providerTimestamp != null && providerTimestamp < previousTimestamp) return;
+    if (providerTimestamp == null && previousTimestamp > 0) return;
+    const previousFetch = this.lastMarketDataFetchAt.get(normalizedSymbol) ?? 0;
+    if (providerTimestamp == null && fetchedAt < previousFetch) return;
+    this.marketDataTimestamps.set(normalizedSymbol, providerTimestamp ?? 0);
+    this.lastMarketDataFetchAt.set(normalizedSymbol, fetchedAt);
 
     const rebasedIntervals = state.sim.setPrice(price, volume);
-    this.lastLiveQuotes.set(symbol, { ...state.sim.getQuote(), time: timestamp });
+    const quote = state.sim.getQuote();
+    this.lastLiveQuotes.set(normalizedSymbol, { ...quote, time: providerTimestamp ?? 0 });
+    this.recordMarketData(
+      state,
+      metadata?.provider ?? getMarketDataMode(),
+      providerTimestamp,
+      fetchedAt,
+      metadata?.fallbackUsed ?? false,
+    );
     for (const interval of rebasedIntervals) {
       this.broadcast({
         kind: "candles",
-        symbol,
+        symbol: normalizedSymbol,
         interval,
         candles: state.sim.getCandles(interval, 1_000),
       });
@@ -600,6 +796,7 @@ class Hub {
 
   private tickMarket(state: InstrumentState): void {
     const now = Date.now();
+    this.publishMarketStatusIfChanged(state, now);
     const currentQuote = this.quoteFor(state);
     if (
       !currentQuote.marketHours.isOpen ||
@@ -612,6 +809,9 @@ class Hub {
       this.marketDataTimestamps.set(state.symbol, now);
     }
     const { updatedIntervals } = state.sim.tick();
+    if (getMarketDataMode() === "simulation") {
+      this.recordMarketData(state, "simulation", null, now, false);
+    }
     const quote = this.quoteFor(state);
     this.broadcast({ kind: "quote", quote });
 

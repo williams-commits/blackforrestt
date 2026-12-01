@@ -46,7 +46,7 @@ export function fmtNum(v: number | null | undefined, maxDp = 8): string {
 
 /** Format a price for display using a market's precision. */
 export function fmtPrice(v: number | null | undefined, precision: number): string {
-  if (v == null || !isFinite(v)) return "—";
+  if (v == null || !isFinite(v) || v <= 0) return "—";
   return v.toLocaleString(activeLocale, {
     minimumFractionDigits: precision,
     maximumFractionDigits: precision,

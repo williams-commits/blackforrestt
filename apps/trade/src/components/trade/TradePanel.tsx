@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { SimpleTabs as Tabs } from "@/components/ui/Tabs";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
-import { formatQuoteAge, isExecutableQuote, quoteAgeMs } from "@/lib/marketFreshness";
+import { formatQuoteAge, hasUsableMarketPrice, isExecutableQuote, quoteAgeMs } from "@/lib/marketFreshness";
 import { formatNextMarketOpen, marketHoursForSymbol } from "@/lib/marketHours";
 import { Input } from "@/components/ui/Input";
 import { Slider } from "@/components/ui/slider";
@@ -171,9 +171,16 @@ export function TradePanel({
   const bid = currentQuote?.bid ?? instrument.bid;
   const ask = currentQuote?.ask ?? instrument.ask;
   const currentQuoteAgeMs = quoteAgeMs(currentQuote, now);
-  const currentMarketHours = marketHoursForSymbol(instrument.symbol, now, currentQuote?.time ?? 0);
-  const hasFreshQuote = isExecutableQuote(currentQuote, instrument.symbol, now);
-  const quoteReady = marketDataConnected && hasFreshQuote && currentMarketHours.canTrade;
+  const freshnessWindowMs = currentQuote?.marketData.fresh_after_ms ??
+    instrument.marketData.fresh_after_ms;
+  const currentMarketHours = marketHoursForSymbol(
+    instrument.symbol,
+    now,
+    currentQuote?.time ?? 0,
+    freshnessWindowMs,
+  );
+  const hasFreshQuote = isExecutableQuote(currentQuote, instrument.symbol, now, freshnessWindowMs);
+  const quoteReady = hasFreshQuote && currentMarketHours.canTrade;
   const staleQuoteAvailable = Boolean(
     quoteMatches &&
     currentQuote?.time &&
@@ -195,9 +202,10 @@ export function TradePanel({
       ? "Live quote"
       : staleQuoteAvailable
         ? "Stale quote · confirm to trade"
-        : !marketDataConnected
+        : !currentQuote && !marketDataConnected
           ? "Data offline"
           : "Waiting for quote";
+  const hasQuotePrice = hasUsableMarketPrice(currentQuote?.marketData ?? instrument.marketData);
   const changePct = currentQuote?.changePct ?? instrument.changePct;
   const changeIsPositive = changePct >= 0;
   const spread = ask - bid;
@@ -277,7 +285,7 @@ export function TradePanel({
     : staleQuoteAvailable && !stalePriceAcknowledged
       ? "Confirm the last quote to trade"
       : !quoteReady && !staleQuoteAvailable
-        ? !marketDataConnected
+        ? !currentQuote && !marketDataConnected
           ? "Feed offline · trading paused"
           : "Waiting for quote · trading paused"
         : staleQuoteAvailable
@@ -307,7 +315,7 @@ export function TradePanel({
       return;
     }
     if (!quoteReady && !staleQuoteAvailable) {
-      setValidationError(marketDataConnected
+      setValidationError(currentQuote
         ? "No quote is available. Wait for live data."
         : "Market data is offline. Trading is paused.");
       return;
@@ -448,8 +456,10 @@ export function TradePanel({
             <Radio size={11} strokeWidth={2} aria-hidden />
             <span className="truncate">{quoteStateLabel}</span>
           </span>
-          <span className={`shrink-0 text-(length:--term-text-2xs) font-medium tabular-nums ${changeIsPositive ? "text-up" : "text-down"}`}>
-            {changeIsPositive ? "+" : ""}{changePct.toFixed(2)}% 24h
+          <span className={`shrink-0 text-(length:--term-text-2xs) font-medium tabular-nums ${
+            hasQuotePrice ? (changeIsPositive ? "text-up" : "text-down") : "text-text-faint"
+          }`}>
+            {hasQuotePrice ? `${changeIsPositive ? "+" : ""}${changePct.toFixed(2)}% 24h` : "24h change unavailable"}
           </span>
         </div>
 

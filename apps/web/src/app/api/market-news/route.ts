@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cacheGet, cacheSet } from "@/server/cache";
+import { fetchFinnhub } from "@/server/finnhubRequest";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,10 +58,9 @@ export async function GET(request: Request) {
   }
 
   try {
-    const res = await fetch(`${FINNHUB_BASE}/news?category=${encodeURIComponent(category)}&token=${apiKey}`, {
+    const res = await fetchFinnhub(`${FINNHUB_BASE}/news?category=${encodeURIComponent(category)}&token=${apiKey}`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(8_000),
-    });
+    }, { timeoutMs: 8_000, circuitKey: "news" });
     if (!res.ok) {
       // On rate-limit/upstream error, serve stale cache if available.
       if (cached) return NextResponse.json({ items: cached, cached: true });
@@ -79,9 +79,10 @@ export async function GET(request: Request) {
     }));
     await cacheSet(cacheKey, items, CACHE_TTL_SECONDS);
     return NextResponse.json({ items, asOf: new Date().toISOString() });
-  } catch {
+  } catch (error) {
     // Network/timeout — serve stale cache if available, otherwise error.
     if (cached) return NextResponse.json({ items: cached, cached: true });
+    console.error("Market news request failed.", error);
     return NextResponse.json({ error: "Unable to reach the news feed." }, { status: 502 });
   }
 }

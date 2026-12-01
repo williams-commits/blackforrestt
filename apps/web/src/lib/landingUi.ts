@@ -41,7 +41,7 @@ export const CATEGORY_TAGLINE: Record<InstrumentCategory, string> = {
 
 /** Format a price with the instrument's digit precision. */
 export function formatPrice(value: number, digits: number): string {
-  return value.toFixed(digits);
+  return Number.isFinite(value) && value > 0 ? value.toFixed(digits) : "—";
 }
 
 /** Format a percentage change with a sign, e.g. "+0.12%". */

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { hub } from "@/server/engine/hub";
 import type { CandleInterval } from "@/server/engine/types";
 import { atr, bias, rsi, sma, supportResistance, type Candle } from "@/lib/indicators";
+import type { MarketDataRecord } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +20,8 @@ interface RawSignal {
   stop: number;
   target: number;
   changePct: number;
+  marketData: MarketDataRecord;
+  historySource: "simulated";
 }
 
 /**
@@ -35,13 +38,17 @@ export async function GET() {
 
   const instruments = hub.listInstruments();
   const signals: RawSignal[] = [];
+  let latestProviderTimestamp: number | null = null;
 
   for (const state of instruments) {
     const view = hub.instrumentView(state);
     const snapshot = hub.snapshot(view.symbol, SIGNAL_INTERVAL, null);
     const candles = snapshot.candles as Candle[];
     const quote = snapshot.quote;
-    if (candles.length < 20 || !quote) continue;
+    if (candles.length < 20 || !quote || quote.mid <= 0) continue;
+    if (quote.marketData.provider_timestamp != null) {
+      latestProviderTimestamp = Math.max(latestProviderTimestamp ?? 0, quote.marketData.provider_timestamp);
+    }
 
     const fast = sma(candles, 20);
     const slow = sma(candles, 50);
@@ -94,6 +101,8 @@ export async function GET() {
       stop,
       target,
       changePct: quote.changePct,
+      marketData: quote.marketData,
+      historySource: "simulated",
     });
 
     // Keep support/resistance referenced so tree-shaking doesn't drop the calc;
@@ -106,5 +115,10 @@ export async function GET() {
   const order = { high: 0, medium: 1, low: 2 };
   signals.sort((a, b) => order[a.confidence] - order[b.confidence] || Math.abs(b.changePct) - Math.abs(a.changePct));
 
-  return NextResponse.json({ signals, asOf: new Date().toISOString() });
+  return NextResponse.json({
+    signals,
+    historySource: "simulated",
+    asOf: latestProviderTimestamp == null ? null : new Date(latestProviderTimestamp).toISOString(),
+    computedAt: new Date().toISOString(),
+  });
 }

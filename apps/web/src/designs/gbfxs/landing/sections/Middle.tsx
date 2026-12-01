@@ -8,6 +8,8 @@ import { Sparkline } from "../visuals/Sparkline";
 import { useInstruments } from "@/components/landing/useInstruments";
 import type { MoversContent } from "@/content/contracts";
 import type { InstrumentView } from "@/lib/types";
+import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
+import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
 
 /**
  * Movers — the discovery strip: the feed's biggest 24h moves as horizontal
@@ -48,7 +50,8 @@ export function MoversSection({
 
         <div className="mt-14 lg:max-w-5xl lg:mx-auto grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {movers.map((instrument) => {
-            const up = instrument.changePct >= 0;
+            const hasPrice = hasUsableMarketPrice(instrument.marketData);
+            const up = hasPrice && instrument.changePct >= 0;
             return (
               <Link
                 key={instrument.symbol}
@@ -67,6 +70,7 @@ export function MoversSection({
                     <div>
                       <div className="font-mono text-xs font-extrabold text-[#f1f3ef]">{instrument.symbol}</div>
                       <div className="text-[8px] font-semibold text-[#75757b]">{instrument.name}</div>
+                      <MarketDataStatusBadge record={instrument.marketData} />
                     </div>
                   </div>
                   <Sparkline
@@ -80,8 +84,7 @@ export function MoversSection({
                 <div className="mt-6 flex items-end justify-between border-t border-white/5 pt-5">
                   <div>
                     <div className={`text-xl font-semibold tracking-[-0.03em] tnum ${up ? "ag-up" : "ag-down"}`}>
-                      {up ? "+" : ""}
-                      {instrument.changePct.toFixed(2)}%
+                      {hasPrice ? `${up ? "+" : ""}${instrument.changePct.toFixed(2)}%` : "—"}
                     </div>
                     <div className="mt-1.5 text-[8px] font-semibold uppercase tracking-[0.16em] text-[#75757b]">
                       {content.metric}
@@ -89,7 +92,7 @@ export function MoversSection({
                   </div>
                   <div className="text-right">
                     <div className="font-mono text-xs font-semibold tnum text-[#f1f3ef]">
-                      {instrument.mid.toFixed(instrument.digits)}
+                      {hasPrice ? instrument.mid.toFixed(instrument.digits) : "—"}
                     </div>
                     <div className="mt-0.5 text-[8px] font-semibold uppercase tracking-[0.16em] text-[#75757b]">
                       {content.last}

@@ -6,6 +6,8 @@ import { useInstruments } from "@/components/landing/useInstruments";
 import type { InstrumentView } from "@/lib/types";
 import { formatPrice, formatChange } from "@/lib/landingUi";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
+import { MarketDataStatusBadge } from "./MarketDataStatusBadge";
+import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
 
 interface LivePriceProps {
   /** Initial server-rendered instrument (avoids layout shift / empty flash). */
@@ -23,7 +25,8 @@ export function LivePrice({ initial }: LivePriceProps) {
   // Keep the last known row when a fresh feed doesn't include the symbol.
   const inst = instruments.find((i) => i.symbol === initial.symbol) ?? initial;
 
-  const up = inst.changePct >= 0;
+  const hasPrice = hasUsableMarketPrice(inst.marketData);
+  const up = hasPrice && inst.changePct >= 0;
   const href = clientTradeUrl(`/trade/${inst.symbol}`);
 
   return (
@@ -38,45 +41,33 @@ export function LivePrice({ initial }: LivePriceProps) {
             <span className="font-mono text-sm font-semibold tracking-tight">{inst.symbol}</span>
             <span className="text-xs text-text-faint">{inst.name}</span>
           </div>
-          <div className="mt-1 text-[11px] uppercase tracking-widest text-brand">{t("label")}</div>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <MarketDataStatusBadge record={inst.marketData} />
+          </div>
         </div>
-        <span className={`tnum text-sm font-semibold ${up ? "text-up" : "text-down"}`}>
-          {formatChange(inst.changePct)}
+        <span className={`tnum text-sm font-semibold ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
+          {hasPrice ? formatChange(inst.changePct) : "—"}
         </span>
       </div>
 
       <div className="mt-4 flex items-end justify-between">
         <div>
           <div className="text-[10px] uppercase tracking-widest text-text-faint">{t("mid")}</div>
-          <div className="tnum font-mono text-2xl font-semibold">{formatPrice(inst.mid, inst.digits)}</div>
+          <div className="tnum font-mono text-2xl font-semibold">{formatPrice(hasPrice ? inst.mid : 0, inst.digits)}</div>
         </div>
         <div className="flex gap-4 text-right">
           <div>
             <div className="text-[10px] uppercase tracking-widest text-text-faint">{t("bid")}</div>
-            <div className="tnum font-mono text-sm text-down">{formatPrice(inst.bid, inst.digits)}</div>
+            <div className="tnum font-mono text-sm text-down">{formatPrice(hasPrice ? inst.bid : 0, inst.digits)}</div>
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-widest text-text-faint">{t("ask")}</div>
-            <div className="tnum font-mono text-sm text-up">{formatPrice(inst.ask, inst.digits)}</div>
+            <div className="tnum font-mono text-sm text-up">{formatPrice(hasPrice ? inst.ask : 0, inst.digits)}</div>
           </div>
         </div>
       </div>
 
       {/* Sparkline-ish pulse strip: visual rhythm from the change sign. */}
-      <div className="mt-4 flex items-center gap-1.5 h-8" aria-hidden="true">
-        {Array.from({ length: 24 }).map((_, i) => {
-          const seed = (i * 7 + inst.symbol.charCodeAt(0)) % 10;
-          const h = 20 + ((seed * 13 + Math.abs(inst.changePct * 100)) % 70);
-          return (
-            <span
-              key={i}
-              className={`flex-1 rounded-sm ${up ? "bg-up/60" : "bg-down/50"}`}
-              style={{ height: `${Math.min(100, h)}%`, opacity: 0.4 + (i / 24) * 0.6 }}
-            />
-          );
-        })}
-      </div>
-
       <div className="mt-4 flex items-center justify-between text-xs">
         <span className="text-text-muted">{t("tradeNow", { symbol: inst.symbol })}</span>
         <span className="text-brand font-semibold group-hover:translate-x-0.5 transition">→</span>

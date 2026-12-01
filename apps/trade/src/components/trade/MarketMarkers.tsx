@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, CandlestickChart, CircleHelp, Clock3, Radio } from "lucide-react";
 import { useForexStore } from "@/lib/store";
 import { fmtPrice } from "@/lib/format";
-import { isExecutableQuote, quoteAgeMs } from "@/lib/marketFreshness";
+import { formatQuoteAge, hasUsableMarketPrice, isExecutableQuote, quoteAgeMs } from "@/lib/marketFreshness";
 import type { CandleInterval, InstrumentView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -37,8 +37,32 @@ export function MarketMarkers({
   const interval = useForexStore((s) => s.interval);
   const quoteMatches = quote?.symbol === instrument.symbol;
   const currentQuote = quoteMatches ? quote : null;
-  const quoteIsFresh = marketDataConnected && isExecutableQuote(quote, instrument.symbol, now);
+  const quoteIsFresh = isExecutableQuote(
+    quote,
+    instrument.symbol,
+    now,
+    quote?.marketData.fresh_after_ms ?? instrument.marketData.fresh_after_ms,
+  );
   const quoteAge = currentQuote ? quoteAgeMs(currentQuote, now) : null;
+  const isLive = Boolean(
+    currentQuote &&
+    quoteIsFresh &&
+    currentQuote.marketData.data_status === "FRESH" &&
+    hasUsableMarketPrice(currentQuote.marketData),
+  );
+  const marketDataStatus = currentQuote
+    ? {
+        FRESH: isLive ? "Live" : "Stale",
+        DELAYED: "Delayed",
+        STALE: "Stale",
+        UNAVAILABLE: "Unavailable",
+        MARKET_CLOSED: "Last close",
+        UNKNOWN: "Time unknown",
+        SIMULATED: "Simulated",
+      }[currentQuote.marketData.data_status]
+    : marketDataConnected
+      ? "Waiting"
+      : "Offline";
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
@@ -67,14 +91,13 @@ export function MarketMarkers({
     return { low, bucketSize, volumes, maxVolume: Math.max(...volumes) };
   }, [candles]);
 
-  const instrumentChange = currentQuote?.changePct ?? instrument.changePct;
-  const changeIsPositive = instrumentChange >= 0;
-  const isLive = Boolean(currentQuote && quoteIsFresh);
-  const updatedLabel = quoteAge == null
+  const instrumentChange = currentQuote && isLive ? currentQuote.changePct : null;
+  const changeIsPositive = instrumentChange != null && instrumentChange >= 0;
+  const updatedLabel = !currentQuote
     ? "No quote"
-    : quoteAge < 1_000
-      ? "Updated now"
-      : `Updated ${Math.floor(quoteAge / 1_000)}s ago`;
+    : quoteAge == null
+      ? "Timestamp unknown"
+      : `${isLive ? "Updated" : "Last quote"} · ${formatQuoteAge(quoteAge)} ago`;
 
   if (view === "book") {
     return (
@@ -84,7 +107,7 @@ export function MarketMarkers({
           eyebrow="Market"
           title="Order Book"
           detail={instrument.symbol}
-          status={isLive ? "Live" : "Unavailable"}
+          status={marketDataStatus}
           live={isLive}
         />
         {isLive && currentQuote ? (
@@ -145,7 +168,7 @@ export function MarketMarkers({
         eyebrow={instrument.category}
         title={instrument.symbol}
         detail={instrument.name}
-        status={isLive ? "Live" : marketDataConnected ? "Waiting" : "Offline"}
+        status={marketDataStatus}
         live={isLive}
       />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
@@ -155,16 +178,24 @@ export function MarketMarkers({
               <p className="text-[10px] font-medium uppercase tracking-wide text-text-faint">24h change</p>
               <p className={cn(
                 "mt-1 flex items-center gap-1 text-lg font-semibold tabular-nums",
-                changeIsPositive ? "text-up" : "text-down",
+                instrumentChange == null
+                  ? "text-text-faint"
+                  : changeIsPositive
+                    ? "text-up"
+                    : "text-down",
               )}>
-                {changeIsPositive
-                  ? <ArrowUp size={14} strokeWidth={2} aria-hidden />
-                  : <ArrowDown size={14} strokeWidth={2} aria-hidden />}
-                {changeIsPositive ? "+" : ""}{instrumentChange.toFixed(2)}%
+                {instrumentChange == null ? "—" : (
+                  <>
+                    {changeIsPositive
+                      ? <ArrowUp size={14} strokeWidth={2} aria-hidden />
+                      : <ArrowDown size={14} strokeWidth={2} aria-hidden />}
+                    {changeIsPositive ? "+" : ""}{instrumentChange.toFixed(2)}%
+                  </>
+                )}
               </p>
             </div>
             <span className="max-w-28 truncate text-right text-[10px] text-text-faint">
-              {currentQuote && quoteIsFresh ? updatedLabel : "Last available snapshot"}
+              {updatedLabel}
             </span>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">

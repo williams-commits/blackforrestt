@@ -9,6 +9,7 @@ import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import type { InstrumentCategory, InstrumentView } from "@/lib/types";
 import { Input } from "@/components/ui/Input";
 import { formatNextMarketOpen } from "@/lib/marketHours";
+import { hasUsableMarketPrice } from "@/lib/marketFreshness";
 
 interface Props {
   /** In-place selection (terminal): switch instrument without navigation. */
@@ -109,15 +110,25 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
     query.trim() !== "" && CATEGORY_ORDER.every((cat) => (grouped.get(cat) ?? []).length === 0) && favoriteRows.length === 0;
 
   const row = (i: InstrumentView) => {
-    const up = i.changePct >= 0;
+    const hasPrice = hasUsableMarketPrice(i.marketData);
+    const up = hasPrice && i.changePct >= 0;
     const active = i.symbol === activeSymbol;
     const isFavorite = favorites.includes(i.symbol);
     const nextOpenLabel = formatNextMarketOpen(i.marketHours);
+    const marketDataLabel = {
+      FRESH: "Current",
+      DELAYED: "Delayed",
+      STALE: "Stale",
+      UNAVAILABLE: "Unavailable",
+      MARKET_CLOSED: "Last market close",
+      UNKNOWN: "Time unknown",
+      SIMULATED: "Simulated",
+    }[i.marketData.data_status];
     const marketStatusTitle = i.marketHours.isOpen
-      ? "Waiting for a fresh executable quote"
+      ? `${marketDataLabel} market data`
       : nextOpenLabel
-        ? `Market closed · opens ${nextOpenLabel}`
-        : "Market closed · next opening time unavailable";
+        ? `Market closed · opens ${nextOpenLabel} · ${marketDataLabel.toLowerCase()} data`
+        : `Market closed · next opening time unavailable · ${marketDataLabel.toLowerCase()} data`;
     return (
       <div key={i.symbol} className="group/row">
         <div
@@ -139,24 +150,26 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
                 <div className="text-(length:--term-text-2xs) text-text-faint truncate leading-tight">
                   {i.name}
                 </div>
-                {i.marketHours.state !== "OPEN" && (
-                  <div
-                    title={marketStatusTitle}
-                    className="truncate text-(length:--term-text-2xs) font-medium leading-tight text-text-faint"
-                  >
-                    {i.marketHours.isOpen
-                      ? "Waiting for quote"
-                      : "Closed"}
-                  </div>
-                )}
+                <div
+                  title={marketStatusTitle}
+                  className={`truncate text-(length:--term-text-2xs) font-medium leading-tight ${
+                    i.marketData.data_status === "FRESH"
+                      ? "text-up"
+                      : i.marketData.data_status === "DELAYED" || i.marketData.data_status === "STALE"
+                        ? "text-(--term-warning-fg)"
+                        : "text-text-faint"
+                  }`}
+                >
+                  {marketDataLabel}
+                </div>
               </div>
             </div>
             <div className="flex shrink-0 flex-col items-end leading-tight">
               <span className="text-(length:--term-text-xs) font-medium tnum">
-                {fmtPrice(i.mid, i.digits)}
+                {fmtPrice(hasPrice ? i.mid : null, i.digits)}
               </span>
-              <span className={`text-(length:--term-text-2xs) tnum font-medium ${up ? "text-up" : "text-down"}`}>
-                {fmtPct(i.changePct)}
+              <span className={`text-(length:--term-text-2xs) tnum font-medium ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-faint"}`}>
+                {hasPrice ? fmtPct(i.changePct) : "—"}
               </span>
             </div>
           </button>

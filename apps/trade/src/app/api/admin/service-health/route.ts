@@ -40,6 +40,7 @@ export async function GET() {
     const scannerConfigured = Boolean(process.env.MALWARE_SCANNER_URL?.trim());
     const scannerAllowsStub = (process.env.ALLOW_LOCAL_STUB_SCANNER ?? "false").toLowerCase() === "true";
     const engine = { status: hub.isReady() ? "UP" : "STARTING", instrumentsLoaded: hub.listInstruments().length };
+    const marketData = hub.marketDataDiagnostics();
     const healthy = database.status === "UP" && redis.status === "UP" && engine.status === "UP" && storage.status === "UP";
     const emailCounts = Object.fromEntries(emailStatusCounts.map((row) => [row.status, row._count._all]));
     return NextResponse.json({
@@ -48,6 +49,7 @@ export async function GET() {
       simulationOnly: true,
       executionProvider: "NOT_CONFIGURED",
       marketDataMode: getMarketDataMode(),
+      marketData,
       services: { database, redis, engine, storage },
       emailProvider: { configured: emailProviderConfigured() },
       malwareScanner: { configured: scannerConfigured, stubAllowed: scannerAllowsStub, status: scannerConfigured ? "CONFIGURED" : scannerAllowsStub ? "STUB" : "DISABLED" },

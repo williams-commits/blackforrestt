@@ -8,6 +8,8 @@ import { Reveal } from "@/components/landing/Reveal";
 import { useInstruments } from "@/components/landing/useInstruments";
 import type { MarketsBoardContent } from "@/content/contracts";
 import type { InstrumentCategory, InstrumentView } from "@/lib/types";
+import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
+import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
 
 /** Instruments shown per category tab (and for the default view). */
 const VISIBLE = 3;
@@ -49,13 +51,16 @@ export function MarketsSection({
   );
   const panel = content.panels[active.toLowerCase()] ?? Object.values(content.panels)[0];
 
-  // Stamp the caption each time the feed delivers a fresh snapshot (client
-  // only — starts null so server and client markup agree).
+  // Show provider time, never the local render/fetch time as a quote timestamp.
   useEffect(() => {
-    setUpdatedAt(
-      new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    );
-  }, [instruments]);
+    const newestProviderTimestamp = filtered.reduce<number | null>((newest, instrument) => {
+      const timestamp = instrument.marketData.provider_timestamp;
+      return timestamp == null ? newest : Math.max(newest ?? timestamp, timestamp);
+    }, null);
+    setUpdatedAt(newestProviderTimestamp == null
+      ? null
+      : new Date(newestProviderTimestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  }, [filtered]);
 
   return (
     <section
@@ -130,7 +135,8 @@ export function MarketsSection({
           {/* Instrument cards — vertical list, live prices */}
           <div className="flex flex-col gap-3">
             {filtered.map((instrument) => {
-              const up = instrument.changePct >= 0;
+              const hasPrice = hasUsableMarketPrice(instrument.marketData);
+              const up = hasPrice && instrument.changePct >= 0;
               return (
                 <Link
                   key={instrument.symbol}
@@ -151,16 +157,16 @@ export function MarketsSection({
                     <span className="mt-0.5 block truncate font-sans text-[12px] text-[#75757b]">
                       {instrument.name}
                     </span>
+                    <MarketDataStatusBadge record={instrument.marketData} />
                   </span>
                   <span className="ml-auto shrink-0 text-right">
                     <span className="block font-mono text-[17px] font-bold tnum text-[#f1f3ef]">
-                      {instrument.mid.toFixed(instrument.digits)}
+                      {hasPrice ? instrument.mid.toFixed(instrument.digits) : "—"}
                     </span>
                     <span className="mt-0.5 flex items-center justify-end gap-1.5 text-[11px]">
                       <span className="text-[#75757b]">{content.today}</span>
-                      <span className={`font-semibold tnum ${up ? "ag-up" : "ag-down"}`}>
-                        {up ? "+" : ""}
-                        {instrument.changePct.toFixed(2)}%
+                      <span className={`font-semibold tnum ${hasPrice ? (up ? "ag-up" : "ag-down") : "text-[#75757b]"}`}>
+                        {hasPrice ? `${up ? "+" : ""}${instrument.changePct.toFixed(2)}%` : "—"}
                       </span>
                     </span>
                   </span>

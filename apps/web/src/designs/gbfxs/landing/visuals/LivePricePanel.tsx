@@ -5,6 +5,8 @@ import { useState } from "react";
 import { useInstruments } from "@/components/landing/useInstruments";
 import { Sparkline } from "./Sparkline";
 import type { InstrumentView } from "@/lib/types";
+import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
+import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
 
 /**
  * Hero right-hand module: the desk's live quote panel in a hairline frame —
@@ -18,7 +20,7 @@ export function LivePricePanel({
   labels,
 }: {
   initial: InstrumentView[];
-  labels: { bid: string; ask: string; spread: string; trade: string; live: string };
+  labels: { bid: string; ask: string; spread: string; trade: string };
 }) {
   const instruments = useInstruments(initial, 2_000);
   const [selected, setSelected] = useState<string>("XAUUSD");
@@ -30,18 +32,15 @@ export function LivePricePanel({
 
   if (!activeInstrument) return null;
 
-  const up = activeInstrument.changePct >= 0;
-  const spread = activeInstrument.ask - activeInstrument.bid;
+  const hasPrice = hasUsableMarketPrice(activeInstrument.marketData);
+  const up = hasPrice && activeInstrument.changePct >= 0;
+  const spread = hasPrice ? activeInstrument.ask - activeInstrument.bid : 0;
 
   return (
-    <div className="ag-frame w-full max-w-md p-6 sm:p-7" role="group" aria-label={`${labels.live} — ${activeInstrument.symbol}`}>
+    <div className="ag-frame w-full max-w-md p-6 sm:p-7" role="group" aria-label={`Market data — ${activeInstrument.symbol}`}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5" aria-live="polite">
-          <span className="relative flex h-2 w-2" aria-hidden="true">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#f0b90b] opacity-60 motion-reduce:animate-none" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-[#f0b90b]" />
-          </span>
-          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#75757b]">{labels.live}</span>
+          <MarketDataStatusBadge record={activeInstrument.marketData} />
         </div>
         <nav className="flex gap-1" aria-label={activeInstrument.symbol}>
           {tabs.map((tab) => (
@@ -65,27 +64,27 @@ export function LivePricePanel({
       <div className="mt-7 flex items-end justify-between gap-4">
         <div>
           <div className="font-mono text-[2.6rem] font-bold leading-none tracking-[-0.02em] tnum text-[#f1f3ef]">
-            {activeInstrument.mid.toFixed(activeInstrument.digits)}
+            {hasPrice ? activeInstrument.mid.toFixed(activeInstrument.digits) : "—"}
           </div>
-          <div className={`mt-3 text-sm font-semibold tnum ${up ? "ag-up" : "ag-down"}`}>
-            {up ? "▲" : "▼"} {Math.abs(activeInstrument.changePct).toFixed(2)}%
+          <div className={`mt-3 text-sm font-semibold tnum ${hasPrice ? (up ? "ag-up" : "ag-down") : "text-[#75757b]"}`}>
+            {hasPrice ? `${up ? "▲" : "▼"} ${Math.abs(activeInstrument.changePct).toFixed(2)}%` : "—"}
           </div>
         </div>
-        <Sparkline symbol={activeInstrument.symbol} changePct={activeInstrument.changePct} width={128} height={52} />
+        {hasPrice ? <Sparkline symbol={activeInstrument.symbol} changePct={activeInstrument.changePct} width={128} height={52} /> : null}
       </div>
 
       <dl className="mt-7 grid grid-cols-4 divide-x divide-white/10 border-t border-white/10 pt-5">
         <div className="pr-3">
           <dt className="text-[10px] uppercase tracking-widest text-[#75757b]">{labels.bid}</dt>
-          <dd className="mt-1 font-mono text-sm tnum text-[#a9a9ae]">{activeInstrument.bid.toFixed(activeInstrument.digits)}</dd>
+          <dd className="mt-1 font-mono text-sm tnum text-[#a9a9ae]">{hasPrice ? activeInstrument.bid.toFixed(activeInstrument.digits) : "—"}</dd>
         </div>
         <div className="px-3">
           <dt className="text-[10px] uppercase tracking-widest text-[#75757b]">{labels.ask}</dt>
-          <dd className="mt-1 font-mono text-sm tnum text-[#a9a9ae]">{activeInstrument.ask.toFixed(activeInstrument.digits)}</dd>
+          <dd className="mt-1 font-mono text-sm tnum text-[#a9a9ae]">{hasPrice ? activeInstrument.ask.toFixed(activeInstrument.digits) : "—"}</dd>
         </div>
         <div className="px-3">
           <dt className="text-[10px] uppercase tracking-widest text-[#75757b]">{labels.spread}</dt>
-          <dd className="mt-1 font-mono text-sm tnum text-[#f0b90b]">{spread.toFixed(activeInstrument.digits)}</dd>
+          <dd className="mt-1 font-mono text-sm tnum text-[#f0b90b]">{hasPrice ? spread.toFixed(activeInstrument.digits) : "—"}</dd>
         </div>
         <div className="flex items-center justify-end pl-3">
           <Link

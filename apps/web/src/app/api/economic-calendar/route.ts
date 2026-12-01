@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cacheGet, cacheSet } from "@/server/cache";
+import { fetchFinnhub as fetchFinnhubRequest } from "@/server/finnhubRequest";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -105,9 +106,10 @@ async function fetchFinnhub(): Promise<CalendarItem[]> {
   const from = new Date();
   const to = new Date(from.getTime() + 7 * 86_400_000);
   const fmt = (d: Date) => d.toISOString().slice(0, 10);
-  const res = await fetch(
+  const res = await fetchFinnhubRequest(
     `https://finnhub.io/api/v1/calendar/economic?from=${fmt(from)}&to=${fmt(to)}&token=${apiKey}`,
-    { signal: AbortSignal.timeout(10_000), cache: "no-store" },
+    { cache: "no-store" },
+    { timeoutMs: 10_000, circuitKey: "calendar" },
   );
   if (res.status === 403 || res.status === 401) {
     throw new Error("Your Finnhub plan does not include the economic calendar (requires the Economic-1 add-on).");

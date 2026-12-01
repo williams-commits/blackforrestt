@@ -19,6 +19,7 @@
 import WebSocket from "ws";
 import { marketHoursForSymbol } from "../../lib/marketHours";
 import { fetchCandles } from "./candleFetcher";
+import { fetchFinnhub } from "./finnhubRequest";
 import { FEED_SYMBOL_MAP, feedSymbolFor, symbolFromFeed } from "./symbolMap";
 import { getFinnhubCandleMode, getMarketDataMode, requireFinnhubKey } from "./marketDataMode";
 import type { Candle } from "./types";
@@ -82,7 +83,30 @@ interface FinnhubTradeMessage {
   data: FinnhubTrade[];
 }
 
-export type PriceCallback = (symbol: string, price: number, volume?: number, timestamp?: number) => void;
+export interface PriceUpdateMetadata {
+  provider: string;
+  source: "websocket_trade" | "rest_quote" | "rest_candle";
+  fetchedAt: number;
+  fallbackUsed: boolean;
+}
+
+export type PriceCallback = (
+  symbol: string,
+  price: number,
+  volume?: number,
+  timestamp?: number,
+  metadata?: PriceUpdateMetadata,
+) => void;
+
+export interface FeedHealthSnapshot {
+  state: "STOPPED" | "CONNECTING" | "CONNECTED" | "RECONNECTING";
+  connected: boolean;
+  lastMessageAt: number | null;
+  requestsSucceeded: number;
+  requestsFailed: number;
+  rateLimitErrors: number;
+  reconnectAttempts: number;
+}
 
 export class FeedClient {
   private ws: WebSocket | null = null;
@@ -95,13 +119,20 @@ export class FeedClient {
   private readonly lastTimestampBySymbol = new Map<string, number>();
   private readonly lastWebSocketTradeAt = new Map<string, number>();
   private readonly lastSnapshotQuoteAt = new Map<string, number>();
+  private readonly lastSnapshotAttemptAt = new Map<string, number>();
   private readonly snapshotFailures = new Set<string>();
   private readonly snapshotCandleFailures = new Set<string>();
   private snapshotSymbols: string[] = [];
   private snapshotCandleSymbols: string[] = [];
   private snapshotTimer: NodeJS.Timeout | null = null;
+  private snapshotQuotePollRunning = false;
   private snapshotCandlePollRunning = false;
   private candleSnapshotsEnabled = true;
+  private connectionState: FeedHealthSnapshot["state"] = "STOPPED";
+  private lastMessageAt: number | null = null;
+  private requestsSucceeded = 0;
+  private requestsFailed = 0;
+  private rateLimitErrors = 0;
 
   constructor(onPrice: PriceCallback) {
     this.onPrice = onPrice;
@@ -121,6 +152,7 @@ export class FeedClient {
     this.snapshotCandleSymbols = snapshotCandleSymbolsFor(symbols);
     this.intentionallyClosed = false;
     this.isStarting = true;
+    this.connectionState = "CONNECTING";
     this.connect();
     void this.pollSnapshotQuotes();
     this.snapshotTimer = setInterval(() => void this.pollSnapshots(), SNAPSHOT_INTERVAL_MS);
@@ -129,6 +161,7 @@ export class FeedClient {
   /** Gracefully stop and clean up. */
   stop(): void {
     this.intentionallyClosed = true;
+    this.connectionState = "STOPPED";
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -144,6 +177,18 @@ export class FeedClient {
     }
   }
 
+  healthSnapshot(): FeedHealthSnapshot {
+    return {
+      state: this.connectionState,
+      connected: this.connectionState === "CONNECTED",
+      lastMessageAt: this.lastMessageAt,
+      requestsSucceeded: this.requestsSucceeded,
+      requestsFailed: this.requestsFailed,
+      rateLimitErrors: this.rateLimitErrors,
+      reconnectAttempts: this.reconnectAttempts,
+    };
+  }
+
   private connect(): void {
     const url = `${FINNHUB_WS_URL}?token=${requireFinnhubKey()}`;
     console.log("📡 Connecting to Finnhub WebSocket…");
@@ -154,6 +199,7 @@ export class FeedClient {
     ws.on("open", () => {
       this.isStarting = false;
       this.reconnectAttempts = 0;
+      this.connectionState = "CONNECTED";
       console.log("📡 Finnhub WS connected — subscribing to instruments…");
 
       // Subscribe to every instrument's feed symbol.
@@ -171,6 +217,7 @@ export class FeedClient {
       try {
         const msg = JSON.parse(raw.toString()) as FinnhubTradeMessage;
         if (msg.type !== "trade" || !Array.isArray(msg.data)) return;
+        this.lastMessageAt = Date.now();
 
         // Use the newest valid trade per symbol. WebSocket batches are not
         // guaranteed to be sorted and stale trades must not move the market
@@ -198,7 +245,12 @@ export class FeedClient {
           this.lastTimestampBySymbol.set(symbol, trade.timestamp);
           this.lastWebSocketTradeAt.set(symbol, Date.now());
           this.snapshotCandleFailures.delete(symbol);
-          this.onPrice(symbol, trade.price, trade.volume, trade.timestamp);
+          this.onPrice(symbol, trade.price, trade.volume, trade.timestamp, {
+            provider: "finnhub",
+            source: "websocket_trade",
+            fetchedAt: Date.now(),
+            fallbackUsed: false,
+          });
         }
       } catch {
         // Non-JSON or unexpected format — ignore.
@@ -213,48 +265,73 @@ export class FeedClient {
     ws.on("close", (code: number, reason: Buffer) => {
       this.ws = null;
       this.isStarting = false;
-      if (this.intentionallyClosed) return;
+      if (this.intentionallyClosed) {
+        this.connectionState = "STOPPED";
+        return;
+      }
+      this.connectionState = "RECONNECTING";
       console.warn(`📡 Finnhub WS closed (code ${code}: ${reason.toString()}) — reconnecting…`);
       this.scheduleReconnect();
     });
   }
 
   private async pollSnapshotQuotes(): Promise<void> {
+    if (this.snapshotQuotePollRunning) return;
     const token = requireFinnhubKey();
-    await Promise.all(this.snapshotSymbols.map(async (symbol) => {
-      const feedSymbol = feedSymbolFor(symbol);
-      if (!feedSymbol) return;
-
-      try {
-        const params = new URLSearchParams({ symbol: feedSymbol, token });
-        const response = await fetch(`${FINNHUB_REST_URL}?${params}`, {
-          signal: AbortSignal.timeout(8_000),
-          cache: "no-store",
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const quote = await response.json() as { c?: unknown; t?: unknown };
-        if (
-          typeof quote.c !== "number" || !Number.isFinite(quote.c) || quote.c <= 0 ||
-          typeof quote.t !== "number" || !Number.isFinite(quote.t) || quote.t <= 0
-        ) {
-          throw new Error("Finnhub returned no current quote");
-        }
-        const timestamp = quote.t * 1_000;
+    this.snapshotQuotePollRunning = true;
+    try {
+      for (const symbol of this.snapshotSymbols) {
+        const feedSymbol = feedSymbolFor(symbol);
+        if (!feedSymbol) continue;
         const now = Date.now();
-        if (!isFreshSnapshotTimestamp(timestamp, now)) {
-          throw new Error("Finnhub returned a stale quote");
+        const lastTradeAt = this.lastWebSocketTradeAt.get(symbol) ?? 0;
+        const lastAttemptAt = this.lastSnapshotAttemptAt.get(symbol) ?? 0;
+        if (
+          now - lastTradeAt < SNAPSHOT_INTERVAL_MS ||
+          now - lastAttemptAt < SNAPSHOT_INTERVAL_MS
+        ) continue;
+        this.lastSnapshotAttemptAt.set(symbol, now);
+
+        try {
+          const params = new URLSearchParams({ symbol: feedSymbol, token });
+          const response = await fetchFinnhub(`${FINNHUB_REST_URL}?${params}`, {
+            cache: "no-store",
+          }, { timeoutMs: 8_000, circuitKey: "quote" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const quote = await response.json() as { c?: unknown; t?: unknown };
+          if (
+            typeof quote.c !== "number" || !Number.isFinite(quote.c) || quote.c <= 0 ||
+            typeof quote.t !== "number" || !Number.isFinite(quote.t) || quote.t <= 0
+          ) {
+            throw new Error("Finnhub returned no current quote");
+          }
+          const timestamp = quote.t * 1_000;
+          const fetchedAt = Date.now();
+          if (!isFreshSnapshotTimestamp(timestamp, fetchedAt)) {
+            throw new Error("Finnhub returned a stale quote");
+          }
+          this.snapshotFailures.delete(symbol);
+          this.snapshotCandleFailures.delete(symbol);
+          this.lastSnapshotQuoteAt.set(symbol, fetchedAt);
+          this.requestsSucceeded += 1;
+          this.onPrice(symbol, quote.c, undefined, timestamp, {
+            provider: "finnhub",
+            source: "rest_quote",
+            fetchedAt,
+            fallbackUsed: false,
+          });
+        } catch (error) {
+          this.requestsFailed += 1;
+          if (error instanceof Error && error.message.includes("429")) this.rateLimitErrors += 1;
+          if (this.snapshotFailures.has(symbol)) continue;
+          this.snapshotFailures.add(symbol);
+          const message = error instanceof Error ? error.message : String(error);
+          console.warn(`📡 Finnhub quote snapshot failed for ${symbol}: ${message}`);
         }
-        this.snapshotFailures.delete(symbol);
-        this.snapshotCandleFailures.delete(symbol);
-        this.lastSnapshotQuoteAt.set(symbol, now);
-        this.onPrice(symbol, quote.c, undefined, timestamp);
-      } catch (error) {
-        if (this.snapshotFailures.has(symbol)) return;
-        this.snapshotFailures.add(symbol);
-        const message = error instanceof Error ? error.message : String(error);
-        console.warn(`📡 Finnhub quote snapshot failed for ${symbol}: ${message}`);
       }
-    }));
+    } finally {
+      this.snapshotQuotePollRunning = false;
+    }
   }
 
   private async pollSnapshots(): Promise<void> {
@@ -266,34 +343,47 @@ export class FeedClient {
     if (!this.candleSnapshotsEnabled || this.snapshotCandlePollRunning) return;
     this.snapshotCandlePollRunning = true;
     try {
-      await Promise.all(this.snapshotCandleSymbols.map(async (symbol) => {
+      for (const symbol of this.snapshotCandleSymbols) {
         const now = Date.now();
         const lastTradeAt = this.lastWebSocketTradeAt.get(symbol) ?? 0;
         const lastSnapshotAt = this.lastSnapshotQuoteAt.get(symbol) ?? 0;
+        const lastAttemptAt = this.lastSnapshotAttemptAt.get(symbol) ?? 0;
         if (
           now - lastTradeAt < SNAPSHOT_INTERVAL_MS ||
           now - lastSnapshotAt < SNAPSHOT_INTERVAL_MS ||
+          now - lastAttemptAt < SNAPSHOT_INTERVAL_MS ||
           !marketHoursForSymbol(symbol, now, 0).isOpen
-        ) return;
+        ) continue;
+        this.lastSnapshotAttemptAt.set(symbol, now);
 
         try {
           const candles = await fetchCandles(symbol, "1m", 2);
+          const fetchedAt = Date.now();
           const quote = freshestCandleQuote(candles ?? [], Date.now());
           if (!quote) {
-            if (this.snapshotCandleFailures.has(symbol)) return;
+            if (this.snapshotCandleFailures.has(symbol)) continue;
             this.snapshotCandleFailures.add(symbol);
             console.warn(`📡 Finnhub candle snapshot unavailable for ${symbol}; no candle price was applied.`);
-            return;
+            continue;
           }
           this.snapshotCandleFailures.delete(symbol);
-          this.onPrice(symbol, quote.price, undefined, quote.timestamp);
+          this.requestsSucceeded += 1;
+          this.onPrice(symbol, quote.price, undefined, quote.timestamp, {
+            provider: "finnhub",
+            source: "rest_candle",
+            fetchedAt,
+            fallbackUsed: true,
+          });
         } catch (error) {
-          if (this.snapshotCandleFailures.has(symbol)) return;
+          this.requestsFailed += 1;
+          if (error instanceof Error && error.message.includes("429")) this.rateLimitErrors += 1;
+          if (this.snapshotCandleFailures.has(symbol)) continue;
           this.snapshotCandleFailures.add(symbol);
           const message = error instanceof Error ? error.message : String(error);
           console.warn(`📡 Finnhub candle snapshot failed for ${symbol}: ${message}`);
+          continue;
         }
-      }));
+      }
     } finally {
       this.snapshotCandlePollRunning = false;
     }
@@ -302,6 +392,7 @@ export class FeedClient {
   private scheduleReconnect(): void {
     if (this.reconnectTimer) return;
     this.reconnectAttempts++;
+    this.connectionState = "RECONNECTING";
     // Exponential backoff: 1s, 2s, 4s, 8s, … capped at 30s.
     const delay = Math.min(1000 * Math.pow(2, this.reconnectAttempts - 1), 30_000);
     console.log(`📡 Reconnecting in ${(delay / 1000).toFixed(0)}s (attempt ${this.reconnectAttempts})…`);

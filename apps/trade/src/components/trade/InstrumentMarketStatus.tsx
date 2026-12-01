@@ -2,12 +2,11 @@
 
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useForexStore } from "@/lib/store";
 import type { InstrumentView } from "@/lib/types";
 import type { SocketStatus } from "@/lib/ws/client";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { cn } from "@/lib/utils";
-import { formatQuoteAge, MAX_EXECUTABLE_QUOTE_AGE_MS, quoteAgeMs } from "@/lib/marketFreshness";
+import { formatQuoteAge, MAX_EXECUTABLE_QUOTE_AGE_MS } from "@/lib/marketFreshness";
 import { marketHoursForSymbol } from "@/lib/marketHours";
 import {
   DropdownMenu,
@@ -57,7 +56,6 @@ export function InstrumentMarketStatus({
   clock: string;
   onOpenInstrumentSwitcher: () => void;
 }) {
-  const quote = useForexStore((state) => state.quote);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -65,49 +63,74 @@ export function InstrumentMarketStatus({
     return () => window.clearInterval(timer);
   }, []);
 
-  const selectedQuote = quote?.symbol === instrument.symbol ? quote : null;
-  const ageMs = quoteAgeMs(selectedQuote, now);
-  const marketHours = marketHoursForSymbol(instrument.symbol, now, selectedQuote?.time ?? 0);
-  const stale = ageMs == null || ageMs > MAX_EXECUTABLE_QUOTE_AGE_MS;
-  const connected = wsStatus === "open";
-  const offline = wsStatus === "closed" || wsStatus === "unauthorized";
+  const providerTimestamp = instrument.marketData.provider_timestamp;
+  const ageMs = providerTimestamp == null
+    ? null
+    : Math.max(0, now - providerTimestamp);
+  const marketHours = marketHoursForSymbol(instrument.symbol, now, providerTimestamp ?? 0);
+  const record = instrument.marketData;
+  const status = record.provider === "simulation"
+    ? "SIMULATED"
+    : record.current_price == null || !Number.isFinite(record.current_price) || record.current_price <= 0
+      ? "UNAVAILABLE"
+      : providerTimestamp == null || providerTimestamp > now + 5_000
+      ? "UNKNOWN"
+      : !marketHours.isOpen && ageMs != null && ageMs <= (record.market_closed_max_age_ms ?? 72 * 60 * 60_000)
+        ? "MARKET_CLOSED"
+        : ageMs != null && ageMs > (record.stale_after_ms ?? MAX_EXECUTABLE_QUOTE_AGE_MS)
+          ? "STALE"
+          : ageMs != null && ageMs > (record.fresh_after_ms ?? 60_000)
+            ? "DELAYED"
+            : record.data_status;
   const sessionClosed = !marketHours.isOpen;
-  const state: TrafficState = offline || sessionClosed
-    ? "offline"
-    : connected && !stale
-      ? "live"
+  const offline = status === "UNAVAILABLE";
+  const state: TrafficState = status === "FRESH"
+    ? "live"
+    : offline
+      ? "offline"
       : "stale";
-  const connectionLabel = wsStatus === "open"
-    ? "Connected"
-    : wsStatus === "connecting"
-      ? "Connecting"
-      : wsStatus === "unauthorized"
-        ? "Sign-in required"
-        : "Offline";
-  const statusLabel = sessionClosed
-    ? "Market closed"
-    : offline
-      ? "Feed offline"
-      : !connected
-        ? "Connecting"
-        : stale
-          ? ageMs == null ? "Waiting for quote" : "Stale"
-          : "Live";
-  const quoteLabel = offline
-    ? "Unavailable"
-    : ageMs == null
-      ? "Waiting for quote"
-      : `${stale ? "Stale" : "Live"} · ${formatQuoteAge(ageMs)} ago`;
-  const source = SOURCE_LABELS[marketDataMode] ?? `${marketDataMode} market data`;
-  const statusDescription = sessionClosed
-    ? `Market closed. Orders resume when ${marketHours.venue} opens.`
-    : offline
-      ? "Feed offline. Orders are paused until it reconnects."
-      : stale
-        ? selectedQuote
-          ? "Stale quote. Confirm in the ticket before trading."
-          : "Waiting for a quote. Orders are paused."
-        : "Quotes updating normally.";
+  const connected = wsStatus === "open";
+  const stale = status === "STALE" || status === "DELAYED" || status === "UNKNOWN";
+  const statusLabel = sessionClosed || status === "MARKET_CLOSED"
+    ? "Market closed · last price"
+    : status === "FRESH"
+      ? "Current"
+      : status === "DELAYED"
+        ? "Delayed"
+        : status === "STALE"
+          ? "Stale"
+          : status === "SIMULATED"
+            ? "Simulated"
+            : offline
+              ? "Unavailable"
+              : "Timestamp unknown";
+  const connectionLabel = instrument.marketData.provider === "finnhub"
+    ? wsStatus === "open"
+      ? "WebSocket connected"
+      : wsStatus === "connecting"
+        ? "WebSocket connecting"
+        : wsStatus === "unauthorized"
+          ? "WebSocket sign-in required"
+          : "WebSocket offline"
+    : "Provider status shown by quote";
+  const quoteLabel = ageMs == null
+    ? "Provider timestamp unknown"
+    : `${formatQuoteAge(ageMs)} ago`;
+  const sourceName = record.provider ?? marketDataMode;
+  const source = SOURCE_LABELS[sourceName] ?? `${sourceName} market data`;
+  const statusDescription = status === "FRESH"
+    ? "Provider timestamp is within the configured freshness window."
+    : status === "DELAYED"
+      ? "Price is delayed. Confirm the timestamp before trading."
+      : status === "STALE"
+        ? "Price is stale. Confirm in the ticket before trading."
+        : status === "MARKET_CLOSED" || sessionClosed
+          ? `Market closed. Showing the last known price; orders resume when ${marketHours.venue} opens.`
+          : status === "SIMULATED"
+            ? "This price is simulated and is not an external market quote."
+            : status === "UNAVAILABLE"
+              ? "No valid provider price is available. Orders are paused."
+              : "Provider timestamp is unknown; this price cannot be classified as current.";
 
   return (
     <div className="flex min-w-0 shrink items-center gap-1.5">
@@ -178,7 +201,7 @@ export function InstrumentMarketStatus({
               <DetailRow
                 label="Connection"
                 value={connectionLabel}
-                valueClass={connected ? "text-up" : offline ? "text-down" : "text-(--term-warning-fg)"}
+                valueClass={connected ? "text-up" : wsStatus === "connecting" ? "text-(--term-warning-fg)" : "text-text-muted"}
               />
               <DetailRow
                 label="Session"
@@ -187,8 +210,8 @@ export function InstrumentMarketStatus({
               />
               <DetailRow
                 label="Last quote"
-                value={quoteLabel}
-                valueClass={connected && !stale ? "text-up" : offline ? "text-down" : "text-(--term-warning-fg)"}
+                value={`${statusLabel} · ${quoteLabel}`}
+                valueClass={status === "FRESH" ? "text-up" : offline ? "text-down" : "text-(--term-warning-fg)"}
               />
             </dl>
 

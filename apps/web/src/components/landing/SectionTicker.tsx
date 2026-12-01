@@ -6,6 +6,8 @@ import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { useInstruments } from "@/components/landing/useInstruments";
 import type { InstrumentCategory, InstrumentView } from "@/lib/types";
 import { CATEGORY_LABEL, formatPrice, formatChange } from "@/lib/landingUi";
+import { MarketDataStatusBadge } from "./MarketDataStatusBadge";
+import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
 
 interface SectionTickerProps {
   category: InstrumentCategory;
@@ -47,7 +49,8 @@ export function SectionTicker({ category, initial }: SectionTickerProps) {
         </thead>
         <tbody className="font-mono">
           {rows.slice(0, 8).map((r) => {
-            const up = r.changePct >= 0;
+            const hasPrice = hasUsableMarketPrice(r.marketData);
+            const up = hasPrice && r.changePct >= 0;
             return (
               <tr
                 key={r.symbol}
@@ -59,16 +62,19 @@ export function SectionTicker({ category, initial }: SectionTickerProps) {
                     className="flex items-center gap-2 font-semibold text-text hover:text-brand transition"
                   >
                     <InstrumentIcon symbol={r.symbol} size={16} />
-                    {r.symbol}
+                    <span className="min-w-0">
+                      <span className="block">{r.symbol}</span>
+                      <MarketDataStatusBadge record={r.marketData} />
+                    </span>
                   </a>
                 </td>
                 <td className="py-2.5 pr-4 hidden sm:table-cell">
                   <span className="text-text-muted font-sans text-xs truncate">{r.name}</span>
                 </td>
-                <td className="tnum py-2.5 pr-4 text-right text-down">{formatPrice(r.bid, r.digits)}</td>
-                <td className="tnum py-2.5 pr-4 text-right text-up">{formatPrice(r.ask, r.digits)}</td>
-                <td className={`tnum py-2.5 pl-4 text-right font-semibold ${up ? "text-up" : "text-down"}`}>
-                  {formatChange(r.changePct)}
+                <td className="tnum py-2.5 pr-4 text-right text-down">{formatPrice(hasPrice ? r.bid : 0, r.digits)}</td>
+                <td className="tnum py-2.5 pr-4 text-right text-up">{formatPrice(hasPrice ? r.ask : 0, r.digits)}</td>
+                <td className={`tnum py-2.5 pl-4 text-right font-semibold ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
+                  {hasPrice ? formatChange(r.changePct) : "—"}
                 </td>
               </tr>
             );

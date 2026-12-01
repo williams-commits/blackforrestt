@@ -3,9 +3,7 @@
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ChartCandlestick,
   Clock3,
-  History,
   PanelBottomClose,
   PanelBottomOpen,
   Pencil,
@@ -30,7 +28,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { fmtPrice, fmtNum } from "@/lib/format";
 import { rowNavigate, SymbolLink } from "@/components/trade/SymbolLink";
-import type { InstrumentView, PositionView } from "@/lib/types";
+import type { InstrumentView, MarketDataRecord, PositionView } from "@/lib/types";
 import { formatNextMarketOpen } from "@/lib/marketHours";
 
 interface Props {
@@ -41,6 +39,41 @@ interface Props {
 }
 
 type Tab = "open" | "history";
+
+function MarketDataIndicator({ marketData }: { marketData: MarketDataRecord | undefined }) {
+  if (!marketData) return null;
+
+  const labels: Record<MarketDataRecord["data_status"], string> = {
+    FRESH: "Current",
+    DELAYED: "Delayed",
+    STALE: "Stale",
+    UNAVAILABLE: "Unavailable",
+    MARKET_CLOSED: "Last close",
+    UNKNOWN: "Time unknown",
+    SIMULATED: "Simulated",
+  };
+  const tone = marketData.data_status === "FRESH"
+    ? "text-up"
+    : marketData.data_status === "DELAYED" || marketData.data_status === "STALE"
+      ? "text-(--term-warning-fg)"
+      : "text-text-faint";
+  const details = [
+    marketData.provider ? `Provider: ${marketData.provider}.` : "Provider unavailable.",
+    marketData.price_age_seconds == null
+      ? "Provider timestamp unknown."
+      : `Price age: ${marketData.price_age_seconds}s.`,
+    marketData.fallback_used ? "Fallback source in use." : "",
+  ].filter(Boolean).join(" ");
+
+  return (
+    <span
+      title={details}
+      className={`inline-flex items-center text-(length:--term-text-2xs) font-medium leading-tight ${tone}`}
+    >
+      {labels[marketData.data_status]}
+    </span>
+  );
+}
 
 /**
  * Bottom dock — tabbed activity panel.
@@ -63,6 +96,10 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
 
   const marketHoursFor = useCallback(
     (symbol: string) => instruments.find((instrument) => instrument.symbol === symbol)?.marketHours,
+    [instruments],
+  );
+  const marketDataFor = useCallback(
+    (symbol: string) => instruments.find((instrument) => instrument.symbol === symbol)?.marketData,
     [instruments],
   );
   const performClose = useCallback(async (position: PositionView, acknowledgeStalePrice = false) => {
@@ -147,7 +184,6 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
                 key: "open",
                 label: (
                   <>
-                    <ChartCandlestick size={14} aria-hidden />
                     <span>Positions</span>
                     {positions.length > 0 && (
                       <span className="ml-0.5 rounded-full bg-canvas/25 px-1.5 py-px text-(length:--term-text-2xs) font-semibold tabular-nums">
@@ -161,7 +197,6 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
                 key: "history",
                 label: (
                   <>
-                    <History size={14} aria-hidden />
                     <span>History</span>
                   </>
                 ),
@@ -218,6 +253,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
                   positions={positions}
                   digitsFor={digitsFor}
                   marketHoursFor={marketHoursFor}
+                  marketDataFor={marketDataFor}
                   busy={busy}
                   onRequestClose={requestClose}
                   onEditProtection={setEditingPosition}
@@ -228,6 +264,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
                   positions={positions}
                   digitsFor={digitsFor}
                   marketHoursFor={marketHoursFor}
+                  marketDataFor={marketDataFor}
                   busy={busy}
                   onRequestClose={requestClose}
                   onEditProtection={setEditingPosition}
@@ -383,6 +420,7 @@ function OpenPositionCards({
   positions,
   digitsFor,
   marketHoursFor,
+  marketDataFor,
   busy,
   onRequestClose,
   onEditProtection,
@@ -390,6 +428,7 @@ function OpenPositionCards({
   positions: PositionView[];
   digitsFor: (s: string) => number;
   marketHoursFor: (s: string) => InstrumentView["marketHours"] | undefined;
+  marketDataFor: (s: string) => MarketDataRecord | undefined;
   busy: string | null;
   onRequestClose: (position: PositionView) => void;
   onEditProtection: (position: PositionView) => void;
@@ -406,6 +445,7 @@ function OpenPositionCards({
         const up = p.netProfit >= 0;
         const closing = busy === p.id;
         const marketHours = marketHoursFor(p.symbol);
+        const marketData = marketDataFor(p.symbol);
         const canClose = marketHours?.canTrade === true || marketHours?.isOpen === true;
         const marketStatus = marketExecutionStatus(marketHours);
         return (
@@ -425,6 +465,7 @@ function OpenPositionCards({
                   {fmtPrice(p.openRate, digits)} <span aria-hidden>→</span>{" "}
                   <span className="font-medium text-text-muted">{fmtPrice(p.currentRate, digits)}</span>
                 </span>
+                <MarketDataIndicator marketData={marketData} />
                 <span className="whitespace-nowrap">{fmtTime(p.openedAt)}</span>
               </div>
               {marketStatus && (
@@ -492,6 +533,7 @@ function OpenPositionsTable({
   positions,
   digitsFor,
   marketHoursFor,
+  marketDataFor,
   busy,
   onRequestClose,
   onEditProtection,
@@ -499,6 +541,7 @@ function OpenPositionsTable({
   positions: PositionView[];
   digitsFor: (s: string) => number;
   marketHoursFor: (s: string) => InstrumentView["marketHours"] | undefined;
+  marketDataFor: (s: string) => MarketDataRecord | undefined;
   busy: string | null;
   onRequestClose: (position: PositionView) => void;
   onEditProtection: (position: PositionView) => void;
@@ -515,6 +558,7 @@ function OpenPositionsTable({
         return (
           <div className="flex flex-col items-start">
             <span className="font-semibold"><SymbolLink symbol={symbol} /></span>
+            <MarketDataIndicator marketData={marketDataFor(symbol)} />
             {marketStatus && (
               <span
                 title={marketExecutionTitle(marketHoursFor(symbol))}
@@ -568,7 +612,7 @@ function OpenPositionsTable({
     ],
     // close/busy are stable per render set; digitsFor identity is stable upstream
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busy, digitsFor, marketHoursFor, onEditProtection, onRequestClose],
+    [busy, digitsFor, marketDataFor, marketHoursFor, onEditProtection, onRequestClose],
   );
 
   return (

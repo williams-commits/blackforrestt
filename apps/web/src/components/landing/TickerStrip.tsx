@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useInstruments } from "@/components/landing/useInstruments";
 import { InstrumentLogo } from "@/components/landing/InstrumentLogo";
+import { MarketDataStatusBadge } from "./MarketDataStatusBadge";
 import type { InstrumentView } from "@/lib/types";
+import { formatChange, formatPrice } from "@/lib/landingUi";
+import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
 
 /**
  * Live ticker strip — the trading-desk marquee, SELF-CONTAINED for any
@@ -35,7 +38,8 @@ export function TickerStrip({
         {[0, 1].map((copy) => (
           <ul key={copy} className="ag-ticker-row" aria-hidden={copy === 1 || undefined}>
             {row.map((instrument) => {
-              const up = instrument.changePct >= 0;
+              const hasPrice = hasUsableMarketPrice(instrument.marketData);
+              const up = hasPrice && instrument.changePct >= 0;
               return (
                 <li key={instrument.symbol}>
                   <Link href={`/trade/${instrument.symbol}`} className="ag-ticker-item">
@@ -47,10 +51,10 @@ export function TickerStrip({
                       className="h-5 shrink-0"
                     />
                     <span className="font-semibold">{instrument.symbol}</span>
-                    <span className="tnum">{instrument.mid.toFixed(instrument.digits)}</span>
-                    <span className={`tnum font-semibold ${up ? "ag-up" : "ag-down"}`}>
-                      {up ? "+" : ""}
-                      {instrument.changePct.toFixed(2)}%
+                    <span className="tnum">{formatPrice(hasPrice ? instrument.mid : 0, instrument.digits)}</span>
+                    <MarketDataStatusBadge record={instrument.marketData} />
+                    <span className={`tnum font-semibold ${hasPrice ? (up ? "ag-up" : "ag-down") : ""}`}>
+                      {hasPrice ? formatChange(instrument.changePct) : "—"}
                     </span>
                   </Link>
                 </li>

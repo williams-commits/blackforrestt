@@ -3,6 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { ArticleLayout, Section } from "@/platform/composition";
+import type { MarketDataRecord } from "@/lib/types";
+import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
 
 interface Signal {
   symbol: string;
@@ -15,11 +17,15 @@ interface Signal {
   stop: number;
   target: number;
   changePct: number;
+  marketData: MarketDataRecord;
+  historySource: "simulated";
 }
 
 interface SignalsResponse {
   signals: Signal[];
-  asOf: string;
+  asOf: string | null;
+  computedAt: string;
+  historySource: "simulated";
 }
 
 export default function SignalsPage() {
@@ -55,6 +61,9 @@ export default function SignalsPage() {
         </div>
       ) : (
         <div className="space-y-4">
+          <p className="text-xs text-text-faint">
+            Indicator history: {data?.historySource}. Prices are labeled with their provider status.
+          </p>
           {signals.map((s) => <SignalCard key={s.symbol} signal={s} />)}
         </div>
       )}
@@ -94,6 +103,7 @@ function SignalCard({ signal: s }: { signal: Signal }) {
             {buy ? t("buy") : t("sell")}
           </span>
           <span className={`text-[11px] px-2 py-0.5 rounded font-medium ${conf.cls}`}>{conf.label}</span>
+          <MarketDataStatusBadge record={s.marketData} />
         </div>
         <div className="flex items-center gap-3">
           <span className="text-[11px] text-text-faint">{s.changePct >= 0 ? "+" : ""}{s.changePct.toFixed(2)}{t("today")}</span>

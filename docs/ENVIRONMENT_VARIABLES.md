@@ -117,13 +117,19 @@ See `EMAIL_SETUP.md` for provider activation, template previews, branding, and d
 | `MARKET_DATA_MODE` | Yes | One of `simulation`, `finnhub`, `alphavantage`, `tickerlayer`, `sifting`, or `lse`. Controls the live price feed and candle history source. Default: `simulation` (no external feed). |
 | `FINNHUB_API_KEY` | Finnhub mode | **Secret.** Finnhub token used by the live WebSocket and optional REST history. |
 | `ALPHAVANTAGE_API_KEY` | Alpha Vantage mode | **Secret.** Alpha Vantage token used for REST-polling prices and candle history when `MARKET_DATA_MODE=alphavantage`. |
-| `FINNHUB_CANDLE_MODE` | Finnhub mode | `auto`: probe once and fall back on 401/403; `disabled`: always use simulated history; `required`: treat missing candle entitlement as an error. |
-| `FINNHUB_CANDLE_DELAY_MS` | No | Delay between entitled historical-candle REST calls. |
+| `FINNHUB_CANDLE_MODE` | Finnhub mode | `auto` (default): best-effort provider candles, with simulated history when unavailable; `disabled`: always use simulated history; `required`: fail when entitled candles are unavailable. `enabled` is a compatibility alias for `auto`. |
+| `FINNHUB_CANDLE_CACHE_TTL_SECONDS` | No | Shared/local Finnhub candle cache lifetime. Default: `60`. |
+| `FINNHUB_REST_MIN_INTERVAL_MS` | No | Minimum spacing between Finnhub REST requests across Trade and Web processes when Redis is available. Default: `1100` ms; values are clamped to at least `1000` ms. |
+| `MARKET_DATA_SHARED_TTL_SECONDS` | No | Redis quote-record hash lifetime. Default: `604800` seconds (7 days). |
+| `MARKET_DATA_SHARED_POLL_MS` | No | Web server interval for refreshing its instruments from the shared Redis quote cache. Default: `1000` ms. |
+| `MARKET_DATA_<CATEGORY>_FRESH_AFTER_MS` | No | Per-category age limit for `FRESH` data. `<CATEGORY>` is `FOREX`, `COMMODITY`, `INDEX`, `CRYPTO`, or `STOCK`. Defaults: 15 seconds for crypto, 60 seconds for other classes. |
+| `MARKET_DATA_<CATEGORY>_STALE_AFTER_MS` | No | Per-category provider-timestamp age at which data becomes `STALE`; values below the fresh threshold are raised to the fresh threshold. Default: 300 seconds for all classes. |
+| `MARKET_DATA_<CATEGORY>_CLOSED_MAX_AGE_MS` | No | Maximum last-known quote age classified as `MARKET_CLOSED` rather than stale. Defaults: 5 minutes for crypto, 72 hours for other classes. |
 | `ECONOMIC_CALENDAR_SOURCE` | No | Calendar feed for `/tools/calendars`. `forexfactory` (default): free, key-free, rate-limited. `finnhub`: Finnhub `/calendar/economic` (requires the paid Economic-1 add-on and `FINNHUB_API_KEY`). |
 | `NEXT_PUBLIC_WS_URL` | Optional | Browser WebSocket URL. Leave empty for same-origin automatic `ws://`/`wss://`; set only when the socket uses another public origin. This value is embedded at build time. |
 | `WS_MAX_BUFFERED_BYTES` | No | Maximum pending outbound bytes per WebSocket client before it is disconnected and required to resynchronize. Default: 1 MiB. |
 
-Finnhub can provide live WebSocket prices while historical candles remain simulated. This hybrid is intentional when `MARKET_DATA_MODE=finnhub` and `FINNHUB_CANDLE_MODE=auto` or `disabled`. Alpha Vantage (`MARKET_DATA_MODE=alphavantage`) polls REST endpoints (5 req/min free tier) and fills gaps with the simulator.
+Trade is the quote collector and shares validated, timestamped market-data records with Web through Redis. The Web UI polls its own server, which reads that shared cache; it does not independently request Finnhub quotes. Freshness is based on the provider timestamp, not fetch time. A `FRESH` classification means recent according to the configured threshold, not guaranteed real-time exchange data; actual delay and asset coverage depend on the provider account and entitlement. Finnhub candle history may remain simulated when `FINNHUB_CANDLE_MODE=auto` cannot access the endpoint. Alpha Vantage (`MARKET_DATA_MODE=alphavantage`) polls REST endpoints (5 req/min free tier) and fills gaps with the simulator.
 
 ## Deployment proxy
 

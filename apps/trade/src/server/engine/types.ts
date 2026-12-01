@@ -6,6 +6,8 @@
  */
 
 import type { MarketHoursView } from "../../lib/marketHours";
+import type { MarketDataRecord } from "../../lib/types";
+export type { MarketDataRecord } from "../../lib/types";
 
 export type PositionType = "CFD" | "STRIKE";
 export type PositionSide = "BUY" | "SELL";
@@ -29,6 +31,7 @@ export interface Quote {
   // Mid = (bid + ask) / 2, the chart/mark price.
   mid: number;
   time: number; // unix ms
+  marketData: MarketDataRecord;
   // 24h rolling stats.
   open24h: number;
   high24h: number;
@@ -58,6 +61,7 @@ export interface InstrumentView {
   ask: number;
   mid: number;
   changePct: number;
+  marketData: MarketDataRecord;
   marketHours: MarketHoursView;
 }
 

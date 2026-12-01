@@ -6,6 +6,7 @@ import type {
   TradingLeverageOverride,
   WalletAddressEntry,
 } from "@/server/userSettings";
+import type { LeveragePolicySummary } from "@/server/leverage";
 import { validateDepositAddress } from "@/lib/paymentNetworks";
 import { NativeSelect } from "@/components/ui/NativeSelect";
 import { Input } from "@/components/ui/Input";
@@ -73,6 +74,7 @@ interface Props {
   /** Label for the save button. */
   saveLabel?: string;
   showUserLeverageOverride?: boolean;
+  currentLeveragePolicy?: LeveragePolicySummary | null;
 }
 
 interface GlobalDefaults {
@@ -90,6 +92,7 @@ export function SettingsForm({
   saving = false,
   saveLabel = "Save Settings",
   showUserLeverageOverride = false,
+  currentLeveragePolicy = null,
 }: Props) {
   const [s, setS] = useState<UserSettingsConfig>(initial);
   const [defaults, setDefaults] = useState<GlobalDefaults | null>(null);
@@ -246,6 +249,30 @@ export function SettingsForm({
                   value={category}
                   className="grid gap-3 rounded-lg bg-background/50 p-3 sm:grid-cols-2"
                 >
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-muted/50 px-3 py-2.5 sm:col-span-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-foreground">Current platform class policy</p>
+                      <p className="text-[10px] leading-relaxed text-muted-foreground">
+                        Instrument limits may reduce the maximum further.
+                      </p>
+                    </div>
+                    {currentLeveragePolicy?.enabled ? (
+                      <div className="flex items-center gap-4 text-right tabular-nums">
+                        <LeveragePolicyValue
+                          label="Default"
+                          value={currentLeveragePolicy.defaults[category]}
+                        />
+                        <LeveragePolicyValue
+                          label="Maximum"
+                          value={currentLeveragePolicy.maximums[category]}
+                        />
+                      </div>
+                    ) : (
+                      <p className="text-xs font-medium text-muted-foreground">
+                        {currentLeveragePolicy ? "Policy disabled" : "No class policy configured"}
+                      </p>
+                    )}
+                  </div>
                   <NumberInput
                     label={`${category} default leverage (x)`}
                     icon={<Percent size={13} strokeWidth={2} aria-hidden />}
@@ -793,6 +820,19 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
       <span className="text-xs text-foreground">{label}</span>
       <Switch checked={checked} onCheckedChange={onChange} aria-label={label} />
     </Label>
+  );
+}
+
+function LeveragePolicyValue({ label, value }: { label: string; value: number | undefined }) {
+  const formattedValue = typeof value === "number" && Number.isFinite(value)
+    ? `${Number(value.toFixed(2))}x`
+    : "N/A";
+
+  return (
+    <div>
+      <p className="text-[9px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xs font-semibold text-foreground">{formattedValue}</p>
+    </div>
   );
 }
 

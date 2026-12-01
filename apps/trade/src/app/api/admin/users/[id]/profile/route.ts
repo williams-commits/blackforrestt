@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AdminError, requireAdmin } from "@/server/admin";
 import { prisma } from "@/server/db";
+import { summarizeLeveragePolicy } from "@/server/leverage";
 import { appendAuditEvent } from "@/server/ledger";
 import {
   invalidateUserSettings,
@@ -21,20 +22,29 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   try {
     await requireAdmin("USER_READ");
     const { id } = await params;
-    const profile = await prisma.userProfile.findUnique({
-      where: { userId: id },
-      include: { group: { select: { id: true, name: true, color: true } } },
-    });
-    const memberships = await prisma.userGroupMembership.findMany({
-      where: { userId: id },
-      include: { group: { select: { id: true, name: true, color: true } } },
-    });
+    const [profile, memberships, leverageRule] = await Promise.all([
+      prisma.userProfile.findUnique({
+        where: { userId: id },
+        include: { group: { select: { id: true, name: true, color: true } } },
+      }),
+      prisma.userGroupMembership.findMany({
+        where: { userId: id },
+        include: { group: { select: { id: true, name: true, color: true } } },
+      }),
+      prisma.riskRule.findUnique({
+        where: { code: "LEVERAGE_POLICY" },
+        select: { enabled: true, configuration: true },
+      }),
+    ]);
     return NextResponse.json({
       profile: profile ? {
         userId: profile.userId, settings: profile.settings,
         groupId: profile.groupId, group: profile.group,
       } : null,
       groups: memberships.map((m) => ({ id: m.group.id, name: m.group.name, color: m.group.color })),
+      currentLeveragePolicy: leverageRule
+        ? summarizeLeveragePolicy(leverageRule.enabled, leverageRule.configuration)
+        : null,
     });
   } catch (error) {
     const status = error instanceof AdminError ? error.status : 500;

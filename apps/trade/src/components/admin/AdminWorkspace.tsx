@@ -10,6 +10,7 @@ import { GroupsPanel } from "./GroupsPanel";
 import { useAdminPersistentState } from "./useAdminPersistentState";
 import { SectionHeader } from "./SectionHeader";
 import { ClassLeveragePolicyEditor, SettingsForm, type UserSettingsConfig } from "./SettingsForm";
+import type { LeveragePolicySummary } from "@/server/leverage";
 import { Button } from "@/components/ui/Button";
 import { SimpleDialog, SimpleDialog as Dialog } from "@/components/ui/Dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -906,6 +907,7 @@ interface UserFinanceResponse {
 }
 function UserSettingsDialog({ user, open, onClose }: { user: UserRow | null; open: boolean; onClose: () => void }) {
   const [settings, setSettings] = useState<UserSettingsConfig>({});
+  const [currentLeveragePolicy, setCurrentLeveragePolicy] = useState<LeveragePolicySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -914,11 +916,16 @@ function UserSettingsDialog({ user, open, onClose }: { user: UserRow | null; ope
     if (!user || !open) return;
     setLoading(true);
     setError(null);
+    setCurrentLeveragePolicy(null);
     fetch(`/api/admin/users/${user.id}/profile`, { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) throw new Error("Failed to load settings");
-        const data = await res.json();
-        setSettings((data.profile?.settings as UserSettingsConfig) ?? {});
+        const data = await res.json() as {
+          profile?: { settings?: UserSettingsConfig | null } | null;
+          currentLeveragePolicy?: LeveragePolicySummary | null;
+        };
+        setSettings(data.profile?.settings ?? {});
+        setCurrentLeveragePolicy(data.currentLeveragePolicy ?? null);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load settings."))
       .finally(() => setLoading(false));
@@ -965,6 +972,7 @@ function UserSettingsDialog({ user, open, onClose }: { user: UserRow | null; ope
             saving={saving}
             saveLabel="Save User Settings"
             showUserLeverageOverride
+            currentLeveragePolicy={currentLeveragePolicy}
           />
         )}
       </div>

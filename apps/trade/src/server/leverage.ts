@@ -1,6 +1,6 @@
 import { Prisma, type InstrumentCategory } from "@prisma/client";
 import { prisma } from "@/server/db";
-import type { TradingLeverageOverride } from "./userSettings";
+import type { LeverageAssetClass, TradingLeverageOverride } from "./userSettings";
 
 export const LEVERAGE_CATEGORIES = [
   "FOREX",
@@ -18,6 +18,12 @@ type LeverageClient = Pick<Prisma.TransactionClient, "instrument" | "riskRule">;
 export interface LeverageClassLimits {
   default: Prisma.Decimal;
   maximum: Prisma.Decimal;
+}
+
+export interface LeveragePolicySummary {
+  enabled: boolean;
+  defaults: Partial<Record<LeverageAssetClass, number>>;
+  maximums: Partial<Record<LeverageAssetClass, number>>;
 }
 
 export interface LeverageInstrumentInput {
@@ -80,6 +86,24 @@ function parseLimits(value: unknown): Partial<Record<InstrumentCategory, Leverag
     }
   }
   return result;
+}
+
+export function summarizeLeveragePolicy(
+  enabled: boolean,
+  configuration: unknown,
+): LeveragePolicySummary {
+  const limits = parseLimits(configuration);
+  const defaults: LeveragePolicySummary["defaults"] = {};
+  const maximums: LeveragePolicySummary["maximums"] = {};
+
+  for (const category of LEVERAGE_CATEGORIES) {
+    const limit = limits[category];
+    if (!limit) continue;
+    defaults[category] = limit.default.toNumber();
+    maximums[category] = limit.maximum.toNumber();
+  }
+
+  return { enabled, defaults, maximums };
 }
 
 export function validateLeveragePolicyConfiguration(value: unknown): string | null {

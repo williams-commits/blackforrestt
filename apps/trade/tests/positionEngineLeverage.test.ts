@@ -13,6 +13,7 @@ import {
   hasValidContractSize,
   leverageForOrder,
   LeverageSettingsError,
+  summarizeLeveragePolicy,
   validateLeveragePolicyConfiguration,
   type EffectiveLeverage,
 } from "../src/server/leverage.js";
@@ -133,6 +134,17 @@ test("per-asset-class leverage overrides apply only to their class and can inher
   const stock = applyUserLeverageOverrides(classSettings, userOverrides, "STOCK");
   assert.equal(stock.default?.toNumber(), 30);
   assert.equal(stock.maximum?.toNumber(), 80);
+});
+
+test("admin leverage summary exposes validated platform values by asset class", () => {
+  const summary = summarizeLeveragePolicy(true, {
+    defaults: { FOREX: "20", CRYPTO: "5" },
+    maximums: { FOREX: "100", CRYPTO: 25 },
+  });
+
+  assert.equal(summary.enabled, true);
+  assert.deepEqual(summary.defaults, { FOREX: 20, CRYPTO: 5 });
+  assert.deepEqual(summary.maximums, { FOREX: 100, CRYPTO: 25 });
 });
 
 test("order leverage rejects values above the configured maximum", () => {

@@ -114,9 +114,11 @@ never raise the effective class/instrument limit. Traders may adjust leverage
 on the CFD order ticket for that order only; the slider value is bounded by the
 effective maximum and is never persisted as a user preference.
 The user Settings → Trading tab exposes per-user ticket defaults and maximum
-caps by asset class; legacy account-wide overrides remain as fallbacks. The
-Admin Risk controls panel exposes class-policy editing. Class leverage policy saves
-require `RISK_MANAGE`, apply immediately, and are recorded in the audit chain;
+caps by asset class and displays the current platform class policy; instrument
+limits may further reduce the maximum. Legacy account-wide overrides remain as
+fallbacks. The Admin Risk controls panel exposes class-policy editing. Class
+leverage policy saves require `RISK_MANAGE`, apply immediately, and are recorded
+in the audit chain;
 other risk-rule changes retain the maker-checker approval workflow.
 Class-level minimum, maximum, and default order volumes live in the approved
 `MAX_ORDER_VOLUME` rule. The ticket resolves these per instrument category,

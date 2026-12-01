@@ -93,7 +93,7 @@ export class ForexSimulator {
   private hasReceivedLivePrice = false;
   private pendingLiveVolume = 0;
   private hasLiveVolume = false;
-  private static readonly LIVE_TIMEOUT_MS = 15_000; // 15s without a tick → simulate
+  private static readonly LIVE_TIMEOUT_MS = 15_000; // After 15s without a provider update, live volume is no longer current.
 
   constructor(cfg: InstrumentConfig) {
     this.symbol = cfg.symbol;

@@ -19,7 +19,12 @@ import {
 } from "../src/server/engine/candleFetcher.js";
 import { AV_SYMBOL_MAP } from "../src/server/engine/alphavantageMap.js";
 import { FEED_SYMBOL_MAP } from "../src/server/engine/symbolMap.js";
-import { snapshotQuoteSymbolsFor } from "../src/server/engine/feedClient.js";
+import {
+  freshestCandleQuote,
+  isFreshSnapshotTimestamp,
+  snapshotCandleSymbolsFor,
+  snapshotQuoteSymbolsFor,
+} from "../src/server/engine/feedClient.js";
 import { translateSymbol } from "../src/server/engine/genericFeed.js";
 import { tradingViewIntervalFor, tradingViewSymbolFor } from "../src/lib/tradingViewSymbols.js";
 import { ForexSimulator } from "../src/server/engine/forexSimulator.js";
@@ -145,6 +150,56 @@ test("Finnhub snapshots cover crypto and energy instruments with quiet WebSocket
     snapshotQuoteSymbolsFor(["XRPUSD", "WTIUSD", "UNIUSD", "EURUSD"]),
     ["XRPUSD", "WTIUSD", "UNIUSD"],
   );
+});
+
+test("Finnhub candle snapshots cover quiet OANDA commodity instruments", () => {
+  assert.deepEqual(
+    snapshotCandleSymbolsFor([
+      "XAUUSD",
+      "XAGUSD",
+      "XPTUSD",
+      "XPDUSD",
+      "NGUSD",
+      "HGUSD",
+      "XBRUSD",
+      "WHEATUSD",
+      "SUGARUSD",
+      "WTIUSD",
+      "CORNUSD",
+      "AAPL",
+      "EURUSD",
+    ]),
+    ["XAUUSD", "XAGUSD", "XPTUSD", "XPDUSD", "NGUSD", "HGUSD", "XBRUSD", "WHEATUSD", "SUGARUSD", "WTIUSD"],
+  );
+});
+
+test("Finnhub candle snapshots use only the newest fresh candle", () => {
+  const nowMs = 1_800_000_000_000;
+  const candles: Candle[] = [
+    { time: nowMs / 1_000 - 90, open: 100, high: 102, low: 99, close: 101, volume: 1 },
+    { time: nowMs / 1_000 - 30, open: 101, high: 103, low: 100, close: 102, volume: 1 },
+  ];
+
+  assert.deepEqual(freshestCandleQuote(candles, nowMs), {
+    price: 102,
+    timestamp: nowMs - 30_000,
+  });
+  assert.equal(
+    freshestCandleQuote([{ ...candles[0]!, time: nowMs / 1_000 - 6 * 60 }], nowMs),
+    null,
+  );
+  assert.equal(
+    freshestCandleQuote([{ ...candles[0]!, time: nowMs / 1_000 + 1 }], nowMs),
+    null,
+  );
+});
+
+test("Finnhub quote snapshots reject stale and future provider timestamps", () => {
+  const nowMs = 1_800_000_000_000;
+
+  assert.equal(isFreshSnapshotTimestamp(nowMs - 1_000, nowMs), true);
+  assert.equal(isFreshSnapshotTimestamp(nowMs - 6 * 60_000, nowMs), false);
+  assert.equal(isFreshSnapshotTimestamp(nowMs + 6_000, nowMs), false);
 });
 
 test("a quiet live instrument holds its last market price instead of simulating a new one", () => {

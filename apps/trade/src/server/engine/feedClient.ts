@@ -1,26 +1,33 @@
 /**
- * FeedClient — connects to the Finnhub WebSocket trade stream and pushes live
- * prices into the trading hub.
+ * FeedClient — streams Finnhub WebSocket prices and fills quiet commodity
+ * instruments from fresh REST candle snapshots.
  *
  * Lifecycle:
  *   1. start(symbols) — opens wss://ws.finnhub.io?token=KEY and subscribes to
  *      every instrument's feed symbol.
  *   2. On each "trade" message, resolves the feed symbol back to our instrument
  *      symbol and calls onPrice(symbol, price).
- *   3. On close/error, reconnects with exponential backoff (up to 30s).
- *   4. Live input is used only when MARKET_DATA_MODE=finnhub. A credential by
+ *   3. Periodically polls REST quotes and, when an OANDA commodity stream is
+ *      quiet, its latest fresh one-minute candle.
+ *   4. On close/error, reconnects with exponential backoff (up to 30s).
+ *   5. Live input is used only when MARKET_DATA_MODE=finnhub. A credential by
  *      itself never changes simulation behavior.
  *
  * The Finnhub WS only sends trade prices (last price), not bid/ask. The hub's
  * simulator adds a dealing spread around the mid for quoting/fills.
  */
 import WebSocket from "ws";
+import { marketHoursForSymbol } from "../../lib/marketHours";
+import { fetchCandles } from "./candleFetcher";
 import { FEED_SYMBOL_MAP, feedSymbolFor, symbolFromFeed } from "./symbolMap";
-import { getMarketDataMode, requireFinnhubKey } from "./marketDataMode";
+import { getFinnhubCandleMode, getMarketDataMode, requireFinnhubKey } from "./marketDataMode";
+import type { Candle } from "./types";
 
 const FINNHUB_WS_URL = "wss://ws.finnhub.io";
 const FINNHUB_REST_URL = "https://finnhub.io/api/v1/quote";
 const SNAPSHOT_INTERVAL_MS = 30_000;
+const MAX_SNAPSHOT_AGE_MS = 5 * 60_000;
+const MAX_SNAPSHOT_FUTURE_SKEW_MS = 5_000;
 const SNAPSHOT_OVERRIDE_SYMBOLS = new Set([
   "SOLUSD",
   "POLUSD",
@@ -36,6 +43,40 @@ export function snapshotQuoteSymbolsFor(symbols: readonly string[]): string[] {
   return symbols.filter((symbol) =>
     FEED_SYMBOL_MAP[symbol]?.category === "STOCK" || SNAPSHOT_OVERRIDE_SYMBOLS.has(symbol),
   );
+}
+
+export function snapshotCandleSymbolsFor(symbols: readonly string[]): string[] {
+  return symbols.filter((symbol) => {
+    const entry = FEED_SYMBOL_MAP[symbol];
+    return entry?.category === "COMMODITY" &&
+      entry.candleEndpoint === "forex";
+  });
+}
+
+export function isFreshSnapshotTimestamp(timestamp: number, nowMs = Date.now()): boolean {
+  return Number.isFinite(timestamp) &&
+    timestamp > 0 &&
+    timestamp <= nowMs + MAX_SNAPSHOT_FUTURE_SKEW_MS &&
+    nowMs - timestamp <= MAX_SNAPSHOT_AGE_MS;
+}
+
+export function freshestCandleQuote(
+  candles: readonly Candle[],
+  nowMs = Date.now(),
+): { price: number; timestamp: number } | null {
+  let latest: Candle | undefined;
+  for (const candle of candles) {
+    if (
+      !Number.isFinite(candle.time) ||
+      !Number.isFinite(candle.close) ||
+      candle.close <= 0
+    ) continue;
+    const timestamp = candle.time * 1_000;
+    const age = nowMs - timestamp;
+    if (age < 0 || age > MAX_SNAPSHOT_AGE_MS) continue;
+    if (!latest || candle.time > latest.time) latest = candle;
+  }
+  return latest ? { price: latest.close, timestamp: latest.time * 1_000 } : null;
 }
 
 interface FinnhubTrade {
@@ -61,9 +102,15 @@ export class FeedClient {
   private isStarting = false;
   private intentionallyClosed = false;
   private readonly lastTimestampBySymbol = new Map<string, number>();
+  private readonly lastWebSocketTradeAt = new Map<string, number>();
+  private readonly lastSnapshotQuoteAt = new Map<string, number>();
   private readonly snapshotFailures = new Set<string>();
+  private readonly snapshotCandleFailures = new Set<string>();
   private snapshotSymbols: string[] = [];
+  private snapshotCandleSymbols: string[] = [];
   private snapshotTimer: NodeJS.Timeout | null = null;
+  private snapshotCandlePollRunning = false;
+  private candleSnapshotsEnabled = true;
 
   constructor(onPrice: PriceCallback) {
     this.onPrice = onPrice;
@@ -78,12 +125,14 @@ export class FeedClient {
     }
     requireFinnhubKey();
     if (this.isStarting || (this.ws && this.ws.readyState <= WebSocket.OPEN)) return;
+    this.candleSnapshotsEnabled = getFinnhubCandleMode() !== "disabled";
     this.snapshotSymbols = snapshotQuoteSymbolsFor(symbols);
+    this.snapshotCandleSymbols = snapshotCandleSymbolsFor(symbols);
     this.intentionallyClosed = false;
     this.isStarting = true;
     this.connect();
     void this.pollSnapshotQuotes();
-    this.snapshotTimer = setInterval(() => void this.pollSnapshotQuotes(), SNAPSHOT_INTERVAL_MS);
+    this.snapshotTimer = setInterval(() => void this.pollSnapshots(), SNAPSHOT_INTERVAL_MS);
   }
 
   /** Gracefully stop and clean up. */
@@ -156,6 +205,8 @@ export class FeedClient {
           const previousTimestamp = this.lastTimestampBySymbol.get(symbol) ?? 0;
           if (trade.timestamp < previousTimestamp) continue;
           this.lastTimestampBySymbol.set(symbol, trade.timestamp);
+          this.lastWebSocketTradeAt.set(symbol, Date.now());
+          this.snapshotCandleFailures.delete(symbol);
           this.onPrice(symbol, trade.price, trade.volume, trade.timestamp);
         }
       } catch {
@@ -197,8 +248,15 @@ export class FeedClient {
         ) {
           throw new Error("Finnhub returned no current quote");
         }
+        const timestamp = quote.t * 1_000;
+        const now = Date.now();
+        if (!isFreshSnapshotTimestamp(timestamp, now)) {
+          throw new Error("Finnhub returned a stale quote");
+        }
         this.snapshotFailures.delete(symbol);
-        this.onPrice(symbol, quote.c, undefined, quote.t * 1_000);
+        this.snapshotCandleFailures.delete(symbol);
+        this.lastSnapshotQuoteAt.set(symbol, now);
+        this.onPrice(symbol, quote.c, undefined, timestamp);
       } catch (error) {
         if (this.snapshotFailures.has(symbol)) return;
         this.snapshotFailures.add(symbol);
@@ -206,6 +264,48 @@ export class FeedClient {
         console.warn(`📡 Finnhub quote snapshot failed for ${symbol}: ${message}`);
       }
     }));
+  }
+
+  private async pollSnapshots(): Promise<void> {
+    await this.pollSnapshotQuotes();
+    await this.pollSnapshotCandles();
+  }
+
+  private async pollSnapshotCandles(): Promise<void> {
+    if (!this.candleSnapshotsEnabled || this.snapshotCandlePollRunning) return;
+    this.snapshotCandlePollRunning = true;
+    try {
+      await Promise.all(this.snapshotCandleSymbols.map(async (symbol) => {
+        const now = Date.now();
+        const lastTradeAt = this.lastWebSocketTradeAt.get(symbol) ?? 0;
+        const lastSnapshotAt = this.lastSnapshotQuoteAt.get(symbol) ?? 0;
+        if (
+          now - lastTradeAt < SNAPSHOT_INTERVAL_MS ||
+          now - lastSnapshotAt < SNAPSHOT_INTERVAL_MS ||
+          !marketHoursForSymbol(symbol, now, 0).isOpen
+        ) return;
+
+        try {
+          const candles = await fetchCandles(symbol, "1m", 2);
+          const quote = freshestCandleQuote(candles ?? [], Date.now());
+          if (!quote) {
+            if (this.snapshotCandleFailures.has(symbol)) return;
+            this.snapshotCandleFailures.add(symbol);
+            console.warn(`📡 Finnhub candle snapshot unavailable for ${symbol}; no candle price was applied.`);
+            return;
+          }
+          this.snapshotCandleFailures.delete(symbol);
+          this.onPrice(symbol, quote.price, undefined, quote.timestamp);
+        } catch (error) {
+          if (this.snapshotCandleFailures.has(symbol)) return;
+          this.snapshotCandleFailures.add(symbol);
+          const message = error instanceof Error ? error.message : String(error);
+          console.warn(`📡 Finnhub candle snapshot failed for ${symbol}: ${message}`);
+        }
+      }));
+    } finally {
+      this.snapshotCandlePollRunning = false;
+    }
   }
 
   private scheduleReconnect(): void {

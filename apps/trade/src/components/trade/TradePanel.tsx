@@ -7,6 +7,11 @@ import type { OpenPositionController } from "@/hooks/useOpenPosition";
 import { toast } from "@/lib/toast";
 import { fmtAmount, fmtNum, fmtPrice } from "@/lib/format";
 import type { InstrumentView, PositionSide } from "@/lib/types";
+import {
+  estimateCfdProtectionPnl,
+  estimateNewCfdStopOutPrice,
+} from "@/lib/orderPreview";
+import { STOP_OUT_LEVEL_PERCENT } from "@/lib/riskPolicy";
 import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { SimpleTabs as Tabs } from "@/components/ui/Tabs";
@@ -256,7 +261,7 @@ export function TradePanel({
     leverageMaximum,
     Math.max(1, leverageDraft ?? leverage?.default ?? 1),
   );
-  const marginEntryRate = Math.max(ask, bid);
+  const marginEntryRate = armed === "BUY" ? ask : armed === "SELL" ? bid : Math.max(ask, bid);
   const quoteToAccountRate = currentQuote?.quoteToAccountRate
     ?? instrument.quoteToAccountRate
     ?? leverage?.quoteToAccountRate
@@ -275,6 +280,68 @@ export function TradePanel({
       : vol * instrument.marginPerLot
     : 0;
   const commission = Number.isFinite(vol) ? vol * instrument.commissionPerLot : 0;
+  const positionValueCalculation = type === "CFD" &&
+    Number.isFinite(vol) &&
+    vol > 0 &&
+    marginEntryRate > 0 &&
+    contractSize > 0 &&
+    quoteToAccountRate != null &&
+    quoteToAccountRate > 0
+    ? vol * marginEntryRate * contractSize * quoteToAccountRate
+    : null;
+  const positionValueEstimate = positionValueCalculation != null && Number.isFinite(positionValueCalculation)
+    ? positionValueCalculation
+    : null;
+  const selectedEntryRate = armed === "BUY" ? ask : armed === "SELL" ? bid : null;
+  const stopLossRate = stopLoss.trim() ? Number(stopLoss) : null;
+  const takeProfitRate = takeProfit.trim() ? Number(takeProfit) : null;
+  const stopLossPnl = type === "CFD" &&
+    armed != null &&
+    selectedEntryRate != null &&
+    stopLossRate != null
+    ? estimateCfdProtectionPnl({
+        side: armed,
+        levelType: "STOP_LOSS",
+        entryRate: selectedEntryRate,
+        targetRate: stopLossRate,
+        volume: vol,
+        contractSize,
+        quoteToAccountRate,
+        commission,
+      })
+    : null;
+  const takeProfitPnl = type === "CFD" &&
+    armed != null &&
+    selectedEntryRate != null &&
+    takeProfitRate != null
+    ? estimateCfdProtectionPnl({
+        side: armed,
+        levelType: "TAKE_PROFIT",
+        entryRate: selectedEntryRate,
+        targetRate: takeProfitRate,
+        volume: vol,
+        contractSize,
+        quoteToAccountRate,
+        commission,
+      })
+    : null;
+  const estimatedStopOutPrice = type === "CFD" &&
+    account != null &&
+    armed != null &&
+    selectedEntryRate != null
+    ? estimateNewCfdStopOutPrice({
+        side: armed,
+        entryRate: selectedEntryRate,
+        currentRate: armed === "BUY" ? bid : ask,
+        accountEquity: account.equity,
+        accountMargin: account.margin,
+        volume: vol,
+        contractSize,
+        quoteToAccountRate,
+        commission,
+        positionMargin: margin,
+      })
+    : null;
   const pipValue = Number.isFinite(vol)
     ? contractSize > 0 && quoteToAccountRate != null && quoteToAccountRate > 0
       ? vol * instrument.pipSize * contractSize * quoteToAccountRate
@@ -827,6 +894,11 @@ export function TradePanel({
                     className="h-11 rounded-lg pl-7 pr-2 text-xs transition-colors"
                   />
                 </div>
+                <p className="mt-1 text-[10px] leading-4 text-text-faint">
+                  Est. P/L: <span className="font-medium tabular-nums text-down">
+                    {stopLossPnl == null ? "—" : `${fmtNum(stopLossPnl, 8)} USD`}
+                  </span>
+                </p>
               </div>
               <div>
                 <div className="relative">
@@ -842,7 +914,17 @@ export function TradePanel({
                     className="h-11 rounded-lg pl-7 pr-2 text-xs transition-colors"
                   />
                 </div>
+                <p className="mt-1 text-[10px] leading-4 text-text-faint">
+                  Est. P/L: <span className={`font-medium tabular-nums ${takeProfitPnl == null ? "text-text-faint" : takeProfitPnl >= 0 ? "text-up" : "text-down"}`}>
+                    {takeProfitPnl == null ? "—" : `${fmtNum(takeProfitPnl, 8)} USD`}
+                  </span>
+                </p>
               </div>
+              <p className="col-span-2 text-[10px] leading-4 text-text-faint">
+                {armed
+                  ? `For ${armed} at the displayed entry price; includes commission, excludes slippage and overnight financing.`
+                  : "Select Buy or Sell above to estimate P/L. Estimates include commission, but exclude slippage and overnight financing."}
+              </p>
             </div>
           )}
         </div>
@@ -861,10 +943,31 @@ export function TradePanel({
                   ? `${Number(selectedLeverage.toFixed(2))}x`
                   : "Fixed margin preset"}
             />
-            <SummaryRow label="Margin required" value={`${fmtNum(margin, 2)} USD`} />
-            <SummaryRow label="Commission" value={`${fmtNum(commission, 2)} USD`} />
-            <SummaryRow label="Required to open" value={`${fmtNum(requiredCash, 2)} USD`} valueClass="font-semibold" />
+            {type === "CFD" && (
+              <>
+                <SummaryRow
+                  label="Position value"
+                  value={positionValueEstimate == null ? "—" : `${fmtNum(positionValueEstimate, 8)} USD`}
+                />
+                <SummaryRow
+                  label="Est. Liq price"
+                  value={armed == null
+                    ? "Select side"
+                    : estimatedStopOutPrice == null
+                      ? "—"
+                      : fmtPrice(estimatedStopOutPrice, instrument.digits)}
+                />
+              </>
+            )}
+            <SummaryRow label="Margin required" value={`${fmtNum(margin, 8)} USD`} />
+            <SummaryRow label="Commission" value={`${fmtNum(commission, 8)} USD`} />
+            <SummaryRow label="Required to open" value={`${fmtNum(requiredCash, 8)} USD`} valueClass="font-semibold" />
           </div>
+          {type === "CFD" && (
+            <p className="text-[10px] leading-4 text-text-faint">
+              Uses the {STOP_OUT_LEVEL_PERCENT}% account threshold and assumes other positions stay unchanged, another position may close first.
+            </p>
+          )}
         </section>
         <div className="h-px bg-panel-3" aria-hidden />
         <section aria-label="Account impact" className="space-y-2">

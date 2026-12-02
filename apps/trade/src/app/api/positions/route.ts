@@ -200,6 +200,8 @@ export async function GET(req: Request) {
       netProfit: Number(position.netProfit),
       marginUsed: Number(position.marginUsed),
       appliedLeverage: position.appliedLeverage != null ? Number(position.appliedLeverage) : null,
+      appliedContractSize: position.appliedContractSize != null ? Number(position.appliedContractSize) : null,
+      lastQuoteToAccountRate: position.lastQuoteToAccountRate != null ? Number(position.lastQuoteToAccountRate) : null,
       status: position.status,
       openedAt: position.openedAt.getTime(),
       openedTill: position.openedTill?.getTime() ?? null,

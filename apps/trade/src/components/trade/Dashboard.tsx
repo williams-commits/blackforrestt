@@ -473,20 +473,26 @@ function MarketUnavailableNotice({
   const hasLastMark = hasUsableMarketPrice(instrument.marketData);
 
   return (
-    <Alert tone="err" className="mx-1 my-1 w-auto shrink-0 rounded-none md:mx-2 md:rounded-lg">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <p className="font-semibold">
-            {hasLastMark ? `No fresh quote for ${instrument.symbol}` : `Market data unavailable for ${instrument.symbol}`}
-          </p>
-          <p className="text-xs">
+    <Alert tone="err" className="mx-1 my-1 w-auto shrink-0 overflow-hidden rounded-xl border border-rose-200/80 bg-linear-to-r from-rose-50 via-white to-amber-50 px-4 py-1 shadow-sm dark:border-rose-900/50 dark:from-rose-950/30 dark:via-background dark:to-amber-950/20">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="mt-1.5 size-2 shrink-0 rounded-full bg-rose-500 ring-4 ring-rose-100 dark:ring-rose-900/50 animate-pulse" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-700 dark:text-rose-300">
+              Market status · {instrument.symbol}
+            </p>
+            <p className="font-semibold leading-tight">
+              {hasLastMark ? `No fresh quote for ${instrument.symbol}` : `Market data unavailable for ${instrument.symbol}`}
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
             {hasLastMark
               ? `Last known mark ${fmtPrice(instrument.marketData.current_price, instrument.digits)} may be stale. Review any order; closing at a last-known mark requires confirmation.`
               : "No valid quote is available, so new orders are paused. Open positions remain visible and are not closed automatically."}
-            {" "}The chart may show TradingView data from a separate feed; those prices are not used for order execution.
-          </p>
+            </p>
+          </div>
         </div>
-        <Button type="button" size="sm" variant="outline" onClick={onSwitchAsset}>
+        <Button type="button" size="sm" variant="outline" className="shrink-0 border-rose-200 bg-white/80 shadow-sm transition-colors hover:border-rose-300 hover:bg-rose-50 dark:border-rose-800 dark:bg-background/70 dark:hover:bg-rose-950/40" onClick={onSwitchAsset}>
+          <Ellipsis size={16} className="mr-1" aria-hidden />
           Switch asset
         </Button>
       </div>

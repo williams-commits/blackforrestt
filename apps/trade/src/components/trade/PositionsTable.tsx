@@ -25,6 +25,8 @@ import { Input } from "@/components/ui/Input";
 import { SimpleDialog } from "@/components/ui/Dialog";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { fmtAmount, fmtPrice, fmtNum } from "@/lib/format";
+import { estimateCrossAccountStopOutPrice } from "@/lib/orderPreview";
+import { STOP_OUT_LEVEL_PERCENT } from "@/lib/riskPolicy";
 import { rowNavigate, SymbolLink } from "@/components/trade/SymbolLink";
 import type { InstrumentView, MarketDataRecord, PositionView } from "@/lib/types";
 import { formatNextMarketOpen, requiresLastKnownMarkConfirmation } from "@/lib/marketHours";
@@ -86,6 +88,7 @@ function MarketDataIndicator({ marketData }: { marketData: MarketDataRecord | un
  */
 export function PositionsTable({ instruments, collapsed = false, onToggleCollapsed }: Props) {
   const positions = useForexStore((s) => s.positions);
+  const account = useForexStore((s) => s.account);
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("open");
   const [editingPosition, setEditingPosition] = useState<PositionView | null>(null);
@@ -99,6 +102,25 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
     (symbol: string) => instruments.find((instrument) => instrument.symbol === symbol)?.marketData,
     [instruments],
   );
+  const stopOutPriceFor = useCallback((position: PositionView): number | null => {
+    if (
+      !account ||
+      position.type !== "CFD" ||
+      position.status !== "OPEN" ||
+      position.appliedContractSize == null ||
+      position.lastQuoteToAccountRate == null
+    ) {
+      return null;
+    }
+
+    return estimateCrossAccountStopOutPrice({
+      side: position.side,
+      currentRate: position.currentRate,
+      accountEquity: account.equity,
+      accountMargin: account.margin,
+      positionExposure: position.volume * position.appliedContractSize * position.lastQuoteToAccountRate,
+    });
+  }, [account]);
   const performClose = useCallback(async (position: PositionView): Promise<boolean> => {
     if (busy) return false;
     setBusy(position.id);
@@ -247,6 +269,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
                   digitsFor={digitsFor}
                   marketHoursFor={marketHoursFor}
                   marketDataFor={marketDataFor}
+                  stopOutPriceFor={stopOutPriceFor}
                   busy={busy}
                   onRequestClose={requestClose}
                   onEditProtection={setEditingPosition}
@@ -258,6 +281,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
                   digitsFor={digitsFor}
                   marketHoursFor={marketHoursFor}
                   marketDataFor={marketDataFor}
+                  stopOutPriceFor={stopOutPriceFor}
                   busy={busy}
                   onRequestClose={requestClose}
                   onEditProtection={setEditingPosition}
@@ -349,6 +373,7 @@ function OpenPositionCards({
   digitsFor,
   marketHoursFor,
   marketDataFor,
+  stopOutPriceFor,
   busy,
   onRequestClose,
   onEditProtection,
@@ -357,6 +382,7 @@ function OpenPositionCards({
   digitsFor: (s: string) => number;
   marketHoursFor: (s: string) => InstrumentView["marketHours"] | undefined;
   marketDataFor: (s: string) => MarketDataRecord | undefined;
+  stopOutPriceFor: (position: PositionView) => number | null;
   busy: string | null;
   onRequestClose: (position: PositionView) => void;
   onEditProtection: (position: PositionView) => void;
@@ -376,6 +402,7 @@ function OpenPositionCards({
         const marketData = marketDataFor(p.symbol);
         const canClose = marketHours?.canTrade === true || marketHours?.isOpen === true;
         const marketStatus = marketExecutionStatus(marketHours);
+        const stopOutPrice = stopOutPriceFor(p);
         return (
           <li
             key={p.id}
@@ -409,6 +436,9 @@ function OpenPositionCards({
                 <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-(length:--term-text-2xs) tnum text-text-faint">
                   <span>S/L {p.stopLoss != null ? fmtPrice(p.stopLoss, digits) : "—"}</span>
                   <span>T/P {p.takeProfit != null ? fmtPrice(p.takeProfit, digits) : "—"}</span>
+                  <span title={`Conditional at the ${STOP_OUT_LEVEL_PERCENT}% account stop-out threshold; another position may close first.`}>
+                    Est. stop-out {stopOutPrice != null ? fmtPrice(stopOutPrice, digits) : "—"}
+                  </span>
                 </div>
               )}
             </div>
@@ -462,6 +492,7 @@ function OpenPositionsTable({
   digitsFor,
   marketHoursFor,
   marketDataFor,
+  stopOutPriceFor,
   busy,
   onRequestClose,
   onEditProtection,
@@ -470,6 +501,7 @@ function OpenPositionsTable({
   digitsFor: (s: string) => number;
   marketHoursFor: (s: string) => InstrumentView["marketHours"] | undefined;
   marketDataFor: (s: string) => MarketDataRecord | undefined;
+  stopOutPriceFor: (position: PositionView) => number | null;
   busy: string | null;
   onRequestClose: (position: PositionView) => void;
   onEditProtection: (position: PositionView) => void;
@@ -506,6 +538,18 @@ function OpenPositionsTable({
       { accessorKey: "swap", header: "Swap", meta: { cellClass: "text-right hidden lg:table-cell", headerClass: "text-right hidden lg:table-cell" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum(info.getValue() as number, 2)}</span> },
       { id: "commission", header: "Commission", meta: { cellClass: "text-right hidden lg:table-cell", headerClass: "text-right hidden lg:table-cell" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum((info.row.original as PositionView).commission + (info.row.original as PositionView).tradingCommission, 2)}</span> },
       { accessorKey: "currentRate", header: "Current", meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
+      { id: "stopOutPrice", header: "Est. stop-out", meta: { cellClass: "text-right hidden lg:table-cell", headerClass: "text-right hidden lg:table-cell" }, cell: (info) => {
+        const p = info.row.original;
+        const price = stopOutPriceFor(p);
+        return (
+          <span
+            className="tnum text-text-muted"
+            title={`Conditional at the ${STOP_OUT_LEVEL_PERCENT}% account stop-out threshold; another position may close first.`}
+          >
+            {price != null ? fmtPrice(price, digitsFor(p.symbol)) : "—"}
+          </span>
+        );
+      } },
       { id: "netProfit", header: "Net P/L", meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => { const p = info.row.original; const up = p.netProfit >= 0; return <span className={`tnum font-bold ${up ? "text-up" : "text-down"}`}>{up ? "+" : ""}{fmtNum(p.netProfit, 2)}</span>; } },
       { id: "editProtection", header: "", cell: (info) => { const p = info.row.original; return p.type === "CFD" ? (
         <Button
@@ -540,7 +584,7 @@ function OpenPositionsTable({
     ],
     // close/busy are stable per render set; digitsFor identity is stable upstream
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busy, digitsFor, marketDataFor, marketHoursFor, onEditProtection, onRequestClose],
+    [busy, digitsFor, marketDataFor, marketHoursFor, onEditProtection, onRequestClose, stopOutPriceFor],
   );
 
   return (

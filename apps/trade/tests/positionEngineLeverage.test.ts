@@ -55,6 +55,32 @@ test("margin uses entry notional divided by leverage and snapshots it on the pos
   assert.equal(opened.position.appliedLeverage?.toNumber(), 20);
 });
 
+test("ADAUSD margin remains nonzero for 0.1 lots at 100x leverage", () => {
+  const ada = {
+    ...instrument,
+    symbol: "ADAUSD",
+    contractSize: new Prisma.Decimal(1),
+    commissionPerLot: new Prisma.Decimal(7),
+  };
+  const opened = openPosition({
+    userId: "test-user",
+    instrument: ada,
+    side: "BUY",
+    volume: 0.1,
+    type: "CFD",
+    strikeRate: null,
+    expiryMinutes: null,
+    stopLoss: null,
+    takeProfit: null,
+    marketRate: 0.7,
+    leverage: new Prisma.Decimal(100),
+  });
+
+  assert.equal(opened.margin.toNumber(), 0.0007);
+  assert.equal(opened.commissionTotal.toNumber(), 0.7);
+  assert.equal(opened.margin.add(opened.commissionTotal).toNumber(), 0.7007);
+});
+
 test("instruments without selected leverage retain the fixed-margin preset", () => {
   const legacyInstrument = { ...instrument };
   const opened = openWith(null, legacyInstrument);

@@ -9,6 +9,12 @@ test("English number and amount formatters include grouping separators", () => {
   assert.equal(fmtPrice(1234567.5, 2), "1,234,567.50");
 });
 
+test("number formatting preserves sub-cent margin and required-cash precision", () => {
+  setFormatLocale("en");
+  assert.equal(fmtNum(0.0007, 8), "0.0007");
+  assert.equal(fmtNum(0.7007, 8), "0.7007");
+});
+
 test("number and amount formatting follows the active locale", () => {
   setFormatLocale("de");
   try {

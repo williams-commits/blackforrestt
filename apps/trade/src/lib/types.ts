@@ -128,6 +128,8 @@ export interface PositionView {
   netProfit: number;
   marginUsed: number;
   appliedLeverage: number | null;
+  appliedContractSize: number | null;
+  lastQuoteToAccountRate: number | null;
   status: PositionStatus;
   openedAt: number;
   openedTill: number | null;

@@ -86,6 +86,8 @@ export interface PositionView {
   netProfit: number;
   marginUsed: number;
   appliedLeverage: number | null;
+  appliedContractSize: number | null;
+  lastQuoteToAccountRate: number | null;
   status: PositionStatus;
   openedAt: number; // unix ms
   openedTill: number | null; // unix ms, null for CFD

@@ -25,6 +25,7 @@ import {
 } from "../leverage";
 import { resolveUserSettings } from "../userSettings";
 import { marketHoursForSymbol, type MarketHoursState } from "../../lib/marketHours";
+import { STOP_OUT_LEVEL_PERCENT } from "../../lib/riskPolicy";
 import {
   classifyMarketData,
   normalizeMarketSymbol,
@@ -141,7 +142,6 @@ const SIM_PARAMS_BY_CATEGORY: Record<InstrumentCategory, { volatility: number; r
 
 const DEFAULT_TICK_MS = 1_000;
 const DEFAULT_PERSIST_EVERY_TICKS = 5;
-const STOP_OUT_LEVEL = 50;
 const MAX_STOP_OUT_CLOSES_PER_PASS = 100;
 const MIN_POSITION_LOTS = 0.01;
 
@@ -977,7 +977,7 @@ class Hub {
       if (!forceFull) {
         // Pre-filter on in-memory marks: margin level = (balance + floating) /
         // margin ≥ 1 + floating/margin whenever balance ≥ margin, so the level
-        // can only sit under STOP_OUT_LEVEL when floating is deeply negative
+        // can only sit under STOP_OUT_LEVEL_PERCENT when floating is deeply negative
         // relative to locked margin. Skipping the safe majority removes two
         // DB round-trips per user per tick for every account nowhere near a
         // stop-out.
@@ -991,7 +991,7 @@ class Hub {
             marginTotal = marginTotal.add(marginForPosition(position, this.cfg(state).marginPerLot));
           }
         }
-        if (!marginTotal.isZero() && floating.gte(marginTotal.mul(-STOP_OUT_LEVEL / 100))) continue;
+        if (!marginTotal.isZero() && floating.gte(marginTotal.mul(-STOP_OUT_LEVEL_PERCENT / 100))) continue;
       }
       await userMutationMutex.runExclusive(userId, async () => {
         let guard = 0;
@@ -1000,7 +1000,7 @@ class Hub {
           if (positions.length === 0) break;
 
           const metrics = await this.calculateMetrics(userId);
-          if (metrics.margin <= 0 || (metrics.marginLevel ?? Number.POSITIVE_INFINITY) >= STOP_OUT_LEVEL) {
+          if (metrics.margin <= 0 || (metrics.marginLevel ?? Number.POSITIVE_INFINITY) >= STOP_OUT_LEVEL_PERCENT) {
             break;
           }
 
@@ -2316,6 +2316,8 @@ class Hub {
       netProfit: Number(position.netProfit),
       marginUsed: Number(position.marginUsed),
       appliedLeverage: position.appliedLeverage?.toNumber() ?? null,
+      appliedContractSize: position.appliedContractSize?.toNumber() ?? null,
+      lastQuoteToAccountRate: position.lastQuoteToAccountRate?.toNumber() ?? null,
       status: "OPEN",
       openedAt: position.openedAtMs,
       openedTill: position.openedTillMs,

@@ -112,7 +112,9 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
   const row = (i: InstrumentView) => {
     const hasPrice = hasUsableMarketPrice(i.marketData);
     const unavailable = isMarketDataUnavailable(i.marketData.data_status);
-    const up = hasPrice && i.changePct >= 0;
+    const changePct = i.changePct;
+    const hasChange = hasPrice && changePct != null;
+    const up = hasChange && changePct >= 0;
     const active = i.symbol === activeSymbol;
     const isFavorite = favorites.includes(i.symbol);
     const nextOpenLabel = formatNextMarketOpen(i.marketHours);
@@ -173,8 +175,8 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
               <span className="text-(length:--term-text-xs) font-medium tnum">
                 {fmtPrice(hasPrice ? i.mid : null, i.digits)}
               </span>
-              <span className={`text-(length:--term-text-2xs) tnum font-medium ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-faint"}`}>
-                {hasPrice ? fmtPct(i.changePct) : "—"}
+              <span className={`text-(length:--term-text-2xs) tnum font-medium ${hasChange ? (up ? "text-up" : "text-down") : "text-text-faint"}`}>
+                {hasChange ? fmtPct(changePct) : "—"}
               </span>
             </div>
           </button>

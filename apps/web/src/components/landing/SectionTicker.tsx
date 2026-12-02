@@ -51,7 +51,9 @@ export function SectionTicker({ category, initial }: SectionTickerProps) {
         <tbody className="font-mono">
           {rows.slice(0, 8).map((r) => {
             const hasPrice = hasUsableMarketPrice(r.marketData);
-            const up = hasPrice && r.changePct >= 0;
+            const changePct = r.changePct;
+            const hasChange = hasPrice && changePct != null;
+            const up = hasChange && changePct >= 0;
             return (
               <tr
                 key={r.symbol}
@@ -77,8 +79,8 @@ export function SectionTicker({ category, initial }: SectionTickerProps) {
                 </td>
                 <td className="tnum py-2.5 pr-4 text-right text-down">{formatPrice(hasPrice ? r.bid : 0, r.digits)}</td>
                 <td className="tnum py-2.5 pr-4 text-right text-up">{formatPrice(hasPrice ? r.ask : 0, r.digits)}</td>
-                <td className={`tnum py-2.5 pl-4 text-right font-semibold ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
-                  {hasPrice ? formatChange(r.changePct) : "—"}
+                <td className={`tnum py-2.5 pl-4 text-right font-semibold ${hasChange ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
+                  {hasChange ? formatChange(changePct) : "—"}
                 </td>
               </tr>
             );

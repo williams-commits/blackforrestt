@@ -66,7 +66,7 @@ export interface Quote {
   open24h: number;
   high24h: number;
   low24h: number;
-  changePct: number;
+  changePct: number | null;
   marketHours: MarketHoursView;
   quoteToAccountRate?: number | null;
 }
@@ -89,7 +89,7 @@ export interface InstrumentView {
   bid: number;
   ask: number;
   mid: number;
-  changePct: number;
+  changePct: number | null;
   marketHours: MarketHoursView;
   marketData: MarketDataRecord;
 }

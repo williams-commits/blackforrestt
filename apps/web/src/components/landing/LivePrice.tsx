@@ -26,7 +26,9 @@ export function LivePrice({ initial }: LivePriceProps) {
   const inst = instruments.find((i) => i.symbol === initial.symbol) ?? initial;
 
   const hasPrice = hasUsableMarketPrice(inst.marketData);
-  const up = hasPrice && inst.changePct >= 0;
+  const changePct = inst.changePct;
+  const hasChange = hasPrice && changePct != null;
+  const up = hasChange && changePct >= 0;
   const href = clientTradeUrl(`/trade/${inst.symbol}`);
 
   return (
@@ -45,8 +47,8 @@ export function LivePrice({ initial }: LivePriceProps) {
             <MarketDataStatusBadge record={inst.marketData} />
           </div>
         </div>
-        <span className={`tnum text-sm font-semibold ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
-          {hasPrice ? formatChange(inst.changePct) : "—"}
+        <span className={`tnum text-sm font-semibold ${hasChange ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
+          {hasChange ? formatChange(changePct) : "—"}
         </span>
       </div>
 

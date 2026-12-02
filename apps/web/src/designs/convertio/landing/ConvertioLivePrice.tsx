@@ -16,7 +16,9 @@ export function ConvertioLivePrice({
   const instruments = useInstruments([initial], 3_000);
   const instrument = instruments.find((item) => item.symbol === initial.symbol) ?? initial;
   const hasPrice = hasUsableMarketPrice(instrument.marketData);
-  const up = hasPrice && instrument.changePct >= 0;
+  const changePct = instrument.changePct;
+  const hasChange = hasPrice && changePct != null;
+  const up = hasChange && changePct >= 0;
 
   if (variant === "headline") {
     return (
@@ -35,9 +37,9 @@ export function ConvertioLivePrice({
           fontFamily: "var(--cv-font-mono)",
           fontSize: "0.75rem",
           fontWeight: 500,
-          color: hasPrice ? (up ? "#05b169" : "#cf202f") : "var(--cv-on-dark-soft)",
+          color: hasChange ? (up ? "#05b169" : "#cf202f") : "var(--cv-on-dark-soft)",
         }}>
-          {hasPrice ? `${up ? "+" : ""}${instrument.changePct.toFixed(2)}%` : "—"}
+          {hasChange ? `${up ? "+" : ""}${changePct.toFixed(2)}%` : "—"}
         </div>
       </div>
     );
@@ -51,9 +53,9 @@ export function ConvertioLivePrice({
         </div>
         <div style={{
           fontFamily: "var(--cv-font-mono)", fontSize: "0.6875rem", fontWeight: 500,
-          color: hasPrice ? (up ? "#05b169" : "#cf202f") : "var(--cv-on-dark-soft)",
+          color: hasChange ? (up ? "#05b169" : "#cf202f") : "var(--cv-on-dark-soft)",
         }}>
-          {hasPrice ? `${up ? "+" : ""}${instrument.changePct.toFixed(2)}%` : "—"}
+          {hasChange ? `${up ? "+" : ""}${changePct.toFixed(2)}%` : "—"}
         </div>
         <MarketDataStatusBadge record={instrument.marketData} />
       </div>
@@ -69,9 +71,9 @@ export function ConvertioLivePrice({
         fontFamily: "var(--cv-font-mono)",
         fontSize: "0.75rem",
         fontWeight: 500,
-        color: hasPrice ? (up ? "var(--cv-up)" : "var(--cv-down)") : "var(--cv-muted)",
+        color: hasChange ? (up ? "var(--cv-up)" : "var(--cv-down)") : "var(--cv-muted)",
       }}>
-        {hasPrice ? `${up ? "+" : ""}${instrument.changePct.toFixed(2)}%` : "—"}
+        {hasChange ? `${up ? "+" : ""}${changePct.toFixed(2)}%` : "—"}
       </div>
       <MarketDataStatusBadge record={instrument.marketData} />
     </div>

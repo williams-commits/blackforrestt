@@ -6,8 +6,7 @@
  * Conventions:
  *   Forex / Commodities → OANDA: prefix, underscore pair separator.
  *   Crypto              → BINANCE: prefix, no separator, USDT quote.
- * Indices             → Finnhub OANDA CFDs where available, with ETF proxies
- *                          for the existing US benchmarks.
+ * Indices             → OANDA CFDs, matching the TradingView chart instruments.
  *
  * Reverse map (Finnhub symbol → ours) is also built for fast lookup in the
  * WebSocket message handler, where we receive { s: "OANDA:EUR_USD", p, t }.
@@ -48,16 +47,16 @@ export const FEED_SYMBOL_MAP: Record<string, FeedSymbolEntry> = {
   // ── Commodities (metals + energy) ────────────────────────────────────────
   XAUUSD: { symbol: "XAUUSD", feedSymbol: "OANDA:XAU_USD",    candleEndpoint: "forex", category: "COMMODITY" },
   XAGUSD: { symbol: "XAGUSD", feedSymbol: "OANDA:XAG_USD",    candleEndpoint: "forex", category: "COMMODITY" },
-  WTIUSD: { symbol: "WTIUSD", feedSymbol: "OANDA:WTI_USD",    candleEndpoint: "forex", category: "COMMODITY" },
+  WTIUSD: { symbol: "WTIUSD", feedSymbol: "OANDA:WTICO_USD",  candleEndpoint: "forex", category: "COMMODITY" },
   XBRUSD: { symbol: "XBRUSD", feedSymbol: "OANDA:BCO_USD",    candleEndpoint: "forex", category: "COMMODITY" },
   XPTUSD: { symbol: "XPTUSD", feedSymbol: "OANDA:XPT_USD",    candleEndpoint: "forex", category: "COMMODITY" },
   XPDUSD: { symbol: "XPDUSD", feedSymbol: "OANDA:XPD_USD",    candleEndpoint: "forex", category: "COMMODITY" },
   NGUSD:  { symbol: "NGUSD",  feedSymbol: "OANDA:NATGAS_USD", candleEndpoint: "forex", category: "COMMODITY" },
   HGUSD:  { symbol: "HGUSD",  feedSymbol: "OANDA:XCU_USD",    candleEndpoint: "forex", category: "COMMODITY" },
-  // ── Indices (US ETFs + European/Asian via OANDA CFDs) ─────────────────────
-  US30:   { symbol: "US30",   feedSymbol: "DIA",            candleEndpoint: "stock", category: "INDEX" },
-  NAS100: { symbol: "NAS100", feedSymbol: "QQQ",            candleEndpoint: "stock", category: "INDEX" },
-  SPX500: { symbol: "SPX500", feedSymbol: "SPY",            candleEndpoint: "stock", category: "INDEX" },
+  // ── Indices (OANDA CFDs — keep the executable quote on the chart market) ─
+  US30:   { symbol: "US30",   feedSymbol: "OANDA:US30_USD",   candleEndpoint: "forex", category: "INDEX" },
+  NAS100: { symbol: "NAS100", feedSymbol: "OANDA:NAS100_USD", candleEndpoint: "forex", category: "INDEX" },
+  SPX500: { symbol: "SPX500", feedSymbol: "OANDA:SPX500_USD", candleEndpoint: "forex", category: "INDEX" },
   US2000: { symbol: "US2000", feedSymbol: "OANDA:US2000_USD", candleEndpoint: "forex", category: "INDEX" },
   GER40:  { symbol: "GER40",  feedSymbol: "OANDA:DE40_EUR", candleEndpoint: "forex", category: "INDEX" },
   UK100:  { symbol: "UK100",  feedSymbol: "OANDA:UK100_GBP",candleEndpoint: "forex", category: "INDEX" },
@@ -82,7 +81,7 @@ export const FEED_SYMBOL_MAP: Record<string, FeedSymbolEntry> = {
   ATOMUSD:  { symbol: "ATOMUSD",  feedSymbol: "BINANCE:ATOMUSDT",  candleEndpoint: "crypto", category: "CRYPTO" },
   BNBUSD:   { symbol: "BNBUSD",   feedSymbol: "BINANCE:BNBUSDT",   candleEndpoint: "crypto", category: "CRYPTO" },
   TRXUSD:   { symbol: "TRXUSD",   feedSymbol: "BINANCE:TRXUSDT",   candleEndpoint: "crypto", category: "CRYPTO" },
-  TONUSD:   { symbol: "TONUSD",   feedSymbol: "BINANCE:TONUSDT",   candleEndpoint: "crypto", category: "CRYPTO" },
+  TONUSD:   { symbol: "TONUSD",   feedSymbol: "KRAKEN:TONUSDT",    candleEndpoint: "crypto", category: "CRYPTO" },
   SHIBUSD:  { symbol: "SHIBUSD",  feedSymbol: "BINANCE:SHIBUSDT",  candleEndpoint: "crypto", category: "CRYPTO" },
   XLMUSD:   { symbol: "XLMUSD",   feedSymbol: "BINANCE:XLMUSDT",   candleEndpoint: "crypto", category: "CRYPTO" },
   ETCUSD:   { symbol: "ETCUSD",   feedSymbol: "BINANCE:ETCUSDT",   candleEndpoint: "crypto", category: "CRYPTO" },

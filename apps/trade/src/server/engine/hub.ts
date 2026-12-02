@@ -398,7 +398,9 @@ class Hub {
     const lastLiveQuote = marketHours.state === "WAITING_FOR_QUOTE"
       ? this.lastLiveQuotes.get(state.symbol)
       : undefined;
-    const sourceQuote = lastLiveQuote ?? simQuote;
+    const sourceQuote = lastLiveQuote ?? (
+      simulated ? simQuote : { ...simQuote, changePct: null }
+    );
     const marketStatus = marketHours.venue === "Schedule unavailable"
       ? "UNKNOWN"
       : marketHours.isOpen ? "OPEN" : "CLOSED";
@@ -445,6 +447,7 @@ class Hub {
     providerTimestamp: number | null,
     fetchedAt: number,
     fallbackUsed: boolean,
+    changePct: number | null,
   ): void {
     const quote = state.sim.getQuote();
     const hours = marketHoursForSymbol(state.symbol, fetchedAt, providerTimestamp ?? 0);
@@ -456,7 +459,7 @@ class Hub {
       current_price: quote.mid,
       bid: quote.bid,
       ask: quote.ask,
-      change_pct: quote.changePct,
+      change_pct: changePct,
       provider,
       provider_timestamp: providerTimestamp,
       fetched_at: fetchedAt,
@@ -713,13 +716,19 @@ class Hub {
 
     const rebasedIntervals = state.sim.setPrice(price, volume);
     const quote = state.sim.getQuote();
-    this.lastLiveQuotes.set(normalizedSymbol, { ...quote, time: providerTimestamp ?? 0 });
+    const changePct = metadata?.changePct ?? null;
+    this.lastLiveQuotes.set(normalizedSymbol, {
+      ...quote,
+      time: providerTimestamp ?? 0,
+      changePct,
+    });
     this.recordMarketData(
       state,
       metadata?.provider ?? getMarketDataMode(),
       providerTimestamp,
       fetchedAt,
       metadata?.fallbackUsed ?? false,
+      changePct,
     );
     for (const interval of rebasedIntervals) {
       this.broadcast({
@@ -864,7 +873,7 @@ class Hub {
     }
     const { updatedIntervals } = state.sim.tick();
     if (getMarketDataMode() === "simulation") {
-      this.recordMarketData(state, "simulation", null, now, false);
+      this.recordMarketData(state, "simulation", null, now, false, state.sim.getQuote().changePct);
     }
     const quote = this.quoteFor(state);
     this.broadcast({ kind: "quote", quote });

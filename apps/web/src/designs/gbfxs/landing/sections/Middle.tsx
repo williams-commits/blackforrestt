@@ -31,7 +31,7 @@ export function MoversSection({
   const movers = useMemo(
     () =>
       [...instruments]
-        .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct))
+        .sort((a, b) => Math.abs(b.changePct ?? 0) - Math.abs(a.changePct ?? 0))
         .slice(0, 8),
     [instruments],
   );
@@ -54,7 +54,9 @@ export function MoversSection({
           {movers.map((instrument) => {
             const hasPrice = hasUsableMarketPrice(instrument.marketData);
             const unavailable = isMarketDataUnavailable(instrument.marketData.data_status);
-            const up = hasPrice && instrument.changePct >= 0;
+            const changePct = instrument.changePct;
+            const hasChange = hasPrice && changePct != null;
+            const up = hasChange && changePct >= 0;
             return (
               <MarketAssetLink
                 key={instrument.symbol}
@@ -79,18 +81,20 @@ export function MoversSection({
                       <MarketDataStatusBadge record={instrument.marketData} />
                     </div>
                   </div>
-                  <Sparkline
-                    symbol={instrument.symbol}
-                    changePct={instrument.changePct}
-                    width={72}
-                    height={26}
-                    className="opacity-80 transition-opacity group-hover:opacity-100"
-                  />
+                  {hasChange ? (
+                    <Sparkline
+                      symbol={instrument.symbol}
+                      changePct={changePct}
+                      width={72}
+                      height={26}
+                      className="opacity-80 transition-opacity group-hover:opacity-100"
+                    />
+                  ) : null}
                 </div>
                 <div className="mt-6 flex items-end justify-between border-t border-white/5 pt-5">
                   <div>
-                    <div className={`text-xl font-semibold tracking-[-0.03em] tnum ${up ? "ag-up" : "ag-down"}`}>
-                      {hasPrice ? `${up ? "+" : ""}${instrument.changePct.toFixed(2)}%` : "—"}
+                    <div className={`text-xl font-semibold tracking-[-0.03em] tnum ${hasChange ? (up ? "ag-up" : "ag-down") : "text-[#75757b]"}`}>
+                      {hasChange ? `${up ? "+" : ""}${changePct.toFixed(2)}%` : "—"}
                     </div>
                     <div className="mt-1.5 text-[8px] font-semibold uppercase tracking-[0.16em] text-[#75757b]">
                       {content.metric}

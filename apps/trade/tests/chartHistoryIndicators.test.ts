@@ -22,12 +22,30 @@ import { FEED_SYMBOL_MAP } from "../src/server/engine/symbolMap.js";
 import {
   freshestCandleQuote,
   isFreshSnapshotTimestamp,
+  percentChangeFromReference,
+  RollingChangeTracker,
   snapshotCandleSymbolsFor,
   snapshotQuoteSymbolsFor,
 } from "../src/server/engine/feedClient.js";
 import { translateSymbol } from "../src/server/engine/genericFeed.js";
 import { tradingViewIntervalFor, tradingViewSymbolFor } from "../src/lib/tradingViewSymbols.js";
 import { ForexSimulator } from "../src/server/engine/forexSimulator.js";
+
+test("rolling 24-hour change stays unavailable until a provider baseline exists", () => {
+  const tracker = new RollingChangeTracker();
+  const start = 1_800_000_000_000;
+
+  assert.equal(percentChangeFromReference(110, 100), 10);
+  assert.equal(percentChangeFromReference(110, 0), null);
+  assert.equal(tracker.update("BTCUSD", 100, start), null);
+  assert.equal(tracker.update("ETHUSD", 50, start), null);
+  assert.equal(tracker.update("BTCUSD", 105, start + 60 * 60_000), null);
+  assert.equal(tracker.update("BTCUSD", 110, start + 24 * 60 * 60_000), 10);
+  assert.equal(
+    tracker.update("BTCUSD", 110, start + 25 * 60 * 60_000),
+    (110 - 105) / 105 * 100,
+  );
+});
 
 test("TradingView symbols map known terminal instruments to chartable markets", () => {
   assert.equal(tradingViewSymbolFor("AUDCAD", "FOREX"), "OANDA:AUDCAD");
@@ -43,6 +61,7 @@ test("TradingView symbols map known terminal instruments to chartable markets", 
   assert.equal(tradingViewSymbolFor("WEATUSD", "COMMODITY"), "AMEX:WEAT");
   assert.equal(tradingViewSymbolFor("SOYBUSD", "COMMODITY"), "AMEX:SOYB");
   assert.equal(tradingViewSymbolFor("POLUSD", "CRYPTO"), "BINANCE:POLUSDT");
+  assert.equal(tradingViewSymbolFor("TONUSD", "CRYPTO"), "KRAKEN:TONUSDT");
   assert.equal(tradingViewSymbolFor("NGUSD", "COMMODITY"), "OANDA:NATGASUSD");
   assert.equal(tradingViewSymbolFor("HGUSD", "COMMODITY"), "OANDA:XCUUSD");
   assert.equal(tradingViewSymbolFor("JPN225", "INDEX"), "OANDA:JP225USD");
@@ -52,6 +71,9 @@ test("TradingView symbols map known terminal instruments to chartable markets", 
   assert.equal(tradingViewSymbolFor("NAS100", "INDEX"), "OANDA:NAS100USD");
   assert.equal(tradingViewSymbolFor("US30", "INDEX"), "OANDA:US30USD");
   assert.equal(tradingViewSymbolFor("JPM", "STOCK"), "NYSE:JPM");
+  assert.equal(tradingViewSymbolFor("FRA40", "INDEX"), "OANDA:FR40EUR");
+  assert.equal(tradingViewSymbolFor("WTIUSD", "COMMODITY"), "OANDA:WTICOUSD");
+  assert.equal(tradingViewSymbolFor("XBRUSD", "COMMODITY"), "OANDA:BCOUSD");
   assert.equal(tradingViewSymbolFor("UNKNOWN", "FOREX"), null);
 });
 
@@ -96,6 +118,8 @@ test("public AI equities are wired through every market-data adapter", () => {
   }
 
   assert.equal(tradingViewSymbolFor("ANT", "STOCK"), "NASDAQ:ANT");
+  assert.equal(tradingViewSymbolFor("VRT", "STOCK"), "NYSE:VRT");
+  assert.equal(tradingViewSymbolFor("ANET", "STOCK"), "NYSE:ANET");
   assert.deepEqual(
     snapshotQuoteSymbolsFor(symbols),
     symbols,
@@ -115,7 +139,7 @@ test("new instruments use the intended provider tickers", () => {
   assert.equal(FEED_SYMBOL_MAP.LTCUSD?.feedSymbol, "BINANCE:LTCUSDT");
   assert.equal(FEED_SYMBOL_MAP.XRPUSD?.feedSymbol, "BINANCE:XRPUSDT");
   assert.equal(FEED_SYMBOL_MAP.UNIUSD?.feedSymbol, "BINANCE:UNIUSDT");
-  assert.equal(FEED_SYMBOL_MAP.WTIUSD?.feedSymbol, "OANDA:WTI_USD");
+  assert.equal(FEED_SYMBOL_MAP.WTIUSD?.feedSymbol, "OANDA:WTICO_USD");
   assert.equal(FEED_SYMBOL_MAP.AMZN?.feedSymbol, "AMZN");
   assert.equal(FEED_SYMBOL_MAP.CORNUSD?.feedSymbol, "CORN");
   assert.deepEqual(translateSymbol("CORNUSD", "tickerlayer"), {
@@ -145,10 +169,10 @@ test("Finnhub snapshots include listed commodity funds that are not categorized 
   );
 });
 
-test("Finnhub quote snapshots are limited to stock and ETF-compatible symbols", () => {
+test("Finnhub quote snapshots exclude direct OANDA indices", () => {
   assert.deepEqual(
     snapshotQuoteSymbolsFor(["XRPUSD", "WTIUSD", "UNIUSD", "EURUSD", "US30", "NAS100", "CORNUSD", "VIX"]),
-    ["US30", "NAS100", "CORNUSD"],
+    ["CORNUSD"],
   );
 });
 

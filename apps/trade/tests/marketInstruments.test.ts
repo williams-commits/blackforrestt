@@ -13,7 +13,7 @@ import { tradingViewSymbolFor } from "../src/lib/tradingViewSymbols.js";
 const CRYPTO_PAIRS: Record<string, string> = {
   BNBUSD: "BINANCE:BNBUSDT",
   TRXUSD: "BINANCE:TRXUSDT",
-  TONUSD: "BINANCE:TONUSDT",
+  TONUSD: "KRAKEN:TONUSDT",
   SHIBUSD: "BINANCE:SHIBUSDT",
   XLMUSD: "BINANCE:XLMUSDT",
   ETCUSD: "BINANCE:ETCUSDT",
@@ -68,6 +68,9 @@ test("new crypto instruments use verified feed pairs and chart symbols", () => {
 
 test("direct index and commodity instruments retain native symbols", () => {
   const expected = {
+    US30: { feed: "OANDA:US30_USD", av: "DIA", chart: "OANDA:US30USD" },
+    NAS100: { feed: "OANDA:NAS100_USD", av: "QQQ", chart: "OANDA:NAS100USD" },
+    SPX500: { feed: "OANDA:SPX500_USD", av: "SPY", chart: "OANDA:SPX500USD" },
     US2000: { feed: "OANDA:US2000_USD", av: "RUT", chart: "OANDA:US2000USD" },
     VIX: { feed: "CBOE:VIX", av: "VIX", chart: "CBOE:VIX" },
     WHEATUSD: { feed: "OANDA:WHEAT_USD", av: "WHEAT", chart: "OANDA:WHEATUSD" },
@@ -79,6 +82,16 @@ test("direct index and commodity instruments retain native symbols", () => {
     assert.equal(AV_SYMBOL_MAP[symbol]?.feedSymbol, entries.av);
     assert.equal(tradingViewSymbolFor(symbol, FEED_SYMBOL_MAP[symbol]!.category), entries.chart);
   }
+
+  assert.equal(FEED_SYMBOL_MAP.FRA40?.feedSymbol, "OANDA:FR40_EUR");
+  assert.equal(FEED_SYMBOL_MAP.WTIUSD?.feedSymbol, "OANDA:WTICO_USD");
+  assert.equal(FEED_SYMBOL_MAP.XBRUSD?.feedSymbol, "OANDA:BCO_USD");
+  assert.equal(FEED_SYMBOL_MAP.TONUSD?.feedSymbol, "KRAKEN:TONUSDT");
+  assert.equal(tradingViewSymbolFor("FRA40", "INDEX"), "OANDA:FR40EUR");
+  assert.equal(tradingViewSymbolFor("WTIUSD", "COMMODITY"), "OANDA:WTICOUSD");
+  assert.equal(tradingViewSymbolFor("XBRUSD", "COMMODITY"), "OANDA:BCOUSD");
+  assert.equal(tradingViewSymbolFor("VRT", "STOCK"), "NYSE:VRT");
+  assert.equal(tradingViewSymbolFor("ANET", "STOCK"), "NYSE:ANET");
 });
 
 test("Alpha Vantage daily index prices use the close and retain the source date", () => {

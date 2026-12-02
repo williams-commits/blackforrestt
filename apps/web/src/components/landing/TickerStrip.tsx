@@ -39,7 +39,9 @@ export function TickerStrip({
           <ul key={copy} className="ag-ticker-row" aria-hidden={copy === 1 || undefined}>
             {row.map((instrument) => {
               const hasPrice = hasUsableMarketPrice(instrument.marketData);
-              const up = hasPrice && instrument.changePct >= 0;
+              const changePct = instrument.changePct;
+              const hasChange = hasPrice && changePct != null;
+              const up = hasChange && changePct >= 0;
               const unavailable = isMarketDataUnavailable(instrument.marketData.data_status);
               return (
                 <li key={instrument.symbol}>
@@ -58,8 +60,8 @@ export function TickerStrip({
                     <span className="font-semibold">{instrument.symbol}</span>
                     <span className="tnum">{formatPrice(hasPrice ? instrument.mid : 0, instrument.digits)}</span>
                     <MarketDataStatusBadge record={instrument.marketData} />
-                    <span className={`tnum font-semibold ${hasPrice ? (up ? "ag-up" : "ag-down") : ""}`}>
-                      {hasPrice ? formatChange(instrument.changePct) : "—"}
+                    <span className={`tnum font-semibold ${hasChange ? (up ? "ag-up" : "ag-down") : ""}`}>
+                      {hasChange ? formatChange(changePct) : "—"}
                     </span>
                   </MarketAssetLink>
                 </li>

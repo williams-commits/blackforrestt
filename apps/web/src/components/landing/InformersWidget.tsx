@@ -47,15 +47,17 @@ export function InformersWidget({ domain }: InformersWidgetProps) {
           <div className="flex items-center gap-6 whitespace-nowrap">
             {instruments.map((i) => {
               const hasPrice = hasUsableMarketPrice(i.marketData);
-              const up = hasPrice && i.changePct >= 0;
+              const changePct = i.changePct;
+              const hasChange = hasPrice && changePct != null;
+              const up = hasChange && changePct >= 0;
               return (
                 <div key={i.symbol} className="flex items-baseline gap-2">
                   <span className="flex items-center"><InstrumentIcon symbol={i.symbol} size={16} /></span>
                   <span className="text-sm font-semibold text-text">{i.symbol}</span>
                   <MarketDataStatusBadge record={i.marketData} />
                   <span className="text-sm tnum text-text">{formatPrice(hasPrice ? i.mid : 0, i.digits)}</span>
-                  <span className={`text-xs tnum ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
-                    {hasPrice ? formatChange(i.changePct) : "—"}
+                  <span className={`text-xs tnum ${hasChange ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
+                    {hasChange ? formatChange(changePct) : "—"}
                   </span>
                 </div>
               );
@@ -83,7 +85,9 @@ export function InformersWidget({ domain }: InformersWidgetProps) {
             <tbody>
               {instruments.map((i) => {
                 const hasPrice = hasUsableMarketPrice(i.marketData);
-                const up = hasPrice && i.changePct >= 0;
+                const changePct = i.changePct;
+                const hasChange = hasPrice && changePct != null;
+                const up = hasChange && changePct >= 0;
                 return (
                   <tr key={i.symbol} className="border-t border-border">
                     <td className="px-4 py-2">
@@ -96,8 +100,8 @@ export function InformersWidget({ domain }: InformersWidgetProps) {
                     </td>
                     <td className="px-4 py-2 text-right text-sm tnum text-down">{formatPrice(hasPrice ? i.bid : 0, i.digits)}</td>
                     <td className="px-4 py-2 text-right text-sm tnum text-up">{formatPrice(hasPrice ? i.ask : 0, i.digits)}</td>
-                    <td className={`px-4 py-2 text-right text-sm tnum ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
-                      {hasPrice ? formatChange(i.changePct) : "—"}
+                    <td className={`px-4 py-2 text-right text-sm tnum ${hasChange ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
+                      {hasChange ? formatChange(changePct) : "—"}
                     </td>
                   </tr>
                 );

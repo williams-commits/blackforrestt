@@ -240,8 +240,9 @@ export function TradePanel({
         ? " · delayed"
         : "";
   const hasQuotePrice = quoteDataAvailable;
-  const changePct = currentQuote?.changePct ?? instrument.changePct;
-  const changeIsPositive = changePct >= 0;
+  const changePct = currentQuote ? currentQuote.changePct : instrument.changePct;
+  const changeIsPositive = changePct != null && changePct >= 0;
+  const changePeriod = instrument.category === "STOCK" ? "today" : "24h";
   const spread = ask - bid;
 
   const vol = Number(volume);
@@ -555,9 +556,13 @@ export function TradePanel({
             <span className="truncate">{quoteStateLabel}</span>
           </span>
           <span className={`shrink-0 text-(length:--term-text-2xs) font-medium tabular-nums ${
-            hasQuotePrice ? (changeIsPositive ? "text-up" : "text-down") : "text-text-faint"
+            hasQuotePrice && changePct != null
+              ? (changeIsPositive ? "text-up" : "text-down")
+              : "text-text-faint"
           }`}>
-            {hasQuotePrice ? `${changeIsPositive ? "+" : ""}${changePct.toFixed(2)}% 24h` : "24h change unavailable"}
+            {hasQuotePrice && changePct != null
+              ? `${changeIsPositive ? "+" : ""}${changePct.toFixed(2)}% ${changePeriod}`
+              : `${changePeriod} change unavailable`}
           </span>
         </div>
 

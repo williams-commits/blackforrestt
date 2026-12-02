@@ -140,7 +140,9 @@ export function MarketsSection({
             {filtered.map((instrument) => {
               const hasPrice = hasUsableMarketPrice(instrument.marketData);
               const unavailable = isMarketDataUnavailable(instrument.marketData.data_status);
-              const up = hasPrice && instrument.changePct >= 0;
+              const changePct = instrument.changePct;
+              const hasChange = hasPrice && changePct != null;
+              const up = hasChange && changePct >= 0;
               return (
                 <MarketAssetLink
                   key={instrument.symbol}
@@ -172,8 +174,8 @@ export function MarketsSection({
                     </span>
                     <span className="mt-0.5 flex items-center justify-end gap-1.5 text-[11px]">
                       <span className="text-[#75757b]">{content.today}</span>
-                      <span className={`font-semibold tnum ${hasPrice ? (up ? "ag-up" : "ag-down") : "text-[#75757b]"}`}>
-                        {hasPrice ? `${up ? "+" : ""}${instrument.changePct.toFixed(2)}%` : "—"}
+                      <span className={`font-semibold tnum ${hasChange ? (up ? "ag-up" : "ag-down") : "text-[#75757b]"}`}>
+                        {hasChange ? `${up ? "+" : ""}${changePct.toFixed(2)}%` : "—"}
                       </span>
                     </span>
                   </span>

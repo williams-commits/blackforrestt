@@ -19,7 +19,7 @@ interface Signal {
   entry: number;
   stop: number;
   target: number;
-  changePct: number;
+  changePct: number | null;
   marketData: MarketDataRecord;
   historySource: "simulated";
 }
@@ -102,7 +102,9 @@ function SignalCard({ signal: s }: { signal: Signal }) {
           <MarketDataStatusBadge record={s.marketData} />
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-[11px] text-text-faint">{s.changePct >= 0 ? "+" : ""}{s.changePct.toFixed(2)}{t("today")}</span>
+          <span className="text-[11px] text-text-faint">
+            {s.changePct == null ? "—" : `${s.changePct >= 0 ? "+" : ""}${s.changePct.toFixed(2)}${t("today")}`}
+          </span>
         </div>
       </div>
 

@@ -39,7 +39,9 @@ export function LivePricePanel({
   if (!activeInstrument) return null;
 
   const hasPrice = hasUsableMarketPrice(activeInstrument.marketData);
-  const up = hasPrice && activeInstrument.changePct >= 0;
+  const changePct = activeInstrument.changePct;
+  const hasChange = hasPrice && changePct != null;
+  const up = hasChange && changePct >= 0;
   const spread = hasPrice ? activeInstrument.ask - activeInstrument.bid : 0;
 
   return (
@@ -74,11 +76,11 @@ export function LivePricePanel({
           <div className="font-mono text-[2.6rem] font-bold leading-none tracking-[-0.02em] tnum text-[#f1f3ef]">
             {hasPrice ? fmtPrice(activeInstrument.mid, activeInstrument.digits) : "—"}
           </div>
-          <div className={`mt-3 text-sm font-semibold tnum ${hasPrice ? (up ? "ag-up" : "ag-down") : "text-[#75757b]"}`}>
-            {hasPrice ? `${up ? "▲" : "▼"} ${Math.abs(activeInstrument.changePct).toFixed(2)}%` : "—"}
+          <div className={`mt-3 text-sm font-semibold tnum ${hasChange ? (up ? "ag-up" : "ag-down") : "text-[#75757b]"}`}>
+            {hasChange ? `${up ? "▲" : "▼"} ${Math.abs(changePct).toFixed(2)}%` : "—"}
           </div>
         </div>
-        {hasPrice ? <Sparkline symbol={activeInstrument.symbol} changePct={activeInstrument.changePct} width={128} height={52} /> : null}
+        {hasChange ? <Sparkline symbol={activeInstrument.symbol} changePct={changePct} width={128} height={52} /> : null}
       </div>
 
       <dl className="mt-7 grid grid-cols-4 divide-x divide-white/10 border-t border-white/10 pt-5">

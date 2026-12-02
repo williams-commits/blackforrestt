@@ -33,8 +33,12 @@ import type { Candle } from "./types";
 const FINNHUB_WS_URL = "wss://ws.finnhub.io";
 const FINNHUB_REST_URL = "https://finnhub.io/api/v1/quote";
 const SNAPSHOT_INTERVAL_MS = 30_000;
+const SNAPSHOT_REFERENCE_REFRESH_MS = 12 * 60 * 60_000;
 const MAX_SNAPSHOT_AGE_MS = 5 * 60_000;
 const MAX_SNAPSHOT_FUTURE_SKEW_MS = 5_000;
+const CHANGE_PERIOD_MS = 24 * 60 * 60_000;
+const CHANGE_SAMPLE_INTERVAL_MS = 60_000;
+const CHANGE_BASELINE_TOLERANCE_MS = 2 * CHANGE_SAMPLE_INTERVAL_MS;
 
 export function snapshotQuoteSymbolsFor(symbols: readonly string[]): string[] {
   return symbols.filter((symbol) => {
@@ -94,6 +98,60 @@ export interface PriceUpdateMetadata {
   source: "websocket_trade" | "rest_quote" | "rest_candle";
   fetchedAt: number;
   fallbackUsed: boolean;
+  changePct?: number | null;
+}
+
+export function percentChangeFromReference(price: number, reference: number): number | null {
+  if (
+    !Number.isFinite(price) || price <= 0 ||
+    !Number.isFinite(reference) || reference <= 0
+  ) return null;
+  return ((price - reference) / reference) * 100;
+}
+
+interface PriceSample {
+  timestamp: number;
+  price: number;
+}
+
+interface PreviousCloseReference {
+  timestamp: number;
+  price: number;
+}
+
+export class RollingChangeTracker {
+  private readonly samplesBySymbol = new Map<string, PriceSample[]>();
+
+  update(symbol: string, price: number, timestamp: number): number | null {
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(timestamp) || timestamp <= 0) {
+      return null;
+    }
+
+    const samples = this.samplesBySymbol.get(symbol) ?? [];
+    const latest = samples.at(-1);
+    if (latest && timestamp < latest.timestamp) return null;
+    if (latest && timestamp - latest.timestamp < CHANGE_SAMPLE_INTERVAL_MS) {
+      latest.timestamp = timestamp;
+      latest.price = price;
+    } else if (!latest || timestamp > latest.timestamp) {
+      samples.push({ timestamp, price });
+    }
+
+    const cutoff = timestamp - CHANGE_PERIOD_MS;
+    const firstRetained = samples.findIndex(
+      (sample) => sample.timestamp >= cutoff - CHANGE_BASELINE_TOLERANCE_MS,
+    );
+    if (firstRetained > 0) samples.splice(0, firstRetained);
+    this.samplesBySymbol.set(symbol, samples);
+
+    let baseline: PriceSample | undefined;
+    for (const sample of samples) {
+      if (sample.timestamp > cutoff) break;
+      baseline = sample;
+    }
+    if (!baseline || cutoff - baseline.timestamp > CHANGE_BASELINE_TOLERANCE_MS) return null;
+    return percentChangeFromReference(price, baseline.price);
+  }
 }
 
 export type PriceCallback = (
@@ -127,9 +185,12 @@ export class FeedClient {
   private readonly lastTimestampBySymbol = new Map<string, number>();
   private readonly lastWebSocketTradeAt = new Map<string, number>();
   private readonly lastSnapshotQuoteAt = new Map<string, number>();
+  private readonly lastSnapshotReferenceAt = new Map<string, number>();
   private readonly lastSnapshotAttemptAt = new Map<string, number>();
   private readonly snapshotFailures = new Set<string>();
   private readonly snapshotCandleFailures = new Set<string>();
+  private readonly previousCloseBySymbol = new Map<string, PreviousCloseReference>();
+  private readonly rollingChange = new RollingChangeTracker();
   private snapshotSymbols: string[] = [];
   private snapshotCandleSymbols: string[] = [];
   private snapshotTimer: NodeJS.Timeout | null = null;
@@ -301,6 +362,7 @@ export class FeedClient {
             source: "websocket_trade",
             fetchedAt: Date.now(),
             fallbackUsed: false,
+            changePct: this.changePctFor(symbol, trade.price, trade.timestamp),
           });
         }
       } catch {
@@ -338,8 +400,15 @@ export class FeedClient {
         const now = Date.now();
         const lastTradeAt = this.lastWebSocketTradeAt.get(symbol) ?? 0;
         const lastAttemptAt = this.lastSnapshotAttemptAt.get(symbol) ?? 0;
+        const hasRecentTrade = now - lastTradeAt < SNAPSHOT_INTERVAL_MS;
+        const referenceRefreshDue =
+          now - (this.lastSnapshotReferenceAt.get(symbol) ?? 0) >= SNAPSHOT_REFERENCE_REFRESH_MS &&
+          marketHoursForSymbol(symbol, now, 0).isOpen;
+        const priceSnapshotDue =
+          !hasRecentTrade &&
+          now - (this.lastSnapshotQuoteAt.get(symbol) ?? 0) >= SNAPSHOT_INTERVAL_MS;
         if (
-          now - lastTradeAt < SNAPSHOT_INTERVAL_MS ||
+          (!referenceRefreshDue && !priceSnapshotDue) ||
           now - lastAttemptAt < SNAPSHOT_INTERVAL_MS
         ) continue;
         this.lastSnapshotAttemptAt.set(symbol, now);
@@ -350,7 +419,7 @@ export class FeedClient {
             cache: "no-store",
           }, { timeoutMs: 8_000, circuitKey: "quote" });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const quote = await response.json() as { c?: unknown; t?: unknown };
+          const quote = await response.json() as { c?: unknown; pc?: unknown; t?: unknown };
           if (
             typeof quote.c !== "number" || !Number.isFinite(quote.c) || quote.c <= 0 ||
             typeof quote.t !== "number" || !Number.isFinite(quote.t) || quote.t <= 0
@@ -366,13 +435,20 @@ export class FeedClient {
           this.snapshotFailures.delete(symbol);
           this.snapshotCandleFailures.delete(symbol);
           this.lastSnapshotQuoteAt.set(symbol, fetchedAt);
+          this.lastSnapshotReferenceAt.set(symbol, fetchedAt);
+          if (typeof quote.pc === "number" && Number.isFinite(quote.pc) && quote.pc > 0) {
+            this.previousCloseBySymbol.set(symbol, { price: quote.pc, timestamp });
+          }
           this.requestsSucceeded += 1;
-          this.onPrice(symbol, quote.c, undefined, timestamp, {
-            provider: "finnhub",
-            source: "rest_quote",
-            fetchedAt,
-            fallbackUsed: false,
-          });
+          if (!hasRecentTrade) {
+            this.onPrice(symbol, quote.c, undefined, timestamp, {
+              provider: "finnhub",
+              source: "rest_quote",
+              fetchedAt,
+              fallbackUsed: false,
+              changePct: this.changePctFor(symbol, quote.c, timestamp),
+            });
+          }
         } catch (error) {
           this.requestsFailed += 1;
           if (error instanceof Error && error.message.includes("429")) this.rateLimitErrors += 1;
@@ -428,6 +504,7 @@ export class FeedClient {
             source: "rest_candle",
             fetchedAt,
             fallbackUsed: true,
+            changePct: this.changePctFor(symbol, quote.price, quote.timestamp),
           });
         } catch (error) {
           this.requestsFailed += 1;
@@ -438,10 +515,24 @@ export class FeedClient {
           console.warn(`📡 Finnhub candle snapshot failed for ${symbol}: ${message}`);
           continue;
         }
+
       }
     } finally {
       this.snapshotCandlePollRunning = false;
     }
+  }
+
+  private changePctFor(symbol: string, price: number, timestamp: number): number | null {
+    const rollingChangePct = this.rollingChange.update(symbol, price, timestamp);
+    const previousClose = this.previousCloseBySymbol.get(symbol);
+    if (
+      previousClose &&
+      timestamp >= previousClose.timestamp &&
+      timestamp - previousClose.timestamp <= CHANGE_PERIOD_MS
+    ) {
+      return percentChangeFromReference(price, previousClose.price);
+    }
+    return rollingChangePct;
   }
 
   private scheduleReconnect(): void {

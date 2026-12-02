@@ -21,7 +21,7 @@ interface RawSignal {
   entry: number;
   stop: number;
   target: number;
-  changePct: number;
+  changePct: number | null;
   marketData: MarketDataRecord;
   historySource: "simulated";
 }
@@ -117,7 +117,10 @@ export async function GET() {
 
   // Rank: high confidence first, then by absolute daily move.
   const order = { high: 0, medium: 1, low: 2 };
-  signals.sort((a, b) => order[a.confidence] - order[b.confidence] || Math.abs(b.changePct) - Math.abs(a.changePct));
+  signals.sort((a, b) =>
+    order[a.confidence] - order[b.confidence] ||
+    Math.abs(b.changePct ?? 0) - Math.abs(a.changePct ?? 0),
+  );
 
   return NextResponse.json({
     signals,

@@ -24,7 +24,7 @@ export interface Quote {
   open24h: number;
   high24h: number;
   low24h: number;
-  changePct: number;
+  changePct: number | null;
 }
 
 export type InstrumentCategory = "FOREX" | "COMMODITY" | "INDEX" | "CRYPTO" | "STOCK";
@@ -76,7 +76,7 @@ export interface InstrumentView {
   bid: number;
   ask: number;
   mid: number;
-  changePct: number;
+  changePct: number | null;
   marketData: MarketDataRecord;
 }
 

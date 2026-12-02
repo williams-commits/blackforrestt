@@ -118,7 +118,11 @@ export function ChartPanel({
               <span className="text-sm font-bold leading-none tabular-nums text-text sm:text-base">
                 {fmtPrice(liveQuote.mid, instrument.digits)}
               </span>
-              {liveQuote.changePct !== 0 ? (
+              {liveQuote.changePct == null ? (
+                <span className="max-[379px]:hidden text-(length:--term-text-2xs) font-medium leading-none text-text-faint sm:inline">
+                  —
+                </span>
+              ) : liveQuote.changePct !== 0 ? (
                 <span className={`max-[379px]:hidden text-(length:--term-text-2xs) font-semibold leading-none tabular-nums sm:inline ${
                   liveQuote.changePct > 0 ? "text-up" : "text-down"
                 }`}>

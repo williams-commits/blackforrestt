@@ -141,7 +141,9 @@ export function TradingPlayground({ initial, content }: TradingPlaygroundProps) 
               <ul>
                 {g.items.map((inst) => {
                   const hasPrice = hasUsableMarketPrice(inst.marketData);
-                  const up = hasPrice && inst.changePct >= 0;
+                  const changePct = inst.changePct;
+                  const hasChange = hasPrice && changePct != null;
+                  const up = hasChange && changePct >= 0;
                   const unavailable = isMarketDataUnavailable(inst.marketData.data_status);
                   return (
                     <li key={inst.symbol}>
@@ -164,8 +166,8 @@ export function TradingPlayground({ initial, content }: TradingPlaygroundProps) 
                         <span className="tnum font-mono text-xs text-up text-right">
                           {formatPrice(hasPrice ? inst.ask : 0, inst.digits)}
                         </span>
-                        <span className={`tnum font-mono text-xs font-semibold text-right w-16 ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
-                          {hasPrice ? formatChange(inst.changePct) : "—"}
+                        <span className={`tnum font-mono text-xs font-semibold text-right w-16 ${hasChange ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
+                          {hasChange ? formatChange(changePct) : "—"}
                         </span>
                       </MarketAssetLink>
                     </li>

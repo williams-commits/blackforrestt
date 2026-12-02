@@ -14,7 +14,7 @@ interface AnalysisResponse {
   symbol: string;
   interval: string;
   price: number;
-  changePct: number;
+  changePct: number | null;
   indicators: { sma20: number | null; sma50: number | null; rsi14: number | null; atr14: number | null };
   levels: { support: number | null; resistance: number | null };
   bias: Bias;
@@ -162,7 +162,9 @@ export default function TechnicalPage() {
             <Section>
               <p>
                 {data.symbol} trades at <strong>{fmt(data.price, digits)}</strong>{" "}
-                ({data.changePct >= 0 ? "+" : ""}{data.changePct.toFixed(2)}% on the day). The {data.interval.toUpperCase()}{" "}
+                ({data.changePct == null
+                  ? "daily change unavailable"
+                  : `${data.changePct >= 0 ? "+" : ""}${data.changePct.toFixed(2)}% on the day`}). The {data.interval.toUpperCase()}{" "}
                 structure is <strong>{t(biasStyle.labelKey).toLowerCase()}</strong>: SMA(20) sits at {fmt(data.indicators.sma20, digits)}{" "}
                 and SMA(50) at {fmt(data.indicators.sma50, digits)}. RSI(14) reads {data.indicators.rsi14 != null ? data.indicators.rsi14.toFixed(1) : "—"}.
               </p>

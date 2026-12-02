@@ -446,7 +446,7 @@ class Hub {
       bid: marketData.bid ?? 0,
       ask: marketData.ask ?? 0,
       mid: marketData.current_price ?? 0,
-      changePct: marketData.change_pct ?? 0,
+      changePct: marketData.change_pct,
       time: marketData.provider_timestamp ??
         (marketData.provider === "simulation" ? marketData.fetched_at ?? simulatedQuote.time : 0),
       marketData,

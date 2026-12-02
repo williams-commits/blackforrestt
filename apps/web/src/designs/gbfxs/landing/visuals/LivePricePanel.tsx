@@ -7,6 +7,7 @@ import type { InstrumentView } from "@/lib/types";
 import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
 import { hasUsableMarketPrice, isMarketDataUnavailable } from "@/lib/marketDataFreshness";
 import { MarketAssetLink } from "@/components/landing/MarketAssetLink";
+import { fmtPrice } from "@/lib/format";
 
 /**
  * Hero right-hand module: the desk's live quote panel in a hairline frame —
@@ -71,7 +72,7 @@ export function LivePricePanel({
       <div className="mt-7 flex items-end justify-between gap-4">
         <div>
           <div className="font-mono text-[2.6rem] font-bold leading-none tracking-[-0.02em] tnum text-[#f1f3ef]">
-            {hasPrice ? activeInstrument.mid.toFixed(activeInstrument.digits) : "—"}
+            {hasPrice ? fmtPrice(activeInstrument.mid, activeInstrument.digits) : "—"}
           </div>
           <div className={`mt-3 text-sm font-semibold tnum ${hasPrice ? (up ? "ag-up" : "ag-down") : "text-[#75757b]"}`}>
             {hasPrice ? `${up ? "▲" : "▼"} ${Math.abs(activeInstrument.changePct).toFixed(2)}%` : "—"}
@@ -83,15 +84,15 @@ export function LivePricePanel({
       <dl className="mt-7 grid grid-cols-4 divide-x divide-white/10 border-t border-white/10 pt-5">
         <div className="pr-3">
           <dt className="text-[10px] uppercase tracking-widest text-[#75757b]">{labels.bid}</dt>
-          <dd className="mt-1 font-mono text-sm tnum text-[#a9a9ae]">{hasPrice ? activeInstrument.bid.toFixed(activeInstrument.digits) : "—"}</dd>
+          <dd className="mt-1 font-mono text-sm tnum text-[#a9a9ae]">{hasPrice ? fmtPrice(activeInstrument.bid, activeInstrument.digits) : "—"}</dd>
         </div>
         <div className="px-3">
           <dt className="text-[10px] uppercase tracking-widest text-[#75757b]">{labels.ask}</dt>
-          <dd className="mt-1 font-mono text-sm tnum text-[#a9a9ae]">{hasPrice ? activeInstrument.ask.toFixed(activeInstrument.digits) : "—"}</dd>
+          <dd className="mt-1 font-mono text-sm tnum text-[#a9a9ae]">{hasPrice ? fmtPrice(activeInstrument.ask, activeInstrument.digits) : "—"}</dd>
         </div>
         <div className="px-3">
           <dt className="text-[10px] uppercase tracking-widest text-[#75757b]">{labels.spread}</dt>
-          <dd className="mt-1 font-mono text-sm tnum text-[#f0b90b]">{hasPrice ? spread.toFixed(activeInstrument.digits) : "—"}</dd>
+          <dd className="mt-1 font-mono text-sm tnum text-[#f0b90b]">{hasPrice ? fmtPrice(spread, activeInstrument.digits) : "—"}</dd>
         </div>
         <div className="flex items-center justify-end pl-3">
           <MarketAssetLink

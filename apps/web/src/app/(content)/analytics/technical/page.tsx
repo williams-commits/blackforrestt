@@ -179,7 +179,7 @@ export default function TechnicalPage() {
               <p>
                 <strong>Key levels:</strong> Immediate resistance is {fmt(data.levels.resistance, digits)} with support at{" "}
                 {fmt(data.levels.support, digits)}. A break of resistance targets further upside; losing support invalidates the
-                near-term structure. ATR(14) at {data.indicators.atr14 != null ? data.indicators.atr14.toFixed(5) : "—"} reflects current volatility.
+                near-term structure. ATR(14) at {fmt(data.indicators.atr14, 5)} reflects current volatility.
               </p>
             </Section>
           </div>

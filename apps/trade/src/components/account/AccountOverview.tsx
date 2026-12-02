@@ -184,14 +184,14 @@ export function AccountOverview({ user, metrics, wallets, openCount, depositUiEn
                       <div className="text-sm font-medium leading-none">{w.asset}</div>
                       {w.locked > 0 && (
                         <div className="mt-1 text-xs text-muted-foreground">
-                          <Tooltip text="Reserved for pending withdrawals and open positions.">{w.locked.toFixed(2)} locked</Tooltip>
+                          <Tooltip text="Reserved for pending withdrawals and open positions.">{money(w.locked)} locked</Tooltip>
                         </div>
                       )}
                     </div>
                   </div>
                   <div className="whitespace-nowrap text-right text-sm font-medium tabular-nums">
                     <Tooltip text="Free funds available to withdraw or trade.">
-                      <span>{w.free.toFixed(2)} <span className="font-normal text-muted-foreground">available</span></span>
+                      <span>{money(w.free)} <span className="font-normal text-muted-foreground">available</span></span>
                     </Tooltip>
                   </div>
                 </li>

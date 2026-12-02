@@ -4,6 +4,7 @@ import { useInstruments } from "@/components/landing/useInstruments";
 import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
 import type { InstrumentView } from "@/lib/types";
 import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
+import { fmtPrice } from "@/lib/format";
 
 export function ConvertioLivePrice({
   initial,
@@ -24,7 +25,7 @@ export function ConvertioLivePrice({
           {instrument.symbol}
         </span>
         <div style={{ fontFamily: "var(--cv-font-mono)", fontSize: "2rem", fontWeight: 500, color: "#fff", marginTop: 4 }}>
-          {hasPrice ? instrument.mid.toFixed(instrument.digits) : "—"}
+          {hasPrice ? fmtPrice(instrument.mid, instrument.digits) : "—"}
         </div>
         <div style={{ marginTop: 4 }}>
           <MarketDataStatusBadge record={instrument.marketData} />
@@ -46,7 +47,7 @@ export function ConvertioLivePrice({
     return (
       <div style={{ marginLeft: "auto", textAlign: "right" }}>
         <div style={{ fontFamily: "var(--cv-font-mono)", fontSize: "0.8125rem", fontWeight: 500, color: "#fff" }}>
-          {hasPrice ? instrument.mid.toFixed(instrument.digits) : "—"}
+          {hasPrice ? fmtPrice(instrument.mid, instrument.digits) : "—"}
         </div>
         <div style={{
           fontFamily: "var(--cv-font-mono)", fontSize: "0.6875rem", fontWeight: 500,
@@ -62,7 +63,7 @@ export function ConvertioLivePrice({
   return (
     <div style={{ marginLeft: "auto", textAlign: "right" }}>
       <div style={{ fontFamily: "var(--cv-font-mono)", fontSize: "1rem", fontWeight: 500, color: "var(--cv-ink)" }}>
-        {hasPrice ? instrument.mid.toFixed(instrument.digits) : "—"}
+        {hasPrice ? fmtPrice(instrument.mid, instrument.digits) : "—"}
       </div>
       <div style={{
         fontFamily: "var(--cv-font-mono)",

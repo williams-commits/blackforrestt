@@ -14,6 +14,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Ban, Upload } from "lucide-react";
 import { IdentityTile } from "@/components/ui/Initial";
 import { MethodDetailsGrid } from "@/components/payments/MethodDetailsGrid";
 import { fmtDateTime } from "@/lib/dates";
+import { fmtAmount } from "@/lib/format";
 import { PAYMENT_PROOF_MAX_BYTES, compressProofImage, isHeicFile } from "@/lib/paymentProofs";
 import type { ServerMessage } from "@/lib/ws/client";
 
@@ -229,7 +230,7 @@ export function PaymentTimeline() {
             ? <ArrowDownToLine size={15} strokeWidth={2} aria-hidden />
             : <ArrowUpFromLine size={15} strokeWidth={2} aria-hidden />,
           tone: isCredit(r) ? "up" : "down",
-          title: `${paymentTypeLabel(r)} · ${r.asset} ${paymentAmount(r).toFixed(2)}`,
+          title: `${paymentTypeLabel(r)} · ${r.asset} ${fmtAmount(paymentAmount(r))}`,
           secondary: `${r.reason ?? r.methodLabel} · ${fmtDateTime(r.createdAt)}`,
         })}
         columns={[
@@ -241,7 +242,7 @@ export function PaymentTimeline() {
           ) },
           { key: "amount", label: "Amount", sortable: true, align: "right", render: (r) => (
             <span className={`font-semibold tabular-nums ${isCredit(r) ? "text-up" : "text-down"}`}>
-              {paymentAmount(r).toFixed(2)}
+              {fmtAmount(paymentAmount(r))}
             </span>
           ) },
           { key: "createdAt", label: "Created", sortable: true, align: "right", render: (r) => (
@@ -345,7 +346,7 @@ function PaymentDetailSheet({
             </IdentityTile>
             <div className="text-sm font-medium">{paymentTypeLabel(request)}</div>
             <div className="text-2xl font-semibold tabular-nums">
-              {paymentAmount(request).toFixed(2)} <span className="text-sm font-normal text-muted-foreground">{request.asset}</span>
+              {fmtAmount(paymentAmount(request))} <span className="text-sm font-normal text-muted-foreground">{request.asset}</span>
             </div>
             <RecordStatusChip tone={STATUS_TONES[request.status]}>{request.status.replaceAll("_", " ")}</RecordStatusChip>
           </div>

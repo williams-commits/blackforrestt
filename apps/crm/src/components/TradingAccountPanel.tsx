@@ -8,6 +8,7 @@ import { PlatformLinkPanel, PlatformUnlinkButton } from "@/components/PlatformLi
 import { Table, THead, TBody, TR, TH, TD } from "@/components/table";
 import { apiGet } from "@/lib/apiClient";
 import { queryKeys } from "@/lib/queryKeys";
+import { formatAmount, formatDecimal } from "@/lib/format";
 
 /**
  * Customer 360 — the CRM's live window into a linked customer's trading
@@ -76,7 +77,7 @@ export function useTradingContext(customerId: string) {
 }
 
 function usd(value: number): string {
-  return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return formatAmount(value);
 }
 
 /** ── Compact summary — the restrained right-rail card. ─────────────────── */
@@ -251,7 +252,7 @@ export function TradingAccountDetails({
       {context.positions.length > 0 ? (
         <div className="sm:col-span-3">
           <div className="mb-1 flex items-center justify-between"><p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-tertiary)" }}>Live positions</p><span className="badge badge-success">{context.positions.length} open</span></div>
-          <div className="overflow-x-auto"><Table><THead><TR><TH>Symbol</TH><TH>Side</TH><TH>Volume</TH><TH>Open</TH><TH>Mark</TH><TH>Net P/L</TH></TR></THead><TBody>{context.positions.map((position) => <TR key={position.id}><TD className="font-medium">{position.symbol}</TD><TD><span className={`badge ${position.side === "BUY" ? "badge-success" : "badge-error"}`}>{position.side}</span></TD><TD>{position.volume}</TD><TD>{position.openRate}</TD><TD>{position.currentRate}</TD><TD className={Number(position.netProfit) >= 0 ? "text-(--success)" : "text-(--error)"}>{Number(position.netProfit).toLocaleString(undefined, { maximumFractionDigits: 2 })}</TD></TR>)}</TBody></Table></div>
+          <div className="overflow-x-auto"><Table><THead><TR><TH>Symbol</TH><TH>Side</TH><TH>Volume</TH><TH>Open</TH><TH>Mark</TH><TH>Net P/L</TH></TR></THead><TBody>{context.positions.map((position) => <TR key={position.id}><TD className="font-medium">{position.symbol}</TD><TD><span className={`badge ${position.side === "BUY" ? "badge-success" : "badge-error"}`}>{position.side}</span></TD><TD>{formatDecimal(position.volume)}</TD><TD>{formatDecimal(position.openRate)}</TD><TD>{formatDecimal(position.currentRate)}</TD><TD className={Number(position.netProfit) >= 0 ? "text-(--success)" : "text-(--error)"}>{formatAmount(position.netProfit)}</TD></TR>)}</TBody></Table></div>
         </div>
       ) : null}
       <div className="card" style={{ padding: "var(--space-3)", background: "var(--bg-subtle)" }}>
@@ -264,8 +265,8 @@ export function TradingAccountDetails({
               <li key={wallet.asset} className="flex justify-between">
                 <span>{wallet.asset}</span>
                 <span style={{ color: "var(--text-secondary)" }}>
-                  {Number(wallet.free).toLocaleString()} free
-                  {Number(wallet.locked) > 0 ? ` · ${Number(wallet.locked).toLocaleString()} locked` : ""}
+                  {formatDecimal(wallet.free)} free
+                  {Number(wallet.locked) > 0 ? ` · ${formatDecimal(wallet.locked)} locked` : ""}
                 </span>
               </li>
             ))}
@@ -281,7 +282,7 @@ export function TradingAccountDetails({
                 <TR key={payment.id}>
                   <TD>{new Date(payment.createdAt).toLocaleDateString()}</TD>
                   <TD>{payment.type.toLowerCase()}</TD>
-                  <TD>{Number(payment.amount).toLocaleString()} {payment.asset}</TD>
+                  <TD>{formatDecimal(payment.amount)} {payment.asset}</TD>
                   <TD style={{ color: "var(--text-secondary)" }}>{payment.status.toLowerCase()}</TD>
                 </TR>
               ))}

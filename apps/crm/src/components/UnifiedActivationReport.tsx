@@ -6,6 +6,7 @@ import { Button, EmptyState, Section } from "@/components/ui";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiGet } from "@/lib/apiClient";
 import { cn } from "@/lib/utils";
+import { formatAmount, formatDecimal } from "@/lib/format";
 
 /**
  * Unified report — customer conversion → trading activation. The only
@@ -61,7 +62,7 @@ function Step({
             tone === "unavailable" ? "text-muted-foreground" : "text-foreground",
           )}
         >
-          {value}
+          {typeof value === "number" ? formatAmount(value, 0) : value}
         </span>
       </div>
       <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
@@ -158,11 +159,11 @@ export function UnifiedActivationReport() {
               <div className="flex flex-wrap gap-x-8 gap-y-2 pt-1">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Trading volume</p>
-                  <p className="mt-0.5 text-lg font-semibold tabular-nums">{trade.volumeLots ?? "0"} lots</p>
+                  <p className="mt-0.5 text-lg font-semibold tabular-nums">{formatDecimal(trade.volumeLots ?? "0")} lots</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Commission revenue</p>
-                  <p className="mt-0.5 text-lg font-semibold tabular-nums">${trade.commissionRevenue ?? "0"}</p>
+                  <p className="mt-0.5 text-lg font-semibold tabular-nums">${formatDecimal(trade.commissionRevenue ?? "0")}</p>
                 </div>
               </div>
             </>

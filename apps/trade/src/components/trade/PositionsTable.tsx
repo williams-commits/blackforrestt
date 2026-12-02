@@ -23,7 +23,7 @@ import { SimpleTabs as Tabs } from "@/components/ui/Tabs";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { SimpleDialog } from "@/components/ui/Dialog";
-import { fmtPrice, fmtNum } from "@/lib/format";
+import { fmtAmount, fmtPrice, fmtNum } from "@/lib/format";
 import { rowNavigate, SymbolLink } from "@/components/trade/SymbolLink";
 import type { InstrumentView, MarketDataRecord, PositionView } from "@/lib/types";
 import { formatNextMarketOpen } from "@/lib/marketHours";
@@ -106,7 +106,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
       const profit = result.netProfit ?? 0;
       toast.success(
         `${result.symbol ?? position.symbol} closed`,
-        `Position closed at the latest available mark. Realized P/L ${profit >= 0 ? "+" : "−"}${Math.abs(profit).toFixed(2)} USD.`,
+        `Position closed at the latest available mark. Realized P/L ${profit >= 0 ? "+" : "−"}${fmtAmount(Math.abs(profit))} USD.`,
       );
     } else {
       toast.error(

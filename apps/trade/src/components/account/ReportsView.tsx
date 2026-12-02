@@ -7,6 +7,7 @@ import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { CsvExportButton } from "@/components/ui/CsvExport";
 import { SymbolLink } from "@/components/trade/SymbolLink";
 import { fmtDateTime } from "@/lib/dates";
+import { fmtAmount } from "@/lib/format";
 import { DateInput } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -113,14 +114,14 @@ export function ReportsView({ rows, server }: { rows: ReportRow[]; server?: Repo
               <span className="flex min-w-0 flex-col">
                 <SymbolLink symbol={r.symbol} showIcon={false} />
                 <span className="truncate text-xs font-normal text-muted-foreground">
-                  {r.type} · {r.side} · {r.volume.toFixed(2)} lots
+                  {r.type} · {r.side} · {fmtAmount(r.volume)} lots
                 </span>
               </span>
             </span>
           ),
         })}
         columns={[
-          { key: "volume", label: "Volume", sortable: true, align: "right", render: (r) => r.volume.toFixed(2) },
+          { key: "volume", label: "Volume", sortable: true, align: "right", render: (r) => fmtAmount(r.volume) },
           { key: "swap", label: "Swap", align: "right", render: (r) => <span className="text-muted-foreground tabular-nums">{fmtSigned(r.swap)}</span> },
           { key: "commission", label: "Commission", align: "right", render: (r) => <span className="text-muted-foreground tabular-nums">{fmtSigned(-r.commission)}</span> },
           { key: "netProfit", label: "Net P&L", sortable: true, align: "right", render: (r) => (
@@ -228,7 +229,7 @@ export function ReportsView({ rows, server }: { rows: ReportRow[]; server?: Repo
           </div>
         )}
         renderDetailMeta={(r): RecordDetailMeta[] => [
-          { label: "Volume", value: `${r.volume.toFixed(2)} lots` },
+          { label: "Volume", value: `${fmtAmount(r.volume)} lots` },
           { label: "Swap", value: fmtSigned(r.swap) },
           { label: "Commission", value: fmtSigned(-r.commission) },
           { label: "Opened", value: fmtDateTime(r.openedAt) },
@@ -308,7 +309,7 @@ function ExtremCard({ title, row, positive, emptyLabel = "—" }: { title: strin
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-sm font-medium"><SymbolLink symbol={row.symbol} /></div>
-              <div className="text-xs text-muted-foreground">{row.side} · {row.volume.toFixed(2)} lots</div>
+              <div className="text-xs text-muted-foreground">{row.side} · {fmtAmount(row.volume)} lots</div>
             </div>
             <div className={`text-lg font-semibold tabular-nums ${positive ? "text-up" : "text-down"}`}>{fmtSigned(row.netProfit)}</div>
           </div>
@@ -323,4 +324,4 @@ function ExtremCard({ title, row, positive, emptyLabel = "—" }: { title: strin
   );
 }
 
-function fmtSigned(value: number): string { return `${value >= 0 ? "+" : ""}${value.toFixed(2)}`; }
+function fmtSigned(value: number): string { return `${value >= 0 ? "+" : ""}${fmtAmount(value)}`; }

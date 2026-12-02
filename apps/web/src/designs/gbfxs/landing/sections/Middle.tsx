@@ -11,6 +11,7 @@ import type { InstrumentView } from "@/lib/types";
 import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
 import { hasUsableMarketPrice, isMarketDataUnavailable } from "@/lib/marketDataFreshness";
 import { MarketAssetLink } from "@/components/landing/MarketAssetLink";
+import { fmtPrice } from "@/lib/format";
 
 /**
  * Movers — the discovery strip: the feed's biggest 24h moves as horizontal
@@ -97,7 +98,7 @@ export function MoversSection({
                   </div>
                   <div className="text-right">
                     <div className="font-mono text-xs font-semibold tnum text-[#f1f3ef]">
-                      {hasPrice ? instrument.mid.toFixed(instrument.digits) : "—"}
+                      {hasPrice ? fmtPrice(instrument.mid, instrument.digits) : "—"}
                     </div>
                     <div className="mt-0.5 text-[8px] font-semibold uppercase tracking-[0.16em] text-[#75757b]">
                       {content.last}

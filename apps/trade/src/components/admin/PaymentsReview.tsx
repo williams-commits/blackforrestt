@@ -24,6 +24,7 @@ import { fmtDateTime } from "@/lib/dates";
 import { createDeviceId } from "@/lib/device";
 import { SectionHeader } from "./SectionHeader";
 import { useAdminPersistentState } from "./useAdminPersistentState";
+import { fmtAmount } from "@/lib/format";
 
 export interface PaymentRequestRow {
   id: string;
@@ -197,7 +198,7 @@ export function PaymentsReview({
           ) },
           { key: "amount", label: "Amount", sortable: true, align: "right", render: (r) => (
             <span className={`font-semibold tabular-nums ${r.type === "DEPOSIT" ? "text-up" : "text-down"}`}>
-              {r.type === "DEPOSIT" ? "+" : "−"} {r.asset} {Number(r.amount).toFixed(2)}
+              {r.type === "DEPOSIT" ? "+" : "−"} {r.asset} {fmtAmount(Number(r.amount))}
             </span>
           ) },
         ]}
@@ -218,7 +219,7 @@ export function PaymentsReview({
             </IdentityTile>
             <div className="text-sm font-medium">{r.asset} {r.type === "DEPOSIT" ? "CREDIT" : "DEBIT"}</div>
             <div className={`text-2xl font-semibold tabular-nums ${r.type === "DEPOSIT" ? "text-up" : "text-down"}`}>
-              {r.type === "DEPOSIT" ? "+" : "−"} {r.asset} {Number(r.amount).toFixed(2)}
+              {r.type === "DEPOSIT" ? "+" : "−"} {r.asset} {fmtAmount(Number(r.amount))}
             </div>
             <RecordStatusChip tone={r.status === "PENDING" ? "warn" : r.status === "AWAITING_APPROVAL" ? "brand" : r.status === "APPROVED" ? "up" : "down"}>
               {r.status.replaceAll("_", " ")}

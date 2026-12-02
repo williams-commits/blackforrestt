@@ -6,6 +6,7 @@ import type { InstrumentView } from "@/lib/types";
 import { CsvExportButton } from "@/components/ui/CsvExport";
 
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
+import { fmtAmount, fmtPrice } from "@/lib/format";
 import { fmtDateTime } from "@/lib/dates";
 import { CandlestickChart } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -62,7 +63,7 @@ export function PositionHistory({ open, closed, instruments, fetchCap }: Props) 
   );
 
   const digits = (symbol: string) => instruments[symbol]?.digits ?? 5;
-  const fmt = (v: number, symbol: string) => v.toFixed(digits(symbol));
+  const fmt = (v: number, symbol: string) => fmtPrice(v, digits(symbol));
   const profitable = (r: PositionRow) => r.netProfit >= 0;
 
   const netTotal = rows.reduce((sum, r) => sum + r.netProfit, 0);
@@ -70,7 +71,7 @@ export function PositionHistory({ open, closed, instruments, fetchCap }: Props) 
 
   const csvRows = rows.map((r) => [
     r.symbol, r.type, r.side, r.volume.toFixed(2),
-    fmt(r.openRate, r.symbol), fmt(r.currentRate, r.symbol),
+    r.openRate.toFixed(digits(r.symbol)), r.currentRate.toFixed(digits(r.symbol)),
     r.netProfit.toFixed(2), r.status, fmtDateTime(r.openedAt), r.closedAt ? fmtDateTime(r.closedAt) : "",
   ]);
 
@@ -83,7 +84,7 @@ export function PositionHistory({ open, closed, instruments, fetchCap }: Props) 
         <>
           Net P/L{" "}
           <span className={`font-semibold ${netTotal >= 0 ? "text-up" : "text-down"}`}>
-            {netTotal >= 0 ? "+" : ""}{netTotal.toFixed(2)}
+            {netTotal >= 0 ? "+" : ""}{fmtAmount(netTotal)}
           </span>
           {capped && <span className="text-muted-foreground"> · showing latest {fetchCap}</span>}
         </>
@@ -98,14 +99,14 @@ export function PositionHistory({ open, closed, instruments, fetchCap }: Props) 
         icon: <InstrumentIcon symbol={r.symbol} size={20} />,
         tone: r.side === "BUY" ? "up" : "down",
         title: <SymbolLink symbol={r.symbol} showIcon={false} />,
-        secondary: <span>{r.type} · <span className={r.side === "BUY" ? "text-up" : "text-down"}>{r.side}</span> · {r.volume.toFixed(2)} lots</span>,
+        secondary: <span>{r.type} · <span className={r.side === "BUY" ? "text-up" : "text-down"}>{r.side}</span> · {fmtAmount(r.volume)} lots</span>,
       })}
       columns={[
         { key: "openRate", label: "Open", align: "right", render: (r) => fmt(r.openRate, r.symbol) },
         // { key: "currentRate", label: "Current/Close", align: "right", render: (r) => fmt(r.currentRate, r.symbol) },
         { key: "netProfit", label: "Net P/L", sortable: true, align: "right", render: (r) => (
           <span className={`font-semibold tabular-nums ${profitable(r) ? "text-up" : "text-down"}`}>
-            {profitable(r) ? "+" : ""}{r.netProfit.toFixed(2)}
+            {profitable(r) ? "+" : ""}{fmtAmount(r.netProfit)}
           </span>
         ) },
         { key: "status", label: "Status", render: (r) => (
@@ -161,17 +162,17 @@ export function PositionHistory({ open, closed, instruments, fetchCap }: Props) 
           </span>
           <div className="text-sm font-medium"><SymbolLink symbol={r.symbol} showIcon={false} /> · {r.side}</div>
           <div className={`text-2xl font-semibold tabular-nums ${profitable(r) ? "text-up" : "text-down"}`}>
-            {profitable(r) ? "+" : ""}{r.netProfit.toFixed(2)} <span className="text-sm font-normal text-muted-foreground">USD</span>
+            {profitable(r) ? "+" : ""}{fmtAmount(r.netProfit)} <span className="text-sm font-normal text-muted-foreground">USD</span>
           </div>
         </div>
       )}
       renderDetailMeta={(r): RecordDetailMeta[] => [
         { label: "Status", value: <RecordStatusChip tone={r.status === "OPEN" ? "warn" : "muted"}>{r.status}</RecordStatusChip> },
-        { label: "Volume", value: `${r.volume.toFixed(2)} lots` },
+        { label: "Volume", value: `${fmtAmount(r.volume)} lots` },
         { label: "Open rate", value: fmt(r.openRate, r.symbol) },
         { label: r.status === "OPEN" ? "Current rate" : "Close rate", value: fmt(r.currentRate, r.symbol) },
-        { label: "Swap", value: r.swap.toFixed(2) },
-        { label: "Commission", value: (r.commission + r.tradingCommission).toFixed(2) },
+        { label: "Swap", value: fmtAmount(r.swap) },
+        { label: "Commission", value: fmtAmount(r.commission + r.tradingCommission) },
         { label: "Opened", value: fmtDateTime(r.openedAt) },
         ...(r.closedAt ? [{ label: "Closed", value: fmtDateTime(r.closedAt) }] : []),
       ]}
@@ -182,7 +183,7 @@ export function PositionHistory({ open, closed, instruments, fetchCap }: Props) 
       )}
       mobilePrimary={(r) => (
         <span className={profitable(r) ? "text-up" : "text-down"}>
-          {profitable(r) ? "+" : ""}{r.netProfit.toFixed(2)}
+          {profitable(r) ? "+" : ""}{fmtAmount(r.netProfit)}
         </span>
       )}
       emptyTitle="No positions match the current filters."

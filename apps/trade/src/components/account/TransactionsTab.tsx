@@ -5,6 +5,7 @@ import { CsvExportButton } from "@/components/ui/CsvExport";
 import { DateInput } from "@/components/ui/Input";
 import { StatCard } from "@/components/ui/StatCard";
 import { fmtDateTime } from "@/lib/dates";
+import { fmtAmount } from "@/lib/format";
 import { ArrowDownToLine, ArrowUpFromLine, CandlestickChart, Gift, Percent, Receipt, Repeat, ShieldCheck, Undo2, type LucideIcon } from "lucide-react";
 import { IdentityTile } from "@/components/ui/Initial";
 import { RecordList, RecordStatusChip, type RecordDetailMeta } from "@/components/ui/RecordList";
@@ -100,7 +101,7 @@ export function TransactionsTab({ transactions }: { transactions: Txn[] }) {
         { value: transaction.asset, label: transaction.asset, category: "Asset", detail: TYPE_LABELS[transaction.type] },
         {
           value: String(transaction.amount),
-          label: `${transaction.amount >= 0 ? "+" : ""}${transaction.amount.toFixed(2)} ${transaction.asset}`,
+          label: `${transaction.amount >= 0 ? "+" : ""}${fmtAmount(transaction.amount)} ${transaction.asset}`,
           category: "Amount",
           detail: TYPE_LABELS[transaction.type],
         },
@@ -134,9 +135,9 @@ export function TransactionsTab({ transactions }: { transactions: Txn[] }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Net Movement (completed)" value={`${totals.net >= 0 ? "+" : ""}${totals.net.toFixed(2)}`} tone={totals.net >= 0 ? "up" : "down"} hint="All values in USD" />
-        <StatCard label="Deposits · this month" value={totals.monthDeposits.toFixed(2)} tone="up" />
-        <StatCard label="Withdrawals · this month" value={totals.monthWithdrawals.toFixed(2)} tone="down" />
+        <StatCard label="Net Movement (completed)" value={`${totals.net >= 0 ? "+" : ""}${fmtAmount(totals.net)}`} tone={totals.net >= 0 ? "up" : "down"} hint="All values in USD" />
+        <StatCard label="Deposits · this month" value={fmtAmount(totals.monthDeposits)} tone="up" />
+        <StatCard label="Withdrawals · this month" value={fmtAmount(totals.monthWithdrawals)} tone="down" />
       </div>
 
       <RecordList<Txn>
@@ -175,7 +176,7 @@ export function TransactionsTab({ transactions }: { transactions: Txn[] }) {
           ) },
           { key: "amount", label: "Amount", sortable: true, align: "right", render: (t) => (
             <span className={`font-semibold tabular-nums ${credit(t) ? "text-up" : "text-down"}`}>
-              {credit(t) ? "+" : ""}{t.amount.toFixed(2)} <span className="text-xs font-normal text-muted-foreground">{t.asset}</span>
+              {credit(t) ? "+" : ""}{fmtAmount(t.amount)} <span className="text-xs font-normal text-muted-foreground">{t.asset}</span>
             </span>
           ) },
         ]}
@@ -239,7 +240,7 @@ export function TransactionsTab({ transactions }: { transactions: Txn[] }) {
             </IdentityTile>
             <div className="text-sm font-medium">{TYPE_LABELS[t.type]}</div>
             <div className={`text-2xl font-semibold tabular-nums ${credit(t) ? "text-up" : "text-down"}`}>
-              {credit(t) ? "+" : ""}{t.amount.toFixed(2)} <span className="text-sm font-normal text-muted-foreground">{t.asset}</span>
+              {credit(t) ? "+" : ""}{fmtAmount(t.amount)} <span className="text-sm font-normal text-muted-foreground">{t.asset}</span>
             </div>
             <RecordStatusChip tone={t.status === "COMPLETED" ? "up" : t.status === "PENDING" ? "warn" : t.status === "REJECTED" ? "down" : "muted"}>{t.status}</RecordStatusChip>
           </div>

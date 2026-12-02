@@ -5,7 +5,7 @@ import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, ChevronDown, Clock3
 import { useForexStore } from "@/lib/store";
 import type { OpenPositionController } from "@/hooks/useOpenPosition";
 import { toast } from "@/lib/toast";
-import { fmtPrice, fmtNum } from "@/lib/format";
+import { fmtAmount, fmtNum, fmtPrice } from "@/lib/format";
 import type { InstrumentView, PositionSide } from "@/lib/types";
 import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
@@ -224,7 +224,7 @@ export function TradePanel({
   const volumeMaximum = leverage?.lots.maximumLots ?? LOT_VOLUME_MAX;
   const volumeDefault = leverage ? leverage.lots.defaultLots : LOT_VOLUME_DEFAULT;
   const volumeDefaultValue = volumeDefault ?? LOT_VOLUME_DEFAULT;
-  const volumeDefaultLabel = volumeDefault == null ? "—" : volumeDefault.toFixed(2);
+  const volumeDefaultLabel = volumeDefault == null ? "—" : fmtAmount(volumeDefault);
   const volumeRangeAvailable = leverage?.lots.available === true;
   const volumeSliderMaximum = Math.max(volumeMinimum, volumeMaximum);
   const volumeMarkers = lotVolumeSliderMarkers(volumeMinimum, volumeSliderMaximum);
@@ -396,7 +396,7 @@ export function TradePanel({
         result.replayed ? "Order confirmed" : "Order opened",
         result.replayed
           ? "This order was already accepted; no additional position was created."
-          : `${side === "BUY" ? "Buy" : "Sell"} ${vol.toFixed(2)} ${instrument.symbol} at ${entryRate.toFixed(instrument.digits)}${staleQuoteAvailable ? " using the last known quote." : "."}`,
+          : `${side === "BUY" ? "Buy" : "Sell"} ${fmtAmount(vol)} ${instrument.symbol} at ${fmtPrice(entryRate, instrument.digits)}${staleQuoteAvailable ? " using the last known quote." : "."}`,
       );
       setStopLoss("");
       setTakeProfit("");
@@ -607,7 +607,7 @@ export function TradePanel({
           />
           <Slider
             aria-label="Order volume in lots"
-            aria-valuetext={`${sliderVolume.toFixed(2)} lots`}
+            aria-valuetext={`${fmtAmount(sliderVolume)} lots`}
             aria-describedby={volumeHintId}
             className="h-10"
             trackClassName="h-2 bg-panel-3"
@@ -672,7 +672,10 @@ export function TradePanel({
             size="sm"
             value={selectedVolume}
             onChange={updateVolumeFromInput}
-            options={volumePresets.map((value) => ({ value: value.toFixed(2), label: Number(value.toFixed(2)) }))}
+            options={volumePresets.map((value) => ({
+              value: value.toFixed(2),
+              label: fmtAmount(Number(value.toFixed(2))),
+            }))}
           />
         </div>
       </div>

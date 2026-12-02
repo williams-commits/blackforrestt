@@ -12,6 +12,7 @@ import { CATEGORY_LABEL } from "@/lib/landingUi";
 import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
 import { hasUsableMarketPrice, isMarketDataUnavailable } from "@/lib/marketDataFreshness";
 import { MarketAssetLink } from "@/components/landing/MarketAssetLink";
+import { fmtPrice } from "@/lib/format";
 
 /** Instruments shown per category tab (and for the default view). */
 const VISIBLE = 3;
@@ -167,7 +168,7 @@ export function MarketsSection({
                   </span>
                   <span className="ml-auto shrink-0 text-right">
                     <span className="block font-mono text-[17px] font-bold tnum text-[#f1f3ef]">
-                      {hasPrice ? instrument.mid.toFixed(instrument.digits) : "—"}
+                      {hasPrice ? fmtPrice(instrument.mid, instrument.digits) : "—"}
                     </span>
                     <span className="mt-0.5 flex items-center justify-end gap-1.5 text-[11px]">
                       <span className="text-[#75757b]">{content.today}</span>

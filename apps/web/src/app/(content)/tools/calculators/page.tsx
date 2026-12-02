@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArticleLayout, Section } from "@/platform/composition";
 import type { MarketDataRecord } from "@/lib/types";
 import { isMarketDataUnavailable } from "@/lib/marketDataFreshness";
+import { fmtAmount } from "@/lib/format";
 
 interface Instrument {
   symbol: string;
@@ -181,7 +182,7 @@ export default function CalculatorsPage() {
         <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
           {calc === "pip" && (
             <>
-              <Result label={t("rPipValue")} value={`$${pipValue.toFixed(2)}`} highlight />
+              <Result label={t("rPipValue")} value={`$${fmtAmount(pipValue)}`} highlight />
               <Result label={t("rPipSize")} value={inst.pipSize.toString()} />
               <Result label={t("rContractSize")} value={inst.contractSize.toLocaleString()} />
               <Result label={t("rUnits")} value={(vol * inst.contractSize).toLocaleString()} />
@@ -189,18 +190,18 @@ export default function CalculatorsPage() {
           )}
           {calc === "margin" && (
             <>
-              <Result label={t("rRequiredMargin")} value={`$${margin.toFixed(2)}`} highlight />
-              <Result label={t("rMarginPerLot")} value={`$${inst.marginPerLot}`} />
-              <Result label={t("volume")} value={`${vol.toFixed(2)} lots`} />
+              <Result label={t("rRequiredMargin")} value={`$${fmtAmount(margin)}`} highlight />
+              <Result label={t("rMarginPerLot")} value={`$${fmtAmount(inst.marginPerLot)}`} />
+              <Result label={t("volume")} value={`${fmtAmount(vol)} lots`} />
               <Result label={t("rNotional")} value={`$${(vol * inst.contractSize * (Number(entry) || 1)).toLocaleString(undefined, { maximumFractionDigits: 0 })}`} />
             </>
           )}
           {calc === "profit" && (
             <>
-              <Result label={t("rProfitLoss")} value={`${profit >= 0 ? "+" : ""}$${profit.toFixed(2)}`} highlight valueClass={profit >= 0 ? "text-up" : "text-down"} />
+              <Result label={t("rProfitLoss")} value={`${profit >= 0 ? "+" : ""}$${fmtAmount(profit)}`} highlight valueClass={profit >= 0 ? "text-up" : "text-down"} />
               <Result label={t("rPips")} value={`${pips >= 0 ? "+" : ""}${pips.toFixed(1)}`} valueClass={pips >= 0 ? "text-up" : "text-down"} />
-              <Result label={t("rPipValue")} value={`$${pipValue.toFixed(2)}`} />
-              <Result label={t("volume")} value={`${vol.toFixed(2)} lots`} />
+              <Result label={t("rPipValue")} value={`$${fmtAmount(pipValue)}`} />
+              <Result label={t("volume")} value={`${fmtAmount(vol)} lots`} />
             </>
           )}
         </div>

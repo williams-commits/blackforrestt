@@ -5,6 +5,7 @@ import { useInstruments } from "@/components/landing/useInstruments";
 import { InstrumentLogo } from "@/components/landing/InstrumentLogo";
 import type { InstrumentView } from "@/lib/types";
 import { hasUsableMarketPrice } from "@/lib/marketFreshness";
+import { fmtPrice } from "@/lib/format";
 
 /**
  * Live ticker strip — the trading-desk marquee, SELF-CONTAINED for any
@@ -49,7 +50,7 @@ export function TickerStrip({
                     className="h-5 shrink-0"
                   />
                   <span className="font-semibold">{instrument.symbol}</span>
-                  <span className="tnum">{hasPrice ? instrument.mid.toFixed(instrument.digits) : "—"}</span>
+                  <span className="tnum">{hasPrice ? fmtPrice(instrument.mid, instrument.digits) : "—"}</span>
                   <span className={`tnum font-semibold ${hasPrice ? (up ? "ag-up" : "ag-down") : ""}`}>
                     {hasPrice ? `${up ? "+" : ""}${instrument.changePct.toFixed(2)}%` : "Unavailable"}
                   </span>

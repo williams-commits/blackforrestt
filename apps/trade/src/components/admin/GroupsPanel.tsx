@@ -19,6 +19,7 @@ import { Check, Play, Plus, Save, Search, UserMinus, UserPlus, Users, UsersRound
 import { Label } from "@/components/ui/label";
 import { SimpleDialog } from "@/components/ui/Dialog";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "@/components/ui/Tabs";
+import { fmtAmount } from "@/lib/format";
 
 interface Group {
   id: string;
@@ -299,7 +300,7 @@ function GroupMemberPreview({ groupId }: { groupId: string }) {
     <div>
       <div className="flex items-center gap-3 mb-1.5">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Members</p>
-        <span className="text-xs text-muted-foreground">Total balance: ${totalBalance.toFixed(2)}</span>
+        <span className="text-xs text-muted-foreground">Total balance: ${fmtAmount(totalBalance)}</span>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {members.slice(0, 8).map((m, i) => (
@@ -781,11 +782,11 @@ function GroupDetailPanel({ groupId, canManage, onBack }: { groupId: string; can
               secondary: `${m.user.email ?? "—"} · #${m.user.accountNo ?? "—"}`,
             })}
             columns={[
-              { key: "balance", label: "Balance", sortable: true, align: "right", render: (m) => <span className="tabular-nums">{m.user.balance.toFixed(2)}</span> },
-              { key: "equity", label: "Equity", sortable: true, align: "right", render: (m) => <span className="tabular-nums">{m.user.equity.toFixed(2)}</span> },
+              { key: "balance", label: "Balance", sortable: true, align: "right", render: (m) => <span className="tabular-nums">{fmtAmount(m.user.balance)}</span> },
+              { key: "equity", label: "Equity", sortable: true, align: "right", render: (m) => <span className="tabular-nums">{fmtAmount(m.user.equity)}</span> },
               { key: "floatingPl", label: "P/L", sortable: true, align: "right", render: (m) => (
                 <span className={`font-semibold tabular-nums ${m.user.floatingPl >= 0 ? "text-up" : "text-down"}`}>
-                  {m.user.floatingPl >= 0 ? "+" : ""}{m.user.floatingPl.toFixed(2)}
+                  {m.user.floatingPl >= 0 ? "+" : ""}{fmtAmount(m.user.floatingPl)}
                 </span>
               ) },
             ]}
@@ -809,9 +810,9 @@ function GroupDetailPanel({ groupId, canManage, onBack }: { groupId: string; can
             )}
             renderDetailMeta={(m) => [
               { label: "Account", value: m.user.accountNo ?? "—" },
-              { label: "Balance", value: m.user.balance.toFixed(2) },
-              { label: "Equity", value: m.user.equity.toFixed(2) },
-              { label: "Floating P/L", value: m.user.floatingPl.toFixed(2) },
+              { label: "Balance", value: fmtAmount(m.user.balance) },
+              { label: "Equity", value: fmtAmount(m.user.equity) },
+              { label: "Floating P/L", value: fmtAmount(m.user.floatingPl) },
               { label: "Member since", value: new Date(m.assignedAt).toLocaleDateString() },
             ]}
             renderDetailExtra={(m) => (

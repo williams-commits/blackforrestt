@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { fmtDate } from "@/lib/dates";
+import { fmtAmount } from "@/lib/format";
 import { Check, CheckCircle2, Clock, Copy, DollarSign, Users, Share2 } from "lucide-react";
 import type { ServerMessage } from "@/lib/ws/client";
 import { Input } from "@/components/ui/Input";
@@ -152,7 +153,7 @@ export function ReferralTab() {
         <StatCard label="Total Referrals" value={data.stats.total} icon={<Users size={16} strokeWidth={1.75} aria-hidden />} />
         <StatCard label="Completed" value={data.stats.completed} tone="up" icon={<CheckCircle2 size={16} strokeWidth={1.75} aria-hidden />} />
         <StatCard label="Pending" value={data.stats.pending} tone="warn" icon={<Clock size={16} strokeWidth={1.75} aria-hidden />} />
-        <StatCard label="Total Earned" value={`$${data.stats.totalEarned.toFixed(2)}`} tone="up" icon={<DollarSign size={16} strokeWidth={1.75} aria-hidden />} />
+        <StatCard label="Total Earned" value={`$${fmtAmount(data.stats.totalEarned)}`} tone="up" icon={<DollarSign size={16} strokeWidth={1.75} aria-hidden />} />
       </div>
 
       <RecordList<ReferralData["referrals"][number]>
@@ -188,7 +189,7 @@ export function ReferralTab() {
           ) },
           { key: "reward", label: "Reward", sortable: true, align: "right", render: (r) => (
             <span className={`font-semibold tabular-nums ${done(r) ? "text-up" : "text-muted-foreground"}`}>
-              {done(r) ? `+$${r.reward.toFixed(2)}` : "—"}
+              {done(r) ? `+$${fmtAmount(r.reward)}` : "—"}
             </span>
           ) },
         ]}
@@ -206,7 +207,7 @@ export function ReferralTab() {
             <UserAvatar identity={r.referred.id} name={r.referred.name ?? r.referred.email} size="lg" />
             <div className="text-sm font-medium">{r.referred.name ?? "Unknown"}</div>
             <div className={`text-2xl font-semibold tabular-nums ${done(r) ? "text-up" : "text-muted-foreground"}`}>
-              {done(r) ? `+$${r.reward.toFixed(2)}` : "—"}
+              {done(r) ? `+$${fmtAmount(r.reward)}` : "—"}
             </div>
             <RecordStatusChip tone={statusTone(r.status)}>{r.status}</RecordStatusChip>
           </div>

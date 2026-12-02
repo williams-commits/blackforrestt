@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { ArticleLayout, Section } from "@/platform/composition";
 import type { MarketDataRecord } from "@/lib/types";
 import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
+import { fmtPrice } from "@/lib/format";
 
 interface Signal {
   symbol: string;
@@ -107,9 +108,9 @@ function SignalCard({ signal: s }: { signal: Signal }) {
 
       {/* Levels */}
       <div className="grid grid-cols-3 divide-x divide-border">
-        <Level label={t("entry")} value={s.entry.toFixed(s.digits)} />
-        <Level label={t("stopLoss")} value={s.stop.toFixed(s.digits)} cls="text-down" />
-        <Level label={t("takeProfit")} value={s.target.toFixed(s.digits)} cls="text-up" />
+        <Level label={t("entry")} value={fmtPrice(s.entry, s.digits)} />
+        <Level label={t("stopLoss")} value={fmtPrice(s.stop, s.digits)} cls="text-down" />
+        <Level label={t("takeProfit")} value={fmtPrice(s.target, s.digits)} cls="text-up" />
       </div>
 
       {/* Body */}

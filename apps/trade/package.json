@@ -17,6 +17,7 @@
     "test:format": "node --import tsx --test tests/format.test.ts",
     "test:ledger-settlement": "node --import tsx --test tests/ledgerSettlement.test.ts",
     "test:market-instruments": "node --import tsx --test tests/marketInstruments.test.ts",
+    "test:trade-destination": "node --import tsx --test tests/tradeDestination.test.ts",
     "test:market-data": "node --import tsx --test tests/marketFreshness.test.ts tests/finnhubRequest.test.ts tests/candleCache.test.ts tests/marketDataStore.test.ts",
     "audit:finnhub-coverage": "node --env-file-if-exists=.env --import tsx scripts/audit-finnhub-coverage.ts",
     "db:generate": "prisma generate",

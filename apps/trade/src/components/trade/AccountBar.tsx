@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine, CandlestickChart, ChartNoAxesCombined, ChevronDown, Ellipsis, LogOut, Menu, Settings, Shield, Sun, User } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChartNoAxesCombined, ChevronDown, Ellipsis, LogOut, Menu, Settings, Shield, Sun, User } from "lucide-react";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -87,7 +87,7 @@ export function AccountBar({
   return (
     <header className="relative z-40 grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(2.5rem,auto)_auto_auto] items-center gap-x-1 border-b border-border-soft bg-canvas px-2 py-1 shadow-panel md:grid-rows-[minmax(3rem,auto)_auto] lg:flex lg:min-h-12 lg:flex-nowrap lg:gap-2 lg:px-3">
       <div className="col-start-1 row-start-1 flex shrink-0 items-center gap-1">
-        <WorkspaceMenu symbol={instrument.symbol} showAdmin={showAdmin} />
+        <WorkspaceMenu showAdmin={showAdmin} />
         <div className="flex items-center gap-2">
           <Logo inverted={theme === "dim"} />
           <WorkspaceNavigation
@@ -298,7 +298,7 @@ function Metric({
   );
 }
 
-function WorkspaceMenu({ symbol, showAdmin }: { symbol: string; showAdmin: boolean }) {
+function WorkspaceMenu({ showAdmin }: { showAdmin: boolean }) {
   return (
     <div className="hidden md:block xl:hidden">
       <DropdownMenu>
@@ -314,7 +314,7 @@ function WorkspaceMenu({ symbol, showAdmin }: { symbol: string; showAdmin: boole
         <DropdownMenuContent align="start" className="w-56">
           <DropdownMenuLabel>Workspace</DropdownMenuLabel>
           <MenuLink href="/markets" icon={<ChartNoAxesCombined size={14} strokeWidth={2} aria-hidden />} label="Markets" />
-          <MenuLink href={`/trade/${encodeURIComponent(symbol)}`} icon={<CandlestickChart size={14} strokeWidth={2} aria-hidden />} label="Trade terminal" />
+          <MenuLink href="/trade" icon={<ArrowLeftRight size={14} strokeWidth={2} aria-hidden />} label="Trade" />
           <MenuLink href="/account" icon={<AccountIcon />} label="Account" />
           {showAdmin && <MenuLink href="/admin" icon={<AdminIcon />} label="Admin console" />}
         </DropdownMenuContent>

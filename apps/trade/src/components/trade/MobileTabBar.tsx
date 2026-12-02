@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CandlestickChart, TrendingUpDown, User } from "lucide-react";
+import { ArrowLeftRight, CandlestickChart, User } from "lucide-react";
 import { useForexStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +20,7 @@ export function rememberMobileSymbol(symbol: string): void {
   try {
     sessionStorage.setItem(LAST_SYMBOL_KEY, symbol);
   } catch {
-    /* storage unavailable — Trade falls back to Markets */
+    /* storage unavailable — Trade opens the first allowed instrument */
   }
 }
 
@@ -56,7 +56,7 @@ function MobileTabBarInner() {
     setStoredSymbol(readLastSymbol());
   }, []);
   const symbol = liveSymbol ?? storedSymbol;
-  const tradeHref = symbol ? `/trade/${encodeURIComponent(symbol)}` : "/markets";
+  const tradeHref = symbol ? `/trade/${encodeURIComponent(symbol)}` : "/trade";
   const onTrade = pathname.startsWith("/trade/");
   const onAccount = pathname === "/account";
 
@@ -118,7 +118,7 @@ function MobileTabBarInner() {
               onTrade ? "bg-brand-soft text-brand" : "text-text-muted hover:text-text",
             )}
           >
-            <TrendingUpDown size={13} strokeWidth={2} aria-hidden />
+            <ArrowLeftRight size={13} strokeWidth={2} aria-hidden />
             Trade
           </button>
         </li>

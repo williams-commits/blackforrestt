@@ -19,11 +19,15 @@ let connecting: Promise<RedisClient> | null = null;
 export async function getRedis(): Promise<RedisClient> {
   if (client?.isReady) return client;
   if (connecting) return connecting;
+  if (client?.isOpen) {
+    throw new Error("Redis client is reconnecting; retry after it becomes ready.");
+  }
+  client = null;
   const url = process.env.REDIS_URL?.trim();
-  if (!url) throw new Error("REDIS_URL is required for distributed security controls.");
+  if (!url) throw new Error("REDIS_URL is required for Redis-backed features.");
 
   const next = createConfiguredClient(url);
-  next.on("error", (error) => console.error("Redis security client error", error));
+  next.on("error", (error) => console.error("Redis client error", error));
   const pending = next
     .connect()
     .then(() => {

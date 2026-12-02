@@ -33,7 +33,9 @@ import {
 } from "../../lib/marketFreshness";
 import {
   appendAuditEvent,
+  boundedLegacyMarginRelease,
   ensureSystemAccount,
+  ledgerAccountBalance,
   money,
   postLedgerTransaction,
   refreshLedgerProjections,
@@ -1706,9 +1708,14 @@ class Hub {
             closedAt,
           },
         });
-        if (update.count !== 1) return false;
+        if (update.count !== 1) return { closed: false, legacyMarginRelease: null };
 
-        let balances = await userLedgerBalances(tx, userId, "USD");
+        const balances = await userLedgerBalances(tx, userId, "USD");
+        let legacyMarginRelease: {
+          expected: string;
+          released: string;
+          shortfall: string;
+        } | null = null;
         const marginReservation = await tx.ledgerTransaction.findUnique({
           where: { reference: `MARGIN_RESERVATION:${positionId}` },
           select: { id: true },
@@ -1721,25 +1728,37 @@ class Hub {
             createdBy: actorId ?? userId,
           });
         } else {
-          if (balances.margin.lessThan(margin)) {
-            throw new Error(`Margin ledger is inconsistent for position ${positionId}.`);
+          const releaseAmount = boundedLegacyMarginRelease(margin, balances.margin);
+          const shortfall = money(margin.sub(releaseAmount));
+          if (releaseAmount.greaterThan(0)) {
+            await postLedgerTransaction(tx, {
+              reference: `MARGIN_RELEASE:${positionId}`,
+              kind: "REVERSAL",
+              description: `${position.symbol} migrated margin release`,
+              userId,
+              sourceType: "Position",
+              sourceId: positionId,
+              metadata: {
+                migratedOpeningBalance: true,
+                expectedMargin: margin.toFixed(8),
+                releasedMargin: releaseAmount.toFixed(8),
+                shortfall: shortfall.toFixed(8),
+              },
+              lines: [
+                { accountId: balances.accounts.margin.id, direction: "DEBIT", amount: releaseAmount, asset: "USD" },
+                { accountId: balances.accounts.available.id, direction: "CREDIT", amount: releaseAmount, asset: "USD" },
+              ],
+            });
           }
-          await postLedgerTransaction(tx, {
-            reference: `MARGIN_RELEASE:${positionId}`,
-            kind: "REVERSAL",
-            description: `${position.symbol} migrated margin release`,
-            userId,
-            sourceType: "Position",
-            sourceId: positionId,
-            metadata: { migratedOpeningBalance: true },
-            lines: [
-              { accountId: balances.accounts.margin.id, direction: "DEBIT", amount: margin, asset: "USD" },
-              { accountId: balances.accounts.available.id, direction: "CREDIT", amount: margin, asset: "USD" },
-            ],
-          });
+          if (shortfall.greaterThan(0)) {
+            legacyMarginRelease = {
+              expected: margin.toFixed(8),
+              released: releaseAmount.toFixed(8),
+              shortfall: shortfall.toFixed(8),
+            };
+          }
         }
 
-        balances = await userLedgerBalances(tx, userId, "USD");
         if (!position.profit.isZero()) {
           const contra = await ensureSystemAccount(
             tx,
@@ -1813,9 +1832,9 @@ class Hub {
           });
         }
 
-        balances = await userLedgerBalances(tx, userId, "USD");
-        if (balances.available.isNegative()) {
-          const protection = balances.available.abs();
+        const available = await ledgerAccountBalance(tx, balances.accounts.available.id);
+        if (available.isNegative()) {
+          const protection = available.abs();
           const protectionExpense = await ensureSystemAccount(tx, "NEGATIVE_BALANCE_EXPENSE");
           await postLedgerTransaction(tx, {
             reference: `NEGATIVE_BALANCE_PROTECTION:${positionId}`,
@@ -1856,6 +1875,7 @@ class Hub {
             netProfit: allInNet.toFixed(8),
             simulation: true,
             operatorNote,
+            legacyMarginRelease,
             marketOverride: options.marketOverride
               ? {
                   pricing: options.marketOverride.pricing,
@@ -1882,15 +1902,23 @@ class Hub {
             },
           },
         });
-        return true;
+        return { closed: true, legacyMarginRelease };
       },
-      { operation: `close position ${positionId}` },
+      { operation: `close position ${positionId}`, timeoutMs: 15_000 },
     );
 
-    if (!closed) {
+    if (!closed.closed) {
       // Durable state already says closed: remove the stale in-memory mirror.
       positions.splice(index, 1);
       return null;
+    }
+
+    if (closed.legacyMarginRelease) {
+      console.error("Closed a legacy position with a margin ledger shortfall.", {
+        userId,
+        positionId,
+        ...closed.legacyMarginRelease,
+      });
     }
 
     positions.splice(index, 1);

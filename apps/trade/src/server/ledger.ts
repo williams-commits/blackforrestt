@@ -77,6 +77,16 @@ export function money(value: Prisma.Decimal.Value): Prisma.Decimal {
   return amount.toDecimalPlaces(8, Prisma.Decimal.ROUND_HALF_EVEN);
 }
 
+export function boundedLegacyMarginRelease(
+  expectedMargin: Prisma.Decimal,
+  ledgerMargin: Prisma.Decimal,
+): Prisma.Decimal {
+  const expected = money(expectedMargin);
+  const available = money(ledgerMargin);
+  if (!expected.greaterThan(0) || !available.greaterThan(0)) return money(0);
+  return expected.lessThan(available) ? expected : available;
+}
+
 export async function ensureSystemAccount(
   tx: Tx,
   account: SystemLedgerAccount,

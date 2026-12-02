@@ -19,7 +19,7 @@ export function MarketAssetLink({
       <span
         aria-disabled="true"
         title="Market data unavailable"
-        className={`${className ?? ""} opacity-50 cursor-wait`}
+        className={`${className ?? ""} cursor-not-allowed opacity-50`}
         style={style}
       >
         {children}

@@ -102,7 +102,7 @@ export function PositionHistory({ open, closed, instruments, fetchCap }: Props) 
       })}
       columns={[
         { key: "openRate", label: "Open", align: "right", render: (r) => fmt(r.openRate, r.symbol) },
-        { key: "currentRate", label: "Current/Close", align: "right", render: (r) => fmt(r.currentRate, r.symbol) },
+        // { key: "currentRate", label: "Current/Close", align: "right", render: (r) => fmt(r.currentRate, r.symbol) },
         { key: "netProfit", label: "Net P/L", sortable: true, align: "right", render: (r) => (
           <span className={`font-semibold tabular-nums ${profitable(r) ? "text-up" : "text-down"}`}>
             {profitable(r) ? "+" : ""}{r.netProfit.toFixed(2)}

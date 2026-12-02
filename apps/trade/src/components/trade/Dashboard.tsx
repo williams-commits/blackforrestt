@@ -6,6 +6,11 @@ import { useForexSocket } from "@/hooks/useForexSocket";
 import { useForexStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { DEFAULT_MARKET_DATA_INTERVAL, type InstrumentView, type PositionSide } from "@/lib/types";
+import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
+import { hasUsableMarketPrice } from "@/lib/marketFreshness";
+import { marketHoursForSymbol } from "@/lib/marketHours";
+import { fmtPrice } from "@/lib/format";
 import { useOpenPosition } from "@/hooks/useOpenPosition";
 import { AccountBar } from "./AccountBar";
 import { ChartPanel } from "./ChartPanel";
@@ -261,6 +266,10 @@ export function Dashboard({
         walletAddresses={walletAddresses}
         marginWarningPercent={marginWarningPercent}
       />
+      <MarketUnavailableNotice
+        instrument={activeInstrument}
+        onSwitchAsset={() => setSwitcherOpen(true)}
+      />
 
       {/* Keep market discovery, charting, and order entry in stable columns on
           desktop; smaller screens open the same ticket in a right-side sheet. */}
@@ -433,5 +442,54 @@ export function Dashboard({
         onSelect={switchInstrument}
       />
     </div>
+  );
+}
+
+function MarketUnavailableNotice({
+  instrument,
+  onSwitchAsset,
+}: {
+  instrument: InstrumentView;
+  onSwitchAsset: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const marketHours = marketHoursForSymbol(
+    instrument.symbol,
+    now,
+    instrument.marketData.provider_timestamp ?? 0,
+    instrument.marketData.fresh_after_ms,
+  );
+  const unavailable =
+    instrument.marketData.data_status === "UNAVAILABLE" ||
+    marketHours.state === "WAITING_FOR_QUOTE";
+  if (!unavailable) return null;
+
+  const hasLastMark = hasUsableMarketPrice(instrument.marketData);
+
+  return (
+    <Alert tone="err" className="mx-1 my-1 w-auto shrink-0 rounded-none md:mx-2 md:rounded-lg">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="font-semibold">
+            {hasLastMark ? `No fresh quote for ${instrument.symbol}` : `Market data unavailable for ${instrument.symbol}`}
+          </p>
+          <p className="text-xs">
+            {hasLastMark
+              ? `Last known mark ${fmtPrice(instrument.marketData.current_price, instrument.digits)} may be stale. Review any order; closing at a last-known mark requires confirmation.`
+              : "No valid quote is available, so new orders are paused. Open positions remain visible and are not closed automatically."}
+            {" "}The chart may show TradingView data from a separate feed; those prices are not used for order execution.
+          </p>
+        </div>
+        <Button type="button" size="sm" variant="outline" onClick={onSwitchAsset}>
+          Switch asset
+        </Button>
+      </div>
+    </Alert>
   );
 }

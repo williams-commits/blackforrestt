@@ -23,10 +23,11 @@ import { SimpleTabs as Tabs } from "@/components/ui/Tabs";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { SimpleDialog } from "@/components/ui/Dialog";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { fmtAmount, fmtPrice, fmtNum } from "@/lib/format";
 import { rowNavigate, SymbolLink } from "@/components/trade/SymbolLink";
 import type { InstrumentView, MarketDataRecord, PositionView } from "@/lib/types";
-import { formatNextMarketOpen } from "@/lib/marketHours";
+import { formatNextMarketOpen, requiresLastKnownMarkConfirmation } from "@/lib/marketHours";
 
 interface Props {
   instruments: InstrumentView[];
@@ -88,6 +89,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("open");
   const [editingPosition, setEditingPosition] = useState<PositionView | null>(null);
+  const [pendingClose, setPendingClose] = useState<PositionView | null>(null);
 
   const marketHoursFor = useCallback(
     (symbol: string) => instruments.find((instrument) => instrument.symbol === symbol)?.marketHours,
@@ -97,8 +99,8 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
     (symbol: string) => instruments.find((instrument) => instrument.symbol === symbol)?.marketData,
     [instruments],
   );
-  const performClose = useCallback(async (position: PositionView) => {
-    if (busy) return;
+  const performClose = useCallback(async (position: PositionView): Promise<boolean> => {
+    if (busy) return false;
     setBusy(position.id);
     const result = await closePosition(position.id);
     setBusy(null);
@@ -108,15 +110,24 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
         `${result.symbol ?? position.symbol} closed`,
         `Position closed at the latest available mark. Realized P/L ${profit >= 0 ? "+" : "−"}${fmtAmount(Math.abs(profit))} USD.`,
       );
+      return true;
     } else {
       toast.error(
         result.error ? `${position.symbol}: ${result.error}` : `Failed to close ${position.symbol}. Try again or contact support.`,
       );
+      return false;
     }
   }, [busy]);
   const requestClose = useCallback((position: PositionView) => {
+    if (requiresLastKnownMarkConfirmation(marketHoursFor(position.symbol))) {
+      setPendingClose(position);
+      return;
+    }
     void performClose(position);
-  }, [performClose]);
+  }, [marketHoursFor, performClose]);
+  const confirmPendingClose = useCallback(async () => {
+    if (pendingClose && await performClose(pendingClose)) setPendingClose(null);
+  }, [pendingClose, performClose]);
   const digitsFor = (symbol: string) => instruments.find((i) => i.symbol === symbol)?.digits ?? 5;
   // Match AccountBar's floatingPl: profit + swap (excludes commission, which is
   // already booked into balance at order-open to avoid double-counting in equity).
@@ -273,6 +284,17 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
           onClose={() => setEditingPosition(null)}
         />
       )}
+      <ConfirmDialog
+        open={pendingClose !== null}
+        title={pendingClose ? `Close ${pendingClose.symbol} at the last mark?` : "Close at the last mark?"}
+        message={pendingClose
+          ? `No executable live quote is available for ${pendingClose.symbol}. The displayed mark is ${fmtPrice(pendingClose.currentRate, digitsFor(pendingClose.symbol))}; the final close price may differ. Your position remains open unless the close succeeds.`
+          : "No executable live quote is available."}
+        confirmLabel="Close at last mark"
+        busy={pendingClose !== null && busy === pendingClose.id}
+        onConfirm={() => { void confirmPendingClose(); }}
+        onCancel={() => setPendingClose(null)}
+      />
     </div>
   );
 }
@@ -303,14 +325,14 @@ function SideBadge({ side, type }: { side: "BUY" | "SELL"; type: "CFD" | "STRIKE
 function marketExecutionStatus(marketHours: InstrumentView["marketHours"] | undefined): string | null {
   if (!marketHours) return "Market status unavailable";
   if (marketHours.canTrade) return null;
-  if (marketHours.isOpen) return "Stale quote · confirm to close";
+  if (requiresLastKnownMarkConfirmation(marketHours)) return "Stale quote · confirm to close";
   return "Market closed";
 }
 
 function marketExecutionTitle(marketHours: InstrumentView["marketHours"] | undefined): string {
   if (!marketHours) return "Market status unavailable";
   if (marketHours.canTrade) return "Market open · executable quote available";
-  if (marketHours.isOpen) return "Market open · confirm last mark to close";
+  if (requiresLastKnownMarkConfirmation(marketHours)) return "Market open · confirm last mark to close";
   const nextOpenLabel = formatNextMarketOpen(marketHours);
   return nextOpenLabel ? `Market closed · opens ${nextOpenLabel}` : "Market closed";
 }

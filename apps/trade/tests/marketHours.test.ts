@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FEED_SYMBOL_MAP } from "../src/server/engine/symbolMap.js";
-import { isMarketOpenAt, marketHoursForSymbol, marketScheduleForSymbol } from "../src/lib/marketHours.js";
+import {
+  isMarketOpenAt,
+  marketHoursForSymbol,
+  marketScheduleForSymbol,
+  requiresLastKnownMarkConfirmation,
+} from "../src/lib/marketHours.js";
 
 const at = (value: string) => Date.parse(value);
 
@@ -92,4 +97,16 @@ test("an open session remains non-executable until a fresh quote arrives", () =>
   assert.equal(freshAtLimit.canTrade, true);
   assert.equal(fresh.state, "OPEN");
   assert.equal(fresh.canTrade, true);
+});
+
+test("last-known-mark closes require confirmation only while an open market lacks an executable quote", () => {
+  const now = at("2026-11-10T15:00:00Z");
+  const stale = marketHoursForSymbol("AAPL", now, now - (5 * 60_000 + 1));
+  const fresh = marketHoursForSymbol("AAPL", now, now);
+  const closed = marketHoursForSymbol("AAPL", at("2026-11-10T21:00:00Z"), now);
+
+  assert.equal(requiresLastKnownMarkConfirmation(stale), true);
+  assert.equal(requiresLastKnownMarkConfirmation(fresh), false);
+  assert.equal(requiresLastKnownMarkConfirmation(closed), false);
+  assert.equal(requiresLastKnownMarkConfirmation(undefined), false);
 });

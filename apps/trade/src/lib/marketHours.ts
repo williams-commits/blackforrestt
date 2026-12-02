@@ -21,6 +21,12 @@ export interface MarketHoursView {
   nextCloseAt: number | null;
 }
 
+export function requiresLastKnownMarkConfirmation(
+  view: Pick<MarketHoursView, "isOpen" | "canTrade"> | null | undefined,
+): boolean {
+  return view?.isOpen === true && !view.canTrade;
+}
+
 export function formatNextMarketOpen(view: MarketHoursView, locale = "en-US"): string | null {
   if (view.nextOpenAt == null) return null;
   return new Intl.DateTimeFormat(locale, {

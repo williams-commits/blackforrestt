@@ -13,6 +13,10 @@ import {
   permissionsForRoles,
   type AdminRoleName,
 } from "@/server/adminPolicy";
+import {
+  FEED_SYMBOL_MAP,
+  MAX_FINNHUB_SUBSCRIPTIONS,
+} from "@/server/engine/symbolMap";
 
 const AssignRolePayload = z.object({
   userId: z.string().min(10).max(64),
@@ -42,6 +46,22 @@ const InstrumentPayload = z.object({
   leverageDefault: z.string().regex(/^\d+(?:\.\d{1,4})?$/).nullable().optional(),
   leverageMax: z.string().regex(/^\d+(?:\.\d{1,4})?$/).nullable().optional(),
 });
+const FinnhubAllowlistPayload = z.object({
+  symbols: z.array(
+    z.string().trim().min(2).max(32).transform((value) => value.toUpperCase()),
+  ).max(MAX_FINNHUB_SUBSCRIPTIONS),
+});
+
+export function validateFinnhubAllowlistSymbols(symbols: readonly string[]): string | null {
+  if (symbols.length > MAX_FINNHUB_SUBSCRIPTIONS) {
+    return `Finnhub supports at most ${MAX_FINNHUB_SUBSCRIPTIONS} selected symbols on this plan.`;
+  }
+  if (new Set(symbols).size !== symbols.length) {
+    return "The Finnhub allowlist cannot contain duplicate symbols.";
+  }
+  const unsupported = symbols.find((symbol) => !Object.prototype.hasOwnProperty.call(FEED_SYMBOL_MAP, symbol));
+  return unsupported ? `${unsupported} is not mapped to a Finnhub feed symbol.` : null;
+}
 
 export const ChangeRequestInput = z.discriminatedUnion("action", [
   z.object({
@@ -72,6 +92,13 @@ export const ChangeRequestInput = z.discriminatedUnion("action", [
     entityId: z.string().trim().min(2).max(32),
     payload: InstrumentPayload,
   }),
+  z.object({
+    action: z.literal("UPDATE_FINNHUB_ALLOWLIST"),
+    domain: z.literal("INSTRUMENT"),
+    entityType: z.literal("FinnhubAllowlist"),
+    entityId: z.literal("FINNHUB_ALLOWLIST"),
+    payload: FinnhubAllowlistPayload,
+  }),
 ]);
 
 export class AdminChangeError extends Error {
@@ -81,6 +108,9 @@ export class AdminChangeError extends Error {
   }
 }
 
+export function usesSingleAdminApproval(action: string): boolean {
+  return action === "UPDATE_FINNHUB_ALLOWLIST";
+}
 
 async function loadAdminAuthorization(tx: Prisma.TransactionClient, actorId: string) {
   const user = await tx.user.findUnique({
@@ -127,6 +157,10 @@ export async function createAdminChangeRequest(input: {
   if (change.action === "UPDATE_INSTRUMENT" && change.entityId.toUpperCase() !== change.payload.symbol) {
     throw new AdminChangeError("The instrument target does not match the payload symbol.", 400);
   }
+  if (change.action === "UPDATE_FINNHUB_ALLOWLIST") {
+    const validationError = validateFinnhubAllowlistSymbols(change.payload.symbols);
+    if (validationError) throw new AdminChangeError(validationError, 400);
+  }
   return withSerializableRetry(async (tx) => {
     const actor = await loadAdminAuthorization(tx, input.actorId);
     const requiredPermission = permissionForChangeDomain(change.domain as AdminChangeDomain);
@@ -171,6 +205,16 @@ export async function createAdminChangeRequest(input: {
         targetId: request.entityId,
       },
     });
+    if (usesSingleAdminApproval(request.action)) {
+      const executed = await executeAdminChangeApproval(
+        tx,
+        request,
+        input.actorId,
+        "Approved and applied by the submitting administrator.",
+        "single_admin",
+      );
+      return { request: executed, replayed: false };
+    }
     return { request, replayed: false };
   });
 }
@@ -368,9 +412,79 @@ async function executeChange(
       });
       break;
     }
+    case "UPDATE_FINNHUB_ALLOWLIST": {
+      const payload = FinnhubAllowlistPayload.parse(request.payload);
+      const validationError = validateFinnhubAllowlistSymbols(payload.symbols);
+      if (validationError) throw new AdminChangeError(validationError, 400);
+
+      const configuredSymbols = await tx.instrument.findMany({
+        where: { symbol: { in: payload.symbols } },
+        select: { symbol: true },
+      });
+      if (configuredSymbols.length !== payload.symbols.length) {
+        throw new AdminChangeError("Every selected Finnhub symbol must still be configured as an instrument.", 409);
+      }
+
+      const supportedSymbols = Object.keys(FEED_SYMBOL_MAP);
+      await tx.instrument.updateMany({
+        where: { symbol: { in: supportedSymbols } },
+        data: { finnhubEnabled: false },
+      });
+      if (payload.symbols.length > 0) {
+        await tx.instrument.updateMany({
+          where: { symbol: { in: payload.symbols } },
+          data: { finnhubEnabled: true },
+        });
+      }
+      break;
+    }
     default:
       throw new AdminChangeError("Unsupported administrative change.", 400);
   }
+}
+
+export async function executeAdminChangeApproval(
+  tx: Prisma.TransactionClient,
+  request: {
+    id: string;
+    domain: AdminChangeDomain;
+    action: string;
+    entityType: string;
+    entityId: string | null;
+    requestedById: string;
+    payload: Prisma.JsonValue;
+  },
+  reviewerId: string,
+  reviewNote: string,
+  approvalMode: "single_admin" | "maker_checker",
+) {
+  await executeChange(tx, request, reviewerId);
+  const executed = await tx.adminChangeRequest.update({
+    where: { id: request.id },
+    data: {
+      status: "EXECUTED",
+      reviewedById: reviewerId,
+      reviewNote,
+      reviewedAt: new Date(),
+      executedAt: new Date(),
+    },
+  });
+  await appendAuditEvent(tx, {
+    domain: request.domain === "RISK" || request.domain === "INSTRUMENT" || request.domain === "CONFIGURATION" ? "CONFIGURATION" : "ADMIN",
+    actorId: reviewerId,
+    action: "ADMIN_CHANGE_EXECUTED",
+    entityType: "AdminChangeRequest",
+    entityId: request.id,
+    metadata: {
+      domain: request.domain,
+      action: request.action,
+      targetType: request.entityType,
+      targetId: request.entityId,
+      makerId: request.requestedById,
+      approvalMode,
+    },
+  });
+  return executed;
 }
 
 export async function reviewAdminChangeRequest(input: {
@@ -415,32 +529,13 @@ export async function reviewAdminChangeRequest(input: {
       return rejected;
     }
 
-    await executeChange(tx, request, input.reviewerId);
-    const approved = await tx.adminChangeRequest.update({
-      where: { id: request.id },
-      data: {
-        status: "EXECUTED",
-        reviewedById: input.reviewerId,
-        reviewNote: note,
-        reviewedAt: new Date(),
-        executedAt: new Date(),
-      },
-    });
-    await appendAuditEvent(tx, {
-      domain: request.domain === "RISK" || request.domain === "INSTRUMENT" || request.domain === "CONFIGURATION" ? "CONFIGURATION" : "ADMIN",
-      actorId: input.reviewerId,
-      action: "ADMIN_CHANGE_EXECUTED",
-      entityType: "AdminChangeRequest",
-      entityId: request.id,
-      metadata: {
-        domain: request.domain,
-        action: request.action,
-        targetType: request.entityType,
-        targetId: request.entityId,
-        makerId: request.requestedById,
-      },
-    });
-    return approved;
+    return executeAdminChangeApproval(
+      tx,
+      request,
+      input.reviewerId,
+      note,
+      "maker_checker",
+    );
   });
 }
 

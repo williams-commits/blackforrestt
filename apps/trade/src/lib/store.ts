@@ -76,6 +76,7 @@ interface ForexState {
   candles: Candle[];
   candleHistoryStatus: CandleHistoryStatus | null;
   instruments: InstrumentView[];
+  instrumentCatalogLoaded: boolean;
   account: AccountMetricsView | null;
   positions: PositionView[];
 
@@ -107,6 +108,7 @@ export const useForexStore = create<ForexState>((set) => ({
   candles: [],
   candleHistoryStatus: null,
   instruments: [],
+  instrumentCatalogLoaded: false,
   account: null,
   positions: [],
 
@@ -121,9 +123,8 @@ export const useForexStore = create<ForexState>((set) => ({
         snapshotVersion: state.snapshotVersion + 1,
         candles: mergeCandles(state.candles, snapshot.candles),
         quote: snapshot.quote && newerQuote(snapshot.quote, state.quote) ? snapshot.quote : state.quote,
-        instruments: snapshot.instruments.length
-          ? mergeInstruments(state.instruments, snapshot.instruments)
-          : state.instruments,
+        instruments: mergeInstruments(state.instruments, snapshot.instruments),
+        instrumentCatalogLoaded: true,
         positions: snapshot.positions,
         account: snapshot.account ?? state.account,
       };
@@ -191,7 +192,7 @@ export const useForexStore = create<ForexState>((set) => ({
     set((state) => {
       const merged = mergeInstruments(state.instruments, instruments);
       const current = merged.find((instrument) => instrument.symbol === state.symbol);
-      if (!current) return { instruments: merged };
+      if (!current) return { instruments: merged, instrumentCatalogLoaded: true };
       const derivedQuote: Quote = {
         symbol: current.symbol,
         bid: current.bid,
@@ -208,6 +209,7 @@ export const useForexStore = create<ForexState>((set) => ({
       };
       return {
         instruments: merged,
+        instrumentCatalogLoaded: true,
         quote: newerQuote(derivedQuote, state.quote) ? derivedQuote : state.quote,
       };
     }),

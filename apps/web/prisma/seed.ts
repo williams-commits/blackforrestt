@@ -7,6 +7,16 @@ import { PrismaClient } from "@prisma/client";
  */
 const prisma = new PrismaClient();
 
+const INITIAL_FINNHUB_ALLOWLIST = new Set([
+  "AUDCAD", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "NZDUSD", "EURGBP",
+  "USDCHF", "EURJPY", "GBPJPY", "EURCHF", "EURAUD", "GBPCAD", "CHFJPY", "AUDJPY",
+  "XAUUSD", "XAGUSD", "WTIUSD", "XBRUSD", "XPTUSD", "XPDUSD", "NGUSD", "HGUSD",
+  "US30", "NAS100", "SPX500", "US2000", "GER40", "UK100", "FRA40", "JPN225",
+  "VIXY", "VIX", "BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD", "ADAUSD", "DOGEUSD",
+  "LINKUSD", "AVAXUSD", "POLUSD", "LTCUSD", "BCHUSD", "DOTUSD", "UNIUSD", "ATOMUSD",
+  "BNBUSD", "TRXUSD",
+]);
+
 interface SeedInstrument {
   symbol: string;
   name: string;
@@ -1210,7 +1220,7 @@ async function main() {
         basePrice: i.basePrice,
         feedSymbol: i.feedSymbol,
       },
-      create: { ...i },
+      create: { ...i, finnhubEnabled: INITIAL_FINNHUB_ALLOWLIST.has(i.symbol) },
     });
     console.log(`  ✓ ${i.symbol}`);
   }

@@ -256,7 +256,7 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
         })}
         {instruments.length === 0 && (
           <li className="px-3 py-6 text-center text-text-faint text-xs" role="status">
-            Loading instruments…
+            No markets are currently available.
           </li>
         )}
         {noSearchMatches && (

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LivePrice } from "@/components/landing/LivePrice";
+import { MarketCatalogLink } from "@/components/landing/MarketCatalogLink";
 import { getFeaturedInstrument } from "@/lib/landingData";
 import type { HeroContent } from "@/content/contracts";
 
@@ -45,12 +46,12 @@ export function Hero({ content }: { content: HeroContent }) {
               >
                 {content.ctaPrimaryLabel}
               </Link>
-              <Link
-                href="/trade/XAUUSD"
+              <MarketCatalogLink
+                initial={featured ? [featured] : []}
                 className="px-6 py-3 rounded-lg bg-canvas border border-border font-semibold hover:bg-panel transition font-mono text-sm"
               >
                 {content.ctaSecondaryLabel}
-              </Link>
+              </MarketCatalogLink>
             </div>
             {(content.stats ?? []).length > 0 ? (
               <dl className="mt-10 flex flex-wrap divide-x divide-border-soft border-t border-border-soft pt-6">

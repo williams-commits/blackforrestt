@@ -105,9 +105,7 @@ export const useForexStore = create<ForexState>((set) => ({
           (!state.quote || compareQuoteOrder(snapshot.quote, state.quote) >= 0)
           ? snapshot.quote
           : state.quote,
-        instruments: snapshot.instruments.length
-          ? mergeInstruments(state.instruments, snapshot.instruments)
-          : state.instruments,
+        instruments: mergeInstruments(state.instruments, snapshot.instruments),
         positions: snapshot.positions,
         account: snapshot.account ?? state.account,
       };

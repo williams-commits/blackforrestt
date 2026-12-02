@@ -4,7 +4,7 @@ import { CandlestickChart, Shield, UserRound } from "lucide-react";
 type Workspace = "trade" | "account" | "admin";
 
 const WORKSPACES = [
-  { key: "trade", href: "/trade/AUDCAD", label: "Trade Terminal", compactLabel: "Trade", Icon: CandlestickChart },
+  { key: "trade", href: "/markets", label: "Trade Terminal", compactLabel: "Trade", Icon: CandlestickChart },
   { key: "account", href: "/account", label: "Account", compactLabel: "Account", Icon: UserRound },
   { key: "admin", href: "/admin", label: "Admin", compactLabel: "Admin", Icon: Shield },
 ] as const;

@@ -135,14 +135,27 @@ and per-symbol freshness diagnostics.
 
 In Finnhub mode, `FINNHUB_CANDLE_MODE=auto` enables best-effort REST candle
 snapshots; provider failures leave the last quote stale rather than
-substituting another asset's price. During an open session, orders may use a
-valid last-known quote when the provider has not delivered a fresh one; stale
-status and quote age remain visible. Missing/invalid quotes and closed markets
-still block orders. Finnhub free-plan endpoint and symbol entitlements are
-account-specific and are not inferred from a valid symbol mapping. `enabled` is
-accepted as a compatibility alias for `auto`. Finnhub candle history may
-therefore be unavailable even while its WebSocket quote feed is active;
-simulated chart history is identified as simulated.
+substituting another asset's price. The Finnhub free-plan feed is limited to 50
+symbols: Trade subscribes only to the separate, admin-managed `Instrument`
+allowlist, with changes approved and applied by one instrument manager and
+recorded in the audit chain. Other instrument changes retain maker-checker
+approval. The migration and initial seed select the first 50 entries in the
+current feed map; future instruments are not automatically selected.
+Unselected instruments do not receive Finnhub updates but remain loaded for
+existing positions and backend trading permissions; they are omitted from
+both apps' public market catalogs,
+selectors, analysis, and market-history requests. Approved allowlist changes
+broadcast immediately in Trade and reach Web within five seconds. During an open
+session, orders may use a valid last-known quote when the provider has not
+delivered a fresh one; stale status and quote age remain visible.
+Missing/invalid quotes and closed markets still block orders. Finnhub
+free-plan endpoint and symbol entitlements are account-specific and are not
+inferred from a valid symbol mapping. `enabled` is accepted as a compatibility
+alias for `auto`. Finnhub candle history may therefore be unavailable even
+while its WebSocket quote feed is active; simulated chart history is
+identified as simulated. The market/position engine is process-local and
+should not be horizontally scaled; multiple app processes could create
+competing Finnhub WebSocket connections for the same API key.
 CFD exposure and P/L use contract units: signed price
 movement × lots × contract size × quote-currency-to-USD conversion. Margin
 uses the corresponding entry notional divided by the order's leverage; disabling

@@ -28,6 +28,7 @@ export function useForexSocket(symbol: string, interval: CandleInterval) {
   }, [symbol, interval, setMarket]);
 
   useEffect(() => {
+    if (!symbol) return;
     socket.subscribe(symbol, interval);
     return () => {
       socket.unsubscribe(symbol);

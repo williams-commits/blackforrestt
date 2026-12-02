@@ -1930,10 +1930,11 @@ function SupportPanel({ canManage }: { canManage: boolean }) {
     {commandDialog}</div>}</ModuleState>;
 }
 
-interface InstrumentRow extends Record<string, unknown> { symbol: string; name: string; category: string; active: boolean; contractSize: string; leverageEnabled: boolean; pipSize: string; pipValue: string; marginPerLot: string; leverageDefault: string | null; leverageMax: string | null; commissionPerLot: string; swapLongPips: string; swapShortPips: string; feedSymbol: string | null }
+interface InstrumentRow extends Record<string, unknown> { symbol: string; name: string; category: string; active: boolean; contractSize: string; leverageEnabled: boolean; pipSize: string; pipValue: string; marginPerLot: string; leverageDefault: string | null; leverageMax: string | null; commissionPerLot: string; swapLongPips: string; swapShortPips: string; feedSymbol: string | null; finnhubFeedSymbol: string | null; finnhubSupported: boolean; finnhubEnabled: boolean }
 function InstrumentsPanel({ canManage }: { canManage: boolean }) {
-  const resource = useResource<{ instruments: InstrumentRow[]; mutationPolicy: string }>("/api/admin/instruments");
-  return <ModuleState loading={resource.loading} error={resource.error} onRetry={() => void resource.refresh()}>{resource.data && <div className="space-y-4"><SectionHeader eyebrow="Platform" icon={<ListTree size={18} strokeWidth={2} aria-hidden />} title="Instrument configuration" description="Manage symbol availability, trading terms, and market-data mappings." onRefresh={() => void resource.refresh()} />{canManage && <ChangeHint title="Two-person approval" text={resource.data.mutationPolicy} />}
+  const resource = useResource<{ instruments: InstrumentRow[]; mutationPolicy: string; finnhubSubscriptionLimit: number }>("/api/admin/instruments");
+  return <ModuleState loading={resource.loading} error={resource.error} onRetry={() => void resource.refresh()}>{resource.data && <div className="space-y-4"><SectionHeader eyebrow="Platform" icon={<ListTree size={18} strokeWidth={2} aria-hidden />} title="Instrument configuration" description="Manage symbol availability, trading terms, and market-data mappings." onRefresh={() => void resource.refresh()} />{canManage && <ChangeHint title="Approval policy" text={resource.data.mutationPolicy} />}
+    <FinnhubAllowlistEditor instruments={resource.data.instruments} canManage={canManage} subscriptionLimit={resource.data.finnhubSubscriptionLimit} onApplied={resource.refresh} />
     <RecordList<InstrumentRow>
       storageKey="blckforest:admin:list:instruments"
       ariaLabel="Instrument"
@@ -1985,6 +1986,161 @@ function InstrumentsPanel({ canManage }: { canManage: boolean }) {
       emptyTitle="No instruments."
     />
   </div>}</ModuleState>;
+}
+
+function FinnhubAllowlistEditor({ instruments, canManage, subscriptionLimit, onApplied }: { instruments: InstrumentRow[]; canManage: boolean; subscriptionLimit: number; onApplied: () => Promise<void> }) {
+  const supported = useMemo(
+    () => instruments.filter((instrument) => instrument.finnhubSupported),
+    [instruments],
+  );
+  const [selectedSymbols, setSelectedSymbols] = useState<string[]>([]);
+  const [initialized, setInitialized] = useState(false);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const searchId = useId();
+
+  useEffect(() => {
+    if (initialized) return;
+    setSelectedSymbols(supported.filter((instrument) => instrument.finnhubEnabled).map((instrument) => instrument.symbol));
+    setInitialized(true);
+  }, [initialized, supported]);
+
+  const selected = useMemo(() => new Set(selectedSymbols), [selectedSymbols]);
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return supported.filter((instrument) =>
+      !needle ||
+      `${instrument.symbol} ${instrument.name} ${instrument.category} ${instrument.finnhubFeedSymbol ?? ""}`
+        .toLowerCase()
+        .includes(needle),
+    );
+  }, [query, supported]);
+  const persistedSymbols = useMemo(
+    () => supported.filter((instrument) => instrument.finnhubEnabled).map((instrument) => instrument.symbol).sort(),
+    [supported],
+  );
+  const proposedSymbols = useMemo(() => [...selectedSymbols].sort(), [selectedSymbols]);
+  const isDirty = persistedSymbols.length !== proposedSymbols.length ||
+    persistedSymbols.some((symbol, index) => symbol !== proposedSymbols[index]);
+
+  function toggleSymbol(symbol: string, checked: boolean) {
+    setError(null);
+    setSelectedSymbols((current) => checked
+      ? [...new Set([...current, symbol])]
+      : current.filter((value) => value !== symbol));
+  }
+
+  async function submitAllowlist() {
+    if (!initialized || busy || !isDirty || selectedSymbols.length > subscriptionLimit) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await requestJson("/api/admin/change-requests", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          commandKey: `admin-finnhub-allowlist-${crypto.randomUUID()}`,
+          requestNote: "Update the Finnhub WebSocket symbol allowlist.",
+          change: {
+            action: "UPDATE_FINNHUB_ALLOWLIST",
+            domain: "INSTRUMENT",
+            entityType: "FinnhubAllowlist",
+            entityId: "FINNHUB_ALLOWLIST",
+            payload: { symbols: selectedSymbols },
+          },
+        }),
+      });
+      await onApplied();
+      toast.success("Finnhub allowlist approved", "Feed subscriptions are updated.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to apply the Finnhub allowlist.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="bevel-surface">
+      <CardHeader>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <CardTitle>Finnhub feed allowlist</CardTitle>
+            <CardDescription className="mt-1">
+              Choose up to {subscriptionLimit} mapped symbols. One authorized instrument admin approves and applies changes. Unselected instruments keep their trading status but receive no Finnhub updates. Mapping does not guarantee Finnhub entitlement.
+            </CardDescription>
+          </div>
+          <Badge variant="secondary" className="tabular-nums">{selectedSymbols.length} / {subscriptionLimit} selected</Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Label htmlFor={searchId} className="sr-only">Search Finnhub symbols</Label>
+          <Input
+            id={searchId}
+            value={query}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            placeholder="Search symbol, name, category, or feed…"
+            className="sm:max-w-sm"
+            startIcon={<CandlestickChart size={13} strokeWidth={2} aria-hidden />}
+          />
+          {canManage && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={!initialized || !isDirty || busy || selectedSymbols.length > subscriptionLimit}
+              loading={busy}
+              loadingLabel="Applying allowlist"
+              onClick={() => void submitAllowlist()}
+            >
+              Approve and apply
+            </Button>
+          )}
+        </div>
+        <div className="max-h-80 overflow-y-auto rounded-lg border">
+          <div className="divide-y">
+            {filtered.map((instrument) => {
+              const checked = selected.has(instrument.symbol);
+              const atLimit = !checked && selectedSymbols.length >= subscriptionLimit;
+              return (
+                <Label
+                  key={instrument.symbol}
+                  htmlFor={`finnhub-${instrument.symbol}`}
+                  className={cn(
+                    "flex items-center gap-3 px-3 py-2.5",
+                    canManage && !busy && !atLimit ? "cursor-pointer" : "cursor-default",
+                    atLimit && "opacity-50",
+                  )}
+                >
+                  <Checkbox
+                    id={`finnhub-${instrument.symbol}`}
+                    checked={checked}
+                    disabled={!canManage || busy || atLimit}
+                    onCheckedChange={(value) => toggleSymbol(instrument.symbol, value === true)}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-semibold">{instrument.symbol}</span>
+                      <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{instrument.category}</Badge>
+                      {!instrument.active && <Badge variant="outline" className="px-1.5 py-0 text-[10px]">Inactive</Badge>}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {instrument.name} · {instrument.finnhubFeedSymbol}
+                    </span>
+                  </span>
+                </Label>
+              );
+            })}
+            {filtered.length === 0 && (
+              <p className="px-3 py-6 text-center text-sm text-muted-foreground">No mapped Finnhub symbols match this search.</p>
+            )}
+          </div>
+        </div>
+        {error && <Alert tone="err">{error}</Alert>}
+        {!canManage && <p className="text-xs text-muted-foreground">Your role can view but not change Finnhub feed coverage.</p>}
+      </CardContent>
+    </Card>
+  );
 }
 
 interface RiskRuleRow extends Record<string, unknown> { id: string; code: string; name: string; severity: string; enabled: boolean; version: number; configuration: unknown; updatedAt: string }
@@ -2134,6 +2290,16 @@ interface HealthResponse {
     redis: { status: string; latencyMs: number; error: string | null };
     engine: { status: string; instrumentsLoaded: number };
   };
+  marketData: {
+    providerHealth: string;
+    provider: string;
+    feed: {
+      state: string;
+      connected: boolean;
+      configuredSymbols: number;
+      subscriptionLimit: number;
+    };
+  };
   reconciliation: { status: string; startedAt?: string; completedAt?: string | null; activeBlocks?: Array<{ reason: string }>; errorMessage?: string | null };
 }
 function HealthPanel() {
@@ -2156,6 +2322,13 @@ function HealthPanel() {
         <HealthCard name="Redis" status={resource.data.services.redis.status} latencyMs={resource.data.services.redis.latencyMs} error={resource.data.services.redis.error} detail="Throttles, queues, pub/sub" />
         <HealthCard name="Trading engine" status={resource.data.services.engine.status} detail={`${resource.data.services.engine.instrumentsLoaded} instruments loaded`} />
         <HealthCard
+          name="Market data"
+          status={resource.data.marketData.providerHealth === "SIMULATED" ? "SIMULATED" : resource.data.marketData.providerHealth === "UP" ? "UP" : "DEGRADED"}
+          detail={resource.data.marketData.provider === "finnhub"
+            ? `${resource.data.marketData.feed.configuredSymbols}/${resource.data.marketData.feed.subscriptionLimit} Finnhub symbols configured · WebSocket ${resource.data.marketData.feed.state.toLowerCase()}`
+            : `${marketDataLabel(resource.data.marketData.provider)} · ${resource.data.marketData.feed.state.toLowerCase()}`}
+        />
+        <HealthCard
           name="Reconciliation"
           status={resource.data.reconciliation.status === "COMPLETED" ? "UP" : resource.data.reconciliation.status === "RUNNING" ? "STARTING" : "DOWN"}
           detail={
@@ -2171,8 +2344,8 @@ function HealthPanel() {
 }
 
 function HealthCard({ name, status, latencyMs, detail, error }: { name: string; status: string; latencyMs?: number; detail?: string; error?: string | null }) {
-  const tone = status === "UP" ? "text-up" : status === "STARTING" ? "text-primary" : "text-down";
-  const dot = status === "UP" ? "bg-up" : status === "STARTING" ? "bg-brand" : "bg-down";
+  const tone = status === "UP" ? "text-up" : status === "STARTING" || status === "SIMULATED" ? "text-primary" : "text-down";
+  const dot = status === "UP" ? "bg-up" : status === "STARTING" || status === "SIMULATED" ? "bg-brand" : "bg-down";
   return (
     <Card className="py-5">
       <CardContent className="grid gap-1.5 px-5">
@@ -2204,6 +2377,12 @@ interface ChangeRow extends Record<string, unknown> {
   createdAt: string;
   canReview: boolean;
   isMaker: boolean;
+}
+
+function changeRequestTone(status: string): "warn" | "up" | "down" {
+  if (status === "PENDING") return "warn";
+  if (status === "APPROVED" || status === "EXECUTED") return "up";
+  return "down";
 }
 
 type ChangeAction = "ASSIGN_ROLE" | "REVOKE_ROLE" | "UPDATE_RISK_RULE" | "UPDATE_INSTRUMENT";
@@ -2257,7 +2436,7 @@ function ChangesPanel({
             eyebrow="Risk & compliance"
             icon={<ClipboardCheck size={18} strokeWidth={2} aria-hidden />}
             title="Maker-checker approvals"
-            description="Access, other risk-rule, and instrument changes require a separate reviewer. Class leverage policy saves apply directly from Risk controls."
+            description="Access, risk-rule, and instrument-term changes require a separate reviewer. Finnhub allowlist changes are approved by one instrument admin."
             onRefresh={() => void resource.refresh()}
           />
           {(canProposeAccess || canProposeRisk || canProposeInstrument) && (
@@ -2283,13 +2462,13 @@ function ChangesPanel({
             search={{ placeholder: "Search request, domain, action, entity, status, or reviewer…", text: (r) => `${r.id} ${r.domain} ${r.action} ${r.entityType} ${r.entityId ?? ""} ${r.status} ${r.requestedById} ${r.reviewedById ?? ""} ${JSON.stringify(r.payload) ?? ""}` }}
             leading={(r) => ({
               icon: <ClipboardCheck size={15} strokeWidth={2} aria-hidden />,
-              tone: r.status === "PENDING" ? "warn" : r.status === "APPROVED" ? "up" : "down",
+              tone: changeRequestTone(r.status),
               title: r.action.replaceAll(/([A-Z])/g, " $1").toLowerCase(),
               secondary: `${r.domain} · ${r.entityType}${r.entityId ? ` ${r.entityId.slice(0, 8)}…` : ""}`,
             })}
             columns={[
               { key: "status", label: "Status", render: (r) => (
-                <RecordStatusChip tone={r.status === "PENDING" ? "warn" : r.status === "APPROVED" ? "up" : "down"}>{r.status}</RecordStatusChip>
+                <RecordStatusChip tone={changeRequestTone(r.status)}>{r.status}</RecordStatusChip>
               ) },
               { key: "createdAt", label: "Proposed", sortable: true, align: "right", render: (r) => (
                 <span className="text-xs text-muted-foreground tabular-nums">{fmtAgo(r.createdAt)}</span>
@@ -2300,7 +2479,7 @@ function ChangesPanel({
             detailTitle="Change Request"
             renderDetailHero={(r) => (
               <div className="flex flex-col items-center gap-2 rounded-xl bg-muted/50 px-4 py-6 text-center">
-                <IdentityTile size="lg" tone={r.status === "PENDING" ? "warn" : r.status === "APPROVED" ? "up" : "down"}><ClipboardCheck size={20} strokeWidth={2} aria-hidden /></IdentityTile>
+                <IdentityTile size="lg" tone={changeRequestTone(r.status)}><ClipboardCheck size={20} strokeWidth={2} aria-hidden /></IdentityTile>
                 <div className="text-sm font-medium">{r.action.replaceAll(/([A-Z])/g, " $1").toLowerCase()}</div>
                 <div className="text-xs text-muted-foreground">{r.domain} · {r.entityType}</div>
                 <RecordStatusChip tone={r.status === "PENDING" ? "warn" : r.status === "APPROVED" ? "up" : "down"}>{r.status}</RecordStatusChip>
@@ -2309,7 +2488,7 @@ function ChangesPanel({
             renderDetailMeta={(r) => [
               { label: "Entity", value: `${r.entityType}${r.entityId ? ` · ${r.entityId}` : ""}` },
               { label: "Maker", value: r.requestedById },
-              ...(r.reviewedById ? [{ label: "Checker", value: r.reviewedById }] : []),
+              ...(r.reviewedById ? [{ label: "Reviewer", value: r.reviewedById }] : []),
               { label: "Proposed", value: fmtDateTime(r.createdAt) },
             ]}
             renderDetailExtra={(r) => (
@@ -2558,7 +2737,7 @@ function RiskChangeFields({ onSettingsReady }: { onSettingsReady: (ready: boolea
 function InstrumentChangeFields() {
   return (
     <div className="mt-3 grid gap-3 md:grid-cols-3">
-      <FieldInput name="symbol" label="Symbol" placeholder="EURUSD" required startIcon={<CandlestickChart size={13} strokeWidth={2} aria-hidden />} />
+      <FieldInput name="symbol" label="Symbol" placeholder="Enter a symbol" required startIcon={<CandlestickChart size={13} strokeWidth={2} aria-hidden />} />
       <FieldInput name="marginPerLot" label="Margin per lot" type="number" step="0.00000001" required startIcon={<Coins size={13} strokeWidth={2} aria-hidden />} />
       <FieldInput name="contractSize" label="Contract size (units per lot)" type="number" step="0.0001" min="0" placeholder="Keep current value" startIcon={<Coins size={13} strokeWidth={2} aria-hidden />} />
       <FieldInput name="pipSize" label="Legacy pip size (optional)" type="number" step="0.00000001" min="0" placeholder="Keep current value" startIcon={<Percent size={13} strokeWidth={2} aria-hidden />} />

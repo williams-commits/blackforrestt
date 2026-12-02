@@ -15,7 +15,7 @@ export async function GET() {
   }
   const instruments = hub.isReady()
     ? hub
-        .listInstruments()
+        .listMarketInstruments()
         .map((symbol) => hub.instrumentView(symbol))
         .map((instrument) => ({
           symbol: instrument.symbol,

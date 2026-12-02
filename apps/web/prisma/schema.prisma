@@ -130,6 +130,8 @@ model Instrument {
   basePrice                    Decimal            @db.Decimal(24, 8)
   // External feed symbol (e.g. "OANDA:EUR_USD", "BINANCE:BTCUSDT") for live data.
   feedSymbol                   String?
+  // Whether this instrument is included in the Finnhub WebSocket allowlist.
+  finnhubEnabled                Boolean            @default(false)
   active                       Boolean            @default(true)
   createdAt                    DateTime           @default(now())
   updatedAt                    DateTime           @updatedAt

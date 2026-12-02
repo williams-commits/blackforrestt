@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AV_SYMBOL_MAP } from "../src/server/engine/alphavantageMap.js";
 import { latestDailyPrice } from "../src/server/engine/alphavantageFeed.js";
-import { FEED_SYMBOL_MAP } from "../src/server/engine/symbolMap.js";
+import {
+  FEED_SYMBOL_MAP,
+  MAX_FINNHUB_SUBSCRIPTIONS,
+  selectFinnhubSymbols,
+} from "../src/server/engine/symbolMap.js";
+import { filterMarketCatalog } from "../src/server/engine/marketCatalog.js";
 import { tradingViewSymbolFor } from "../src/lib/tradingViewSymbols.js";
 
 const CRYPTO_PAIRS: Record<string, string> = {
@@ -19,6 +24,25 @@ const CRYPTO_PAIRS: Record<string, string> = {
   SUIUSD: "BINANCE:SUIUSDT",
   AAVEUSD: "BINANCE:AAVEUSDT",
 };
+
+test("Finnhub subscription selection keeps mapped symbols unique and within the plan cap", () => {
+  const mappedSymbols = Object.keys(FEED_SYMBOL_MAP);
+  assert.ok(mappedSymbols.length > MAX_FINNHUB_SUBSCRIPTIONS);
+  assert.equal(MAX_FINNHUB_SUBSCRIPTIONS, 50);
+  assert.deepEqual(
+    selectFinnhubSymbols([...mappedSymbols, mappedSymbols[0]!, "UNMAPPED"]),
+    mappedSymbols.slice(0, MAX_FINNHUB_SUBSCRIPTIONS),
+  );
+  assert.deepEqual(selectFinnhubSymbols(["EURUSD", "EURUSD", "UNMAPPED"]), ["EURUSD"]);
+});
+
+test("market catalog contains only admin-selected instruments", () => {
+  const selected = { symbol: "A", finnhubEnabled: true };
+  const unselected = { symbol: "B", finnhubEnabled: false };
+
+  assert.deepEqual(filterMarketCatalog([selected, unselected]), [selected]);
+  assert.deepEqual(filterMarketCatalog([unselected]), []);
+});
 
 test("new crypto instruments use verified feed pairs and chart symbols", () => {
   for (const [symbol, pair] of Object.entries(CRYPTO_PAIRS)) {

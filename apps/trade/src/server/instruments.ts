@@ -6,17 +6,17 @@ import { unavailableMarketData } from "@/lib/marketFreshness";
 
 /**
  * Server instrument list for terminal entry points (`/` and `/trade/[symbol]`):
- * live hub views (with quotes) when the engine is up, otherwise the static
+ * live hub views (with quotes) when the engine is up, otherwise the selected
  * active-instrument rows from the DB ordered by symbol so the default entry
  * instrument is deterministic even without the engine. The first entry is the
  * platform's default instrument — never hardcode a symbol.
  */
 export async function listInstrumentViews(): Promise<InstrumentView[]> {
   if (hub.isReady()) {
-    return hub.listInstruments().map((s) => hub.instrumentView(s));
+    return hub.listMarketInstruments().map((s) => hub.instrumentView(s));
   }
   const rows = await prisma.instrument.findMany({
-    where: { active: true },
+    where: { active: true, finnhubEnabled: true },
     orderBy: { symbol: "asc" },
   });
   return rows.map((r) => ({

@@ -1,6 +1,11 @@
 import { SectionTicker } from "@/components/landing/SectionTicker";
 import { MarketIcon } from "@/components/landing/MarketIcons";
-import { CATEGORY_ORDER, getInstrumentsByCategory } from "@/lib/landingData";
+import {
+  CATEGORY_LABEL,
+  CATEGORY_ORDER,
+  CATEGORY_TAGLINE,
+  getInstrumentsByCategory,
+} from "@/lib/landingData";
 import type { MarketsEditorialContent } from "@/content/contracts";
 import type { InstrumentCategory } from "@/lib/types";
 
@@ -33,6 +38,8 @@ async function MarketSection({
   const catKey = category.toLowerCase();
   const editorial = content.categories[catKey === "commodity" ? "commodity" : catKey];
   const instruments = getInstrumentsByCategory(category);
+  const label = content.labels[catKey] ?? CATEGORY_LABEL[category];
+  const tagline = editorial?.tagline ?? CATEGORY_TAGLINE[category];
 
   return (
     <section id={id} className="scroll-mt-28 py-16 lg:py-20 border-t border-border-soft first:border-t-0">
@@ -47,9 +54,9 @@ async function MarketSection({
               {editorial?.eyebrow}
             </span>
           </div>
-          <h3 className="mt-1 text-2xl font-bold tracking-tight">{content.labels[catKey]}</h3>
+          <h3 className="mt-1 text-2xl font-bold tracking-tight">{label}</h3>
           <p className="font-prose mt-3 text-text-muted leading-relaxed">
-            {editorial?.tagline}. {content.common.body}
+            {tagline}. {content.common.body}
           </p>
         </div>
 

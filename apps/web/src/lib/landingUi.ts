@@ -20,6 +20,7 @@ export const CATEGORY_ORDER: InstrumentCategory[] = [
   "CRYPTO",
   "COMMODITY",
   "INDEX",
+  "STOCK",
 ];
 
 export const CATEGORY_LABEL: Record<InstrumentCategory, string> = {
@@ -32,11 +33,11 @@ export const CATEGORY_LABEL: Record<InstrumentCategory, string> = {
 
 /** One-line tagline per asset class, shown in the section header. */
 export const CATEGORY_TAGLINE: Record<InstrumentCategory, string> = {
-  FOREX: "60+ currency pairs · tight spreads · instant execution",
-  COMMODITY: "Gold, silver, oil & natural gas on competitive terms",
+  FOREX: "Global currency markets · tight spreads · instant execution",
+  COMMODITY: "Major commodity markets on competitive terms",
   INDEX: "The world's leading stock indices, around the clock",
-  CRYPTO: "Bitcoin, Ethereum & major digital assets · 24/7",
-  STOCK: "Blue-chip equities alongside the indices that track them",
+  CRYPTO: "Digital-asset markets · available around the clock",
+  STOCK: "Global equities alongside the indices that track them",
 };
 
 /** Format a price with the instrument's digit precision. */

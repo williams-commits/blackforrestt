@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { resolveUserId } from "@/server/db";
 import { fetchCandles } from "@/server/engine/candleFetcher";
+import { hub } from "@/server/engine/hub";
 import { getMarketDataMode } from "@/server/engine/marketDataMode";
 import { INTERVAL_SECONDS, type CandleInterval } from "@/server/engine/types";
 import { consumeRateLimit, RateLimitedError } from "@/server/security/rateLimit";
@@ -56,6 +57,9 @@ export async function GET(req: Request) {
   }
 
   const { symbol, interval, before, limit } = parsed.data;
+  if (!hub.isMarketVisible(symbol)) {
+    return NextResponse.json({ error: "Instrument is not available in the market catalog." }, { status: 404 });
+  }
   const marketDataMode = getMarketDataMode();
   const historyFetcher = marketDataMode === "finnhub" ? fetchCandles : null;
   if (!historyFetcher) {

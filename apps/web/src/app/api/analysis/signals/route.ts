@@ -12,6 +12,8 @@ const SIGNAL_INTERVAL: CandleInterval = "1h";
 interface RawSignal {
   symbol: string;
   name: string;
+  digits: number;
+  pipSize: number;
   side: "BUY" | "SELL";
   confidence: "high" | "medium" | "low";
   reason: string;
@@ -26,7 +28,7 @@ interface RawSignal {
 
 /**
  * GET /api/analysis/signals
- * Scans every active instrument and emits trade ideas derived from live price
+ * Scans every instrument in the public market catalog and emits trade ideas derived from live price
  * action: SMA(20/50) crossover, RSI(14) overbought/oversold, and distance to
  * support/resistance. Entry/stop/target are derived from the current price and
  * ATR. Ideas are educational, not execution advice.
@@ -36,7 +38,7 @@ export async function GET() {
     return NextResponse.json({ error: "Market data is still starting. Retry shortly." }, { status: 503 });
   }
 
-  const instruments = hub.listInstruments();
+  const instruments = hub.listMarketInstruments();
   const signals: RawSignal[] = [];
   let latestProviderTimestamp: number | null = null;
 
@@ -93,6 +95,8 @@ export async function GET() {
     signals.push({
       symbol: view.symbol,
       name: view.name,
+      digits: view.digits,
+      pipSize: view.pipSize,
       side,
       confidence,
       reason,

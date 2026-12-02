@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { AdminError, requireAdmin } from "@/server/admin";
 import { prisma } from "@/server/db";
+import {
+  FEED_SYMBOL_MAP,
+  MAX_FINNHUB_SUBSCRIPTIONS,
+} from "@/server/engine/symbolMap";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,6 +14,7 @@ export async function GET() {
     await requireAdmin("INSTRUMENT_READ");
     const instruments = await prisma.instrument.findMany({ orderBy: [{ category: "asc" }, { symbol: "asc" }] });
     return NextResponse.json({
+      finnhubSubscriptionLimit: MAX_FINNHUB_SUBSCRIPTIONS,
       instruments: instruments.map((item) => ({
         symbol: item.symbol,
         name: item.name,
@@ -29,9 +34,12 @@ export async function GET() {
         swapLongPips: item.swapLongPips.toFixed(8),
         swapShortPips: item.swapShortPips.toFixed(8),
         feedSymbol: item.feedSymbol,
+        finnhubFeedSymbol: FEED_SYMBOL_MAP[item.symbol]?.feedSymbol ?? null,
+        finnhubSupported: Object.prototype.hasOwnProperty.call(FEED_SYMBOL_MAP, item.symbol),
+        finnhubEnabled: item.finnhubEnabled,
         updatedAt: item.updatedAt.toISOString(),
       })),
-      mutationPolicy: "Submit instrument changes through Approvals. A second authorized reviewer must approve them before they take effect.",
+      mutationPolicy: "Instrument terms require a separate authorized reviewer. A single instrument manager can approve and apply the Finnhub feed allowlist.",
     });
   } catch (error) {
     const status = error instanceof AdminError ? error.status : 500;

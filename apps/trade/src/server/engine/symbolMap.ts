@@ -24,6 +24,8 @@ export interface FeedSymbolEntry {
   category: InstrumentCategory;
 }
 
+export const MAX_FINNHUB_SUBSCRIPTIONS = 50;
+
 export const FEED_SYMBOL_MAP: Record<string, FeedSymbolEntry> = {
   // ── Forex (majors + crosses) ─────────────────────────────────────────────
   AUDCAD: { symbol: "AUDCAD", feedSymbol: "OANDA:AUD_CAD", candleEndpoint: "forex", category: "FOREX" },
@@ -141,6 +143,18 @@ export const FEED_SYMBOL_MAP: Record<string, FeedSymbolEntry> = {
   WHEATUSD: { symbol: "WHEATUSD", feedSymbol: "OANDA:WHEAT_USD", candleEndpoint: "forex", category: "COMMODITY" },
   SUGARUSD: { symbol: "SUGARUSD", feedSymbol: "OANDA:SUGAR_USD", candleEndpoint: "forex", category: "COMMODITY" },
 };
+
+export function selectFinnhubSymbols(symbols: readonly string[]): string[] {
+  const selected: string[] = [];
+  const seen = new Set<string>();
+  for (const symbol of symbols) {
+    if (!Object.prototype.hasOwnProperty.call(FEED_SYMBOL_MAP, symbol) || seen.has(symbol)) continue;
+    seen.add(symbol);
+    selected.push(symbol);
+    if (selected.length === MAX_FINNHUB_SUBSCRIPTIONS) break;
+  }
+  return selected;
+}
 
 /** Reverse lookup: Finnhub symbol → our symbol. */
 export const FEED_REVERSE_MAP: Record<string, string> = Object.fromEntries(

@@ -8,6 +8,7 @@ import { Reveal } from "@/components/landing/Reveal";
 import { useInstruments } from "@/components/landing/useInstruments";
 import type { MarketsBoardContent } from "@/content/contracts";
 import type { InstrumentCategory, InstrumentView } from "@/lib/types";
+import { CATEGORY_LABEL } from "@/lib/landingUi";
 import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
 import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
 
@@ -95,7 +96,7 @@ export function MarketsSection({
                   : "border-white/10 text-[#a9a9ae] hover:border-white/25 hover:text-[#f1f3ef]"
               }`}
             >
-              {content.categories[tab.toLowerCase()] ?? tab}
+              {content.categories[tab.toLowerCase()] ?? CATEGORY_LABEL[tab]}
             </button>
           ))}
         </div>

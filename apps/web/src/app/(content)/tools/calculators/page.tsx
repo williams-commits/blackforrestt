@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { useQuery } from "@tanstack/react-query";
 import { ArticleLayout, Section } from "@/platform/composition";
 
 interface Instrument {
   symbol: string;
-  nameKey: string;
+  name: string;
   digits: number;
   pipSize: number;
   pipValue: number;
@@ -14,30 +15,45 @@ interface Instrument {
   contractSize: number;
 }
 
-// Mirrors the seeded instruments (kept here so the page is static-friendly).
-const INSTRUMENTS: Instrument[] = [
-  { symbol: "AUDCAD", nameKey: "AUDCAD", digits: 5, pipSize: 0.0001, pipValue: 7.4, marginPerLot: 1000, contractSize: 100000 },
-  { symbol: "EURUSD", nameKey: "EURUSD", digits: 5, pipSize: 0.0001, pipValue: 10, marginPerLot: 1000, contractSize: 100000 },
-  { symbol: "GBPUSD", nameKey: "GBPUSD", digits: 5, pipSize: 0.0001, pipValue: 10, marginPerLot: 1000, contractSize: 100000 },
-  { symbol: "USDJPY", nameKey: "USDJPY", digits: 3, pipSize: 0.01, pipValue: 9.1, marginPerLot: 1000, contractSize: 100000 },
-  { symbol: "AUDUSD", nameKey: "AUDUSD", digits: 5, pipSize: 0.0001, pipValue: 10, marginPerLot: 1000, contractSize: 100000 },
-  { symbol: "USDCAD", nameKey: "USDCAD", digits: 5, pipSize: 0.0001, pipValue: 7.4, marginPerLot: 1000, contractSize: 100000 },
-  { symbol: "NZDUSD", nameKey: "NZDUSD", digits: 5, pipSize: 0.0001, pipValue: 10, marginPerLot: 1000, contractSize: 100000 },
-  { symbol: "EURGBP", nameKey: "EURGBP", digits: 5, pipSize: 0.0001, pipValue: 12.7, marginPerLot: 1000, contractSize: 100000 },
-];
-
 type Calc = "pip" | "margin" | "profit";
 
 export default function CalculatorsPage() {
   const t = useTranslations("calculators");
-  const tInst = useTranslations("calculators.instruments");
   const [calc, setCalc] = useState<Calc>("pip");
-  const [symbol, setSymbol] = useState("EURUSD");
+  const [symbol, setSymbol] = useState("");
   const [volume, setVolume] = useState("0.10");
   const [entry, setEntry] = useState("");
   const [exit, setExit] = useState("");
 
-  const inst = INSTRUMENTS.find((i) => i.symbol === symbol)!;
+  const catalog = useQuery<Instrument[]>({
+    queryKey: ["instruments"],
+    queryFn: async () => {
+      const response = await fetch("/api/instruments", { cache: "no-store" });
+      if (!response.ok) throw new Error(`Market catalog returned HTTP ${response.status}`);
+      const payload = (await response.json()) as { instruments?: Instrument[] };
+      return Array.isArray(payload.instruments) ? payload.instruments : [];
+    },
+    staleTime: 5_000,
+    refetchInterval: 5_000,
+  });
+  const inst = catalog.data?.find((item) => item.symbol === symbol) ?? catalog.data?.[0];
+
+  if (!inst) {
+    return (
+      <ArticleLayout eyebrow={t("eyebrow")} title={t("title")} description={t("description")}>
+        <Section>
+          <p role={catalog.isError ? "alert" : "status"} className="text-sm text-text-muted">
+            {catalog.isError
+              ? "The market catalog is temporarily unavailable."
+              : catalog.isLoading
+                ? "Loading available markets…"
+                : "No markets are currently available."}
+          </p>
+        </Section>
+      </ArticleLayout>
+    );
+  }
+
   const vol = Number(volume) || 0;
 
   const pipValue = vol * inst.pipValue;
@@ -85,12 +101,12 @@ export default function CalculatorsPage() {
         <div className="grid sm:grid-cols-2 gap-4">
           <Field label={t("instrument")}>
             <select
-              value={symbol}
+              value={inst.symbol}
               onChange={(e) => setSymbol(e.target.value)}
               className="w-full h-10 bg-canvas border border-border rounded px-2 text-sm outline-none focus:border-brand"
             >
-              {INSTRUMENTS.map((i) => (
-                <option key={i.symbol} value={i.symbol}>{i.symbol} — {tInst(i.nameKey)}</option>
+              {(catalog.data ?? []).map((i) => (
+                <option key={i.symbol} value={i.symbol}>{i.symbol} — {i.name}</option>
               ))}
             </select>
           </Field>
@@ -113,7 +129,7 @@ export default function CalculatorsPage() {
                   step={inst.pipSize}
                   value={entry}
                   onChange={(e) => setEntry(e.target.value)}
-                  placeholder="0.00000"
+                  placeholder={`0${inst.digits > 0 ? `.${"0".repeat(inst.digits)}` : ""}`}
                   className="w-full h-10 bg-canvas border border-border rounded px-3 text-sm tnum outline-none focus:border-brand placeholder:text-text-faint"
                 />
               </Field>
@@ -123,7 +139,7 @@ export default function CalculatorsPage() {
                   step={inst.pipSize}
                   value={exit}
                   onChange={(e) => setExit(e.target.value)}
-                  placeholder="0.00000"
+                  placeholder={`0${inst.digits > 0 ? `.${"0".repeat(inst.digits)}` : ""}`}
                   className="w-full h-10 bg-canvas border border-border rounded px-3 text-sm tnum outline-none focus:border-brand placeholder:text-text-faint"
                 />
               </Field>

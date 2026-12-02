@@ -20,7 +20,13 @@ import WebSocket from "ws";
 import { marketHoursForSymbol } from "../../lib/marketHours";
 import { fetchCandles } from "./candleFetcher";
 import { fetchFinnhub } from "./finnhubRequest";
-import { FEED_SYMBOL_MAP, feedSymbolFor, symbolFromFeed } from "./symbolMap";
+import {
+  FEED_SYMBOL_MAP,
+  MAX_FINNHUB_SUBSCRIPTIONS,
+  feedSymbolFor,
+  selectFinnhubSymbols,
+  symbolFromFeed,
+} from "./symbolMap";
 import { getFinnhubCandleMode, getMarketDataMode, requireFinnhubKey } from "./marketDataMode";
 import type { Candle } from "./types";
 
@@ -101,6 +107,8 @@ export type PriceCallback = (
 export interface FeedHealthSnapshot {
   state: "STOPPED" | "CONNECTING" | "CONNECTED" | "RECONNECTING";
   connected: boolean;
+  configuredSymbols: number;
+  subscriptionLimit: number;
   lastMessageAt: number | null;
   requestsSucceeded: number;
   requestsFailed: number;
@@ -140,22 +148,57 @@ export class FeedClient {
 
   /** Subscribe to live prices for the given instrument symbols. No-op if no API key. */
   start(symbols: string[]): void {
-    this.symbols = symbols;
     if (getMarketDataMode() === "simulation") {
       console.log("📡 MARKET_DATA_MODE=simulation — external trade feed disabled.");
       return;
     }
     requireFinnhubKey();
+    this.updateSymbols(symbols);
     if (this.isStarting || (this.ws && this.ws.readyState <= WebSocket.OPEN)) return;
+    if (this.symbols.length === 0) {
+      this.connectionState = "STOPPED";
+      console.warn("📡 Finnhub allowlist is empty; no external market-data subscriptions are active.");
+      return;
+    }
     this.candleSnapshotsEnabled = getFinnhubCandleMode() !== "disabled";
-    this.snapshotSymbols = snapshotQuoteSymbolsFor(symbols);
-    this.snapshotCandleSymbols = snapshotCandleSymbolsFor(symbols);
     this.intentionallyClosed = false;
     this.isStarting = true;
     this.connectionState = "CONNECTING";
     this.connect();
     void this.pollSnapshotQuotes();
     this.snapshotTimer = setInterval(() => void this.pollSnapshots(), SNAPSHOT_INTERVAL_MS);
+  }
+
+  updateSymbols(symbols: readonly string[]): void {
+    const requestedCount = new Set(
+      symbols.filter((symbol) => Object.prototype.hasOwnProperty.call(FEED_SYMBOL_MAP, symbol)),
+    ).size;
+    const nextSymbols = selectFinnhubSymbols(symbols);
+    if (requestedCount > MAX_FINNHUB_SUBSCRIPTIONS) {
+      console.warn(
+        `📡 Finnhub received ${requestedCount} allowlisted symbols; limiting subscriptions to ${MAX_FINNHUB_SUBSCRIPTIONS}.`,
+      );
+    }
+
+    const previousSymbols = new Set(this.symbols);
+    const nextSymbolSet = new Set(nextSymbols);
+    this.symbols = nextSymbols;
+    this.snapshotSymbols = snapshotQuoteSymbolsFor(nextSymbols);
+    this.snapshotCandleSymbols = snapshotCandleSymbolsFor(nextSymbols);
+
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      for (const symbol of previousSymbols) {
+        if (nextSymbolSet.has(symbol)) continue;
+        const feedSymbol = feedSymbolFor(symbol);
+        if (feedSymbol) this.ws.send(JSON.stringify({ type: "unsubscribe", symbol: feedSymbol }));
+      }
+      for (const symbol of nextSymbols) {
+        if (previousSymbols.has(symbol)) continue;
+        const feedSymbol = feedSymbolFor(symbol);
+        if (feedSymbol) this.ws.send(JSON.stringify({ type: "subscribe", symbol: feedSymbol }));
+      }
+      void this.pollSnapshots();
+    }
   }
 
   /** Gracefully stop and clean up. */
@@ -181,6 +224,8 @@ export class FeedClient {
     return {
       state: this.connectionState,
       connected: this.connectionState === "CONNECTED",
+      configuredSymbols: this.symbols.length,
+      subscriptionLimit: MAX_FINNHUB_SUBSCRIPTIONS,
       lastMessageAt: this.lastMessageAt,
       requestsSucceeded: this.requestsSucceeded,
       requestsFailed: this.requestsFailed,
@@ -200,9 +245,9 @@ export class FeedClient {
       this.isStarting = false;
       this.reconnectAttempts = 0;
       this.connectionState = "CONNECTED";
-      console.log("📡 Finnhub WS connected — subscribing to instruments…");
+      console.log("📡 Finnhub WS connected — sending feed subscriptions…");
 
-      // Subscribe to every instrument's feed symbol.
+      // Subscribe only to the selected, capped allowlist.
       let subscribed = 0;
       for (const symbol of this.symbols) {
         const feedSymbol = feedSymbolFor(symbol);
@@ -210,7 +255,7 @@ export class FeedClient {
         ws.send(JSON.stringify({ type: "subscribe", symbol: feedSymbol }));
         subscribed++;
       }
-      console.log(`📡 Subscribed to ${subscribed} Finnhub symbols.`);
+      console.log(`📡 Sent Finnhub subscriptions for ${subscribed} symbols.`);
     });
 
     ws.on("message", (raw: WebSocket.RawData) => {
@@ -225,7 +270,13 @@ export class FeedClient {
         const latestBySymbol = new Map<string, { price: number; timestamp: number; volume: number }>();
         for (const trade of msg.data) {
           const ourSymbol = symbolFromFeed(trade.s);
-          if (!ourSymbol || !Number.isFinite(trade.p) || trade.p <= 0 || !Number.isFinite(trade.t)) continue;
+          if (
+            !ourSymbol ||
+            !this.symbols.includes(ourSymbol) ||
+            !Number.isFinite(trade.p) ||
+            trade.p <= 0 ||
+            !Number.isFinite(trade.t)
+          ) continue;
           const current = latestBySymbol.get(ourSymbol);
           const volume = Number.isFinite(trade.v) && trade.v > 0 ? trade.v : 0;
           if (!current) {
@@ -281,6 +332,7 @@ export class FeedClient {
     this.snapshotQuotePollRunning = true;
     try {
       for (const symbol of this.snapshotSymbols) {
+        if (!this.symbols.includes(symbol)) continue;
         const feedSymbol = feedSymbolFor(symbol);
         if (!feedSymbol) continue;
         const now = Date.now();
@@ -307,6 +359,7 @@ export class FeedClient {
           }
           const timestamp = quote.t * 1_000;
           const fetchedAt = Date.now();
+          if (!this.symbols.includes(symbol)) continue;
           if (!isFreshSnapshotTimestamp(timestamp, fetchedAt)) {
             throw new Error("Finnhub returned a stale quote");
           }
@@ -344,6 +397,7 @@ export class FeedClient {
     this.snapshotCandlePollRunning = true;
     try {
       for (const symbol of this.snapshotCandleSymbols) {
+        if (!this.symbols.includes(symbol)) continue;
         const now = Date.now();
         const lastTradeAt = this.lastWebSocketTradeAt.get(symbol) ?? 0;
         const lastSnapshotAt = this.lastSnapshotQuoteAt.get(symbol) ?? 0;
@@ -359,6 +413,7 @@ export class FeedClient {
         try {
           const candles = await fetchCandles(symbol, "1m", 2);
           const fetchedAt = Date.now();
+          if (!this.symbols.includes(symbol)) continue;
           const quote = freshestCandleQuote(candles ?? [], Date.now());
           if (!quote) {
             if (this.snapshotCandleFailures.has(symbol)) continue;

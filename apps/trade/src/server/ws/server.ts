@@ -195,11 +195,21 @@ export function attachWebSocketServer(server: Server): WebSocketServer {
     // ONCE — the instruments emission alone is re-encoded per client today.
     switch (emission.kind) {
       case "instruments": {
+        const available = new Set(emission.instruments.map((instrument) => instrument.symbol));
+        for (const client of clients) {
+          for (const symbol of client.subs.keys()) {
+            if (!available.has(symbol)) {
+              client.subs.delete(symbol);
+              unsubscribeClient(client, symbol);
+            }
+          }
+        }
         const payload = JSON.stringify({ type: "instruments", instruments: emission.instruments });
         for (const client of clients) sendRaw(client.ws, payload);
         break;
       }
       case "quote": {
+        if (!hub.isMarketVisible(emission.quote.symbol)) break;
         const payload = JSON.stringify({ type: "quote", quote: emission.quote });
         for (const client of clientsBySymbol.get(emission.quote.symbol) ?? []) {
           sendRaw(client.ws, payload);
@@ -207,6 +217,7 @@ export function attachWebSocketServer(server: Server): WebSocketServer {
         break;
       }
       case "candle": {
+        if (!hub.isMarketVisible(emission.symbol)) break;
         const payload = JSON.stringify({
           type: "candle",
           symbol: emission.symbol,
@@ -221,6 +232,7 @@ export function attachWebSocketServer(server: Server): WebSocketServer {
         break;
       }
       case "candles": {
+        if (!hub.isMarketVisible(emission.symbol)) break;
         const payload = JSON.stringify({
           type: "candles",
           symbol: emission.symbol,
@@ -235,6 +247,7 @@ export function attachWebSocketServer(server: Server): WebSocketServer {
         break;
       }
       case "candle_history_status": {
+        if (!hub.isMarketVisible(emission.status.symbol)) break;
         const payload = JSON.stringify({ type: "candle_history_status", status: emission.status });
         for (const client of clientsBySymbol.get(emission.status.symbol) ?? []) {
           if (client.subs.get(emission.status.symbol) === emission.status.interval) {
@@ -303,7 +316,7 @@ export function attachWebSocketServer(server: Server): WebSocketServer {
 
       send(ws, {
         type: "instruments",
-        instruments: hub.listInstruments().map((state) => hub.instrumentView(state)),
+        instruments: hub.listMarketInstruments().map((state) => hub.instrumentView(state)),
       });
       send(ws, { type: "pong" });
 
@@ -406,8 +419,8 @@ async function handleMessage(
     return;
   }
 
-  if (!hub.getInstrument(message.symbol)) {
-    client.ws.close(4404, "Unknown instrument");
+  if (!hub.isMarketVisible(message.symbol)) {
+    client.ws.close(4404, "Instrument is not available in the market catalog");
     return;
   }
   if (!client.subs.has(message.symbol) && client.subs.size >= MAX_SUBSCRIPTIONS) {

@@ -41,6 +41,7 @@ import {
   userLedgerBalances,
 } from "../ledger";
 import { ForexSimulator } from "./forexSimulator";
+import { filterMarketCatalog } from "./marketCatalog";
 import { getFeedClient, type FeedClient, type PriceUpdateMetadata } from "./feedClient";
 import { candleCacheHealth, fetchCandles, seedCandleHistory } from "./candleFetcher";
 import { getAlphavantageFeed, type AlphaVantageFeed } from "./alphavantageFeed";
@@ -50,6 +51,7 @@ import { getMarketDataMode } from "./marketDataMode";
 import { marketDataPolicyFor } from "./marketDataPolicy";
 import { marketDataPublisherHealth, publishMarketDataRecord } from "./marketDataPublisher";
 import { finnhubRequestHealth } from "./finnhubRequest";
+import { MAX_FINNHUB_SUBSCRIPTIONS } from "./symbolMap";
 import {
   applyPnlAdjustment,
   computeMetrics,
@@ -111,6 +113,7 @@ function closeReasonLabel(reason: string): string {
 
 interface InstrumentState {
   symbol: string;
+  finnhubEnabled: boolean;
   digits: number;
   pipSize: number;
   pipValue: number;
@@ -232,7 +235,12 @@ class Hub {
     for (const record of records) {
       statuses[record.data_status] = (statuses[record.data_status] ?? 0) + 1;
     }
-    const feed = this.feedClient?.healthSnapshot() ?? { state: "NOT_STARTED", connected: false };
+    const feed = this.feedClient?.healthSnapshot() ?? {
+      state: "NOT_STARTED",
+      connected: false,
+      configuredSymbols: 0,
+      subscriptionLimit: MAX_FINNHUB_SUBSCRIPTIONS,
+    };
     const candleCache = candleCacheHealth();
     const providerIsHealthy = records.some((record) =>
       ["FRESH", "DELAYED", "MARKET_CLOSED"].includes(record.data_status),
@@ -299,7 +307,16 @@ class Hub {
     return new Set(this.onlineCounts.keys());
   }
 
-  listInstruments(): InstrumentState[] {    return Array.from(this.instruments.values());
+  listInstruments(): InstrumentState[] {
+    return Array.from(this.instruments.values());
+  }
+
+  listMarketInstruments(): InstrumentState[] {
+    return filterMarketCatalog(this.listInstruments());
+  }
+
+  isMarketVisible(symbol: string): boolean {
+    return this.getInstrument(symbol)?.finnhubEnabled ?? false;
   }
 
   getInstrument(symbol: string): InstrumentState | undefined {
@@ -322,7 +339,7 @@ class Hub {
     state.contractSize = Number(row.contractSize);
     this.broadcast({
       kind: "instruments",
-      instruments: this.listInstruments().map((instrument) => this.instrumentView(instrument)),
+      instruments: this.listMarketInstruments().map((instrument) => this.instrumentView(instrument)),
     });
   }
 
@@ -502,7 +519,10 @@ class Hub {
   }
 
   private async initialize(): Promise<void> {
-    const rows = await prisma.instrument.findMany({ where: { active: true } });
+    const rows = await prisma.instrument.findMany({
+      where: { active: true },
+      orderBy: { symbol: "asc" },
+    });
     if (rows.length === 0) {
       throw new Error("No active instruments found. Run database migrations and seed data.");
     }
@@ -511,10 +531,12 @@ class Hub {
     this.openPositions.clear();
 
     const symbols: string[] = [];
+    const finnhubSymbols: string[] = [];
     for (const row of rows) {
       const params = SIM_PARAMS_BY_CATEGORY[row.category] ?? SIM_PARAMS_BY_CATEGORY.FOREX;
       const state: InstrumentState = {
         symbol: row.symbol,
+        finnhubEnabled: row.finnhubEnabled,
         digits: row.digits,
         pipSize: Number(row.pipSize),
         pipValue: Number(row.pipValue),
@@ -538,6 +560,7 @@ class Hub {
       };
       this.instruments.set(row.symbol, state);
       symbols.push(row.symbol);
+      if (row.finnhubEnabled) finnhubSymbols.push(row.symbol);
     }
 
     const allOpen = await prisma.position.findMany({ where: { status: "OPEN" } });
@@ -556,7 +579,7 @@ class Hub {
     );
 
     this.startTicking();
-    this.startLiveFeed(symbols);
+    this.startLiveFeed(symbols, finnhubSymbols);
     void this.seedHistory(symbols);
   }
 
@@ -574,7 +597,7 @@ class Hub {
     await this.persistOpenPositions();
   }
 
-  private startLiveFeed(symbols: string[]): void {
+  private startLiveFeed(symbols: string[], finnhubSymbols: string[]): void {
     const mode = getMarketDataMode();
     const onPrice = (
       symbol: string,
@@ -602,7 +625,35 @@ class Hub {
       this.genericFeed.start(symbols);
     } else if (symbols.length > 0) {
       this.feedClient = getFeedClient(onPrice);
-      this.feedClient.start(symbols);
+      this.feedClient.start(finnhubSymbols);
+    }
+  }
+
+  async refreshFinnhubSubscriptions(): Promise<void> {
+    const instruments = await prisma.instrument.findMany({
+      where: { active: true, finnhubEnabled: true },
+      select: { symbol: true },
+      orderBy: { symbol: "asc" },
+    });
+    const selectedSymbols = new Set(instruments.map((instrument) => instrument.symbol.toUpperCase()));
+    let catalogChanged = false;
+    for (const instrument of this.instruments.values()) {
+      const selected = selectedSymbols.has(instrument.symbol.toUpperCase());
+      if (instrument.finnhubEnabled !== selected) {
+        instrument.finnhubEnabled = selected;
+        catalogChanged = true;
+      }
+    }
+
+    if (catalogChanged) {
+      this.broadcast({
+        kind: "instruments",
+        instruments: this.listMarketInstruments().map((instrument) => this.instrumentView(instrument)),
+      });
+    }
+
+    if (getMarketDataMode() === "finnhub" && this.feedClient) {
+      this.feedClient.start(instruments.map((instrument) => instrument.symbol));
     }
   }
 
@@ -769,7 +820,7 @@ class Hub {
       if (this.tickCount % 5 === 0) {
         this.broadcast({
           kind: "instruments",
-          instruments: this.listInstruments().map((state) => this.instrumentView(state)),
+          instruments: this.listMarketInstruments().map((state) => this.instrumentView(state)),
         });
       }
 
@@ -2074,7 +2125,7 @@ class Hub {
       interval,
       candles: state?.sim.getCandles(interval, 300) ?? [],
       quote: state ? this.quoteFor(state) : null,
-      instruments: this.listInstruments().map((instrument) => this.instrumentView(instrument)),
+      instruments: this.listMarketInstruments().map((instrument) => this.instrumentView(instrument)),
       positions,
       account: null as AccountMetricsView | null,
     };

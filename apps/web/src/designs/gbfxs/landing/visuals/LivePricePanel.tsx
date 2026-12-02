@@ -23,12 +23,11 @@ export function LivePricePanel({
   labels: { bid: string; ask: string; spread: string; trade: string };
 }) {
   const instruments = useInstruments(initial, 2_000);
-  const [selected, setSelected] = useState<string>("XAUUSD");
+  const [selected, setSelected] = useState<string | null>(null);
 
-  const preferred = ["XAUUSD", "EURUSD", "BTCUSD", "US30"];
   const bySymbol = new Map(instruments.map((instrument) => [instrument.symbol, instrument]));
-  const tabs = preferred.map((symbol) => bySymbol.get(symbol)).filter((i): i is InstrumentView => Boolean(i));
-  const activeInstrument = bySymbol.get(selected) ?? tabs[0];
+  const tabs = instruments.slice(0, 4);
+  const activeInstrument = bySymbol.get(selected ?? "") ?? tabs[0];
 
   if (!activeInstrument) return null;
 

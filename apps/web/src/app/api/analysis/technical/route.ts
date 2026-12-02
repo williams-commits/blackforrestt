@@ -13,7 +13,7 @@ function isInterval(value: string | null): value is CandleInterval {
 }
 
 /**
- * GET /api/analysis/technical?symbol=EURUSD&interval=1h
+ * GET /api/analysis/technical?symbol=<catalog-symbol>&interval=1h
  * Computes SMA(20/50), RSI(14), ATR(14), support/resistance, and a directional
  * bias from the live market engine's candle history for the instrument.
  */
@@ -28,6 +28,9 @@ export async function GET(request: Request) {
   }
   if (!hub.isReady()) {
     return NextResponse.json({ error: "Market data is still starting. Retry shortly." }, { status: 503 });
+  }
+  if (!hub.isMarketVisible(symbolParam)) {
+    return NextResponse.json({ error: "Instrument is not available in the market catalog." }, { status: 404 });
   }
 
   const snapshot = hub.snapshot(symbolParam, interval, null);

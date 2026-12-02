@@ -3,6 +3,7 @@ import { Reveal } from "@/components/landing/Reveal";
 import { SectionBackdrop } from "../visuals/SectionBackdrop";
 import { LivePricePanel } from "../visuals/LivePricePanel";
 import { TickerStrip } from "@/components/landing/TickerStrip";
+import { MarketCatalogLink } from "@/components/landing/MarketCatalogLink";
 import type { HeroContent, StatsContent } from "@/content/contracts";
 
 /** The gbfxs hero requires the display-title variant members. */
@@ -56,9 +57,9 @@ export function Hero({ content, instruments, heroBackground }: { content: GbfxsH
             <Link href="/register" className="ag-btn ag-btn-primary px-9">
               {content.ctaPrimaryLabel}
             </Link>
-            <Link href="/trade/XAUUSD" className="ag-btn ag-btn-ghost">
+            <MarketCatalogLink initial={instruments} className="ag-btn ag-btn-ghost">
               {content.ctaSecondaryLabel}
-            </Link>
+            </MarketCatalogLink>
           </div>
           <p className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium text-[#75757b]">
             {content.trustLine.map((part, index) => (

@@ -19,17 +19,19 @@ import type { InstrumentView } from "@/lib/types";
 export function MarketsClient({ instruments }: { instruments: InstrumentView[] }) {
   const applyInstruments = useForexStore((s) => s.applyInstruments);
   const activeSymbol = useForexStore((s) => s.symbol);
-  const anchor = instruments[0]!.symbol;
+  const storeInstruments = useForexStore((s) => s.instruments);
+  const catalogLoaded = useForexStore((s) => s.instrumentCatalogLoaded);
+  const anchor = (catalogLoaded ? storeInstruments : instruments)[0]?.symbol ?? "";
   const { status } = useForexSocket(anchor, DEFAULT_MARKET_DATA_INTERVAL);
 
   useEffect(() => {
-    if (useForexStore.getState().instruments.length === 0) {
+    if (!useForexStore.getState().instrumentCatalogLoaded && instruments.length > 0) {
       applyInstruments(instruments);
     }
   }, [instruments, applyInstruments]);
 
   useEffect(() => {
-    rememberMobileSymbol(anchor);
+    if (anchor) rememberMobileSymbol(anchor);
   }, [anchor]);
 
   return (

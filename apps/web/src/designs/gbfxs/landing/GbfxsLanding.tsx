@@ -85,7 +85,7 @@ export async function GbfxsLanding({ content }: LandingDesignProps) {
         <MarketsSection initial={instruments} content={narrowed.markets.board} />
         <MoversSection initial={instruments} content={narrowed.movers} />
         <IntelligenceSection content={narrowed.intelligence} />
-        <ShowcaseSection content={narrowed.showcase} />
+        <ShowcaseSection content={narrowed.showcase} initial={instruments} />
         <TrustSection content={narrowed.trust} />
         <StepsBand content={narrowed.steps} />
         <TestimonialsSection content={narrowed.testimonials} />

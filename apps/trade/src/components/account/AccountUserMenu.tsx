@@ -87,7 +87,7 @@ export function AccountUserMenu({
             <div className="p-1 sm:p-1.5">
               <MenuGroupLabel>Workspace</MenuGroupLabel>
               <AccountMenuLink href="/account" label="My account" icon={<UserRound size={14} strokeWidth={2} aria-hidden />} />
-              <AccountMenuLink href="/trade/AUDCAD" label="Trading terminal" icon={<CandlestickChart size={14} strokeWidth={2} aria-hidden />} />
+              <AccountMenuLink href="/markets" label="Trading terminal" icon={<CandlestickChart size={14} strokeWidth={2} aria-hidden />} />
               {isAdmin && (
                 <>
                   <MenuGroupLabel>Operations</MenuGroupLabel>

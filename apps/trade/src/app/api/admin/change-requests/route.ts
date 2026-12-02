@@ -4,6 +4,7 @@ import { z } from "zod";
 import { AdminError, canReviewChangeDomain, hasAdminPermission, requireAdminContext } from "@/server/admin";
 import { AdminChangeError, ChangeRequestInput, createAdminChangeRequest, permissionForChangeDomain } from "@/server/adminChanges";
 import { prisma } from "@/server/db";
+import { hub } from "@/server/engine/hub";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,6 +55,9 @@ export async function POST(request: Request) {
     const requiredPermission = permissionForChangeDomain(parsed.data.change.domain as AdminChangeDomain);
     const context = await requireAdminContext(requiredPermission);
     const result = await createAdminChangeRequest({ actorId: context.actorId, commandKey: parsed.data.commandKey, requestNote: parsed.data.requestNote, change: parsed.data.change });
+    if (result.request.action === "UPDATE_FINNHUB_ALLOWLIST" && result.request.status === "EXECUTED") {
+      await hub.refreshFinnhubSubscriptions();
+    }
     return NextResponse.json(result, { status: result.replayed ? 200 : 201 });
   } catch (error) {
     const status = error instanceof AdminError || error instanceof AdminChangeError ? error.status : 500;

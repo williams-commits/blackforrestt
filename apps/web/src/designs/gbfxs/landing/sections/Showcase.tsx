@@ -1,10 +1,11 @@
 /** ShowcaseSection — split from the former Bottom.tsx monolith (Phase 7 structural pass). */
-import Link from "next/link";
 import type { ShowcaseContent } from "@/content/contracts";
 import { DESK_LINE, DESK_AREA, PHONE_LINE, PHONE_AREA } from "../visuals/series";
 import { Reveal } from "@/components/landing/Reveal"
+import { MarketCatalogLink, MarketCatalogSymbol } from "@/components/landing/MarketCatalogLink";
+import type { InstrumentView } from "@/lib/types";
 
-export function ShowcaseSection({ content }: { content: ShowcaseContent }) {
+export function ShowcaseSection({ content, initial }: { content: ShowcaseContent; initial: InstrumentView[] }) {
   return (
     <section id="terminal" className="ag-section relative scroll-mt-24 overflow-hidden bg-[#0d0d0f]">
       <div className="ag-container relative grid items-center gap-16 lg:grid-cols-[0.9fr_1.1fr]">
@@ -22,9 +23,9 @@ export function ShowcaseSection({ content }: { content: ShowcaseContent }) {
             ))}
           </ul>
           <div className="mt-9 flex flex-wrap gap-3">
-            <Link href="/trade/XAUUSD" className="ag-btn ag-btn-primary">
+            <MarketCatalogLink initial={initial} className="ag-btn ag-btn-primary">
               {content.ctaLabel}
-            </Link>
+            </MarketCatalogLink>
           </div>
         </Reveal>
 
@@ -118,7 +119,9 @@ export function ShowcaseSection({ content }: { content: ShowcaseContent }) {
                 </div>
                 {/* Instrument chip strip */}
                 <div className="flex items-center justify-between border-b border-white/5 px-2 py-1.5">
-                  <span className="rounded bg-[#f0b90b]/12 px-1.5 py-0.5 font-mono text-[7px] font-bold tracking-widest text-[#f0b90b]">XAUUSD</span>
+                  <span className="rounded bg-[#f0b90b]/12 px-1.5 py-0.5 font-mono text-[7px] font-bold tracking-widest text-[#f0b90b]">
+                    <MarketCatalogSymbol initial={initial} />
+                  </span>
                   <span className="h-1 w-5 rounded-full bg-white/12" />
                 </div>
                 {/* chart — stretches so the phone stands tall */}

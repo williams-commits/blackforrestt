@@ -75,12 +75,8 @@ async function loadInstruments(generation: number): Promise<void> {
     const response = await fetch("/api/instruments", { cache: "no-store" });
     if (!response.ok) throw new Error(`/api/instruments returned HTTP ${response.status}`);
     const payload = (await response.json()) as { instruments?: InstrumentView[] };
-    if (
-      generation !== pollGeneration ||
-      listeners.size === 0 ||
-      !Array.isArray(payload.instruments) ||
-      payload.instruments.length === 0
-    ) return;
+    if (generation !== pollGeneration || listeners.size === 0) return;
+    if (!Array.isArray(payload.instruments)) throw new Error("Market catalog response has no instrument list.");
 
     instrumentsSnapshot = mergeInstruments(instrumentsSnapshot, payload.instruments);
     notifyListeners();

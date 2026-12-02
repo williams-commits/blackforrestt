@@ -51,7 +51,8 @@ export function Dashboard({
 }: Props) {
   const applyInstruments = useForexStore((state) => state.applyInstruments);
   const storeInstruments = useForexStore((state) => state.instruments);
-  const liveInstruments = storeInstruments.length > 0 ? storeInstruments : instruments;
+  const instrumentCatalogLoaded = useForexStore((state) => state.instrumentCatalogLoaded);
+  const liveInstruments = instrumentCatalogLoaded ? storeInstruments : instruments;
   const orderController = useOpenPosition();
 
   // In-place instrument switching: the route symbol seeds the workspace, but
@@ -60,14 +61,19 @@ export function Dashboard({
   // silently replaced so refresh/share/deep links keep working.
   const [activeSymbol, setActiveSymbol] = useState(instrument.symbol);
   const activeInstrument =
-    storeInstruments.find((i) => i.symbol.toUpperCase() === activeSymbol.toUpperCase()) ??
-    instruments.find((i) => i.symbol.toUpperCase() === activeSymbol.toUpperCase()) ??
+    liveInstruments.find((i) => i.symbol.toUpperCase() === activeSymbol.toUpperCase()) ??
+    liveInstruments[0] ??
     instrument;
-  const { status } = useForexSocket(activeInstrument.symbol, DEFAULT_MARKET_DATA_INTERVAL);
+  const noMarketsAvailable = instrumentCatalogLoaded && liveInstruments.length === 0;
+  const { status } = useForexSocket(
+    noMarketsAvailable ? "" : activeInstrument.symbol,
+    DEFAULT_MARKET_DATA_INTERVAL,
+  );
 
   useEffect(() => {
+    if (noMarketsAvailable) return;
     document.title = `${activeInstrument.symbol.toUpperCase()} Chart`;
-  }, [activeInstrument.symbol]);
+  }, [activeInstrument.symbol, noMarketsAvailable]);
 
   const switchInstrument = (symbol: string) => {
     if (symbol === activeInstrument.symbol) return;
@@ -121,15 +127,26 @@ export function Dashboard({
   // Hydrate the watchlist from the server-resolved list so the rail renders
   // real instruments immediately; the socket's live list replaces it on connect.
   useEffect(() => {
-    if (useForexStore.getState().instruments.length === 0 && instruments.length > 0) {
+    if (!useForexStore.getState().instrumentCatalogLoaded && instruments.length > 0) {
       applyInstruments(instruments);
     }
   }, [instruments, applyInstruments]);
 
+  useEffect(() => {
+    if (
+      instrumentCatalogLoaded &&
+      liveInstruments.length > 0 &&
+      !liveInstruments.some((item) => item.symbol.toUpperCase() === activeSymbol.toUpperCase())
+    ) {
+      setActiveSymbol(liveInstruments[0].symbol);
+    }
+  }, [activeSymbol, instrumentCatalogLoaded, liveInstruments]);
+
   // The mobile tab bar's Trade destination returns to the live symbol.
   useEffect(() => {
+    if (noMarketsAvailable) return;
     rememberMobileSymbol(activeInstrument.symbol);
-  }, [activeInstrument.symbol]);
+  }, [activeInstrument.symbol, noMarketsAvailable]);
 
   // The Trade destination in the mobile tab bar opens the same ticket drawer
   // as the chart's Buy/Sell actions.
@@ -221,6 +238,16 @@ export function Dashboard({
       return !open;
     });
   };
+
+  if (noMarketsAvailable) {
+    return (
+      <main className="terminal-ui flex min-h-dvh items-center justify-center bg-canvas px-6 text-center">
+        <p className="max-w-md text-sm text-text-muted">
+          No markets are currently selected for display. Existing positions remain available in your account.
+        </p>
+      </main>
+    );
+  }
 
   return (
     <div className="trade-workspace terminal-ui flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-canvas pb-[calc(env(safe-area-inset-bottom)+4.75rem)] md:pb-0 lg:h-screen">

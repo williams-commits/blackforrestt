@@ -47,18 +47,23 @@ function fmt(value: number | null | undefined, digits: number): string {
 
 export default function TechnicalPage() {
   const t = useTranslations("technical");
-  const [symbol, setSymbol] = useState("EURUSD");
+  const [requestedSymbol, setRequestedSymbol] = useState("");
   const [tf, setTf] = useState<(typeof INTERVALS)[number]>("1h");
 
   const instruments = useQuery<InstrumentListItem[]>({
     queryKey: ["instruments"],
     queryFn: async () => {
       const res = await fetch("/api/instruments", { cache: "no-store" });
+      if (!res.ok) throw new Error(`Market catalog returned HTTP ${res.status}`);
       const data = await res.json();
       return (data.instruments ?? []) as InstrumentListItem[];
     },
-    staleTime: 60_000,
+    staleTime: 5_000,
+    refetchInterval: 5_000,
   });
+  const symbol = instruments.data?.some((i) => i.symbol === requestedSymbol)
+    ? requestedSymbol
+    : instruments.data?.[0]?.symbol ?? "";
 
   const analysis = useQuery<AnalysisResponse>({
     queryKey: ["technical", symbol, tf],
@@ -69,6 +74,7 @@ export default function TechnicalPage() {
     },
     refetchInterval: 5_000,
     retry: 1,
+    enabled: Boolean(symbol),
   });
 
   const data = analysis.data;
@@ -87,7 +93,7 @@ export default function TechnicalPage() {
           {t("instrument")}
           <select
             value={symbol}
-            onChange={(e) => setSymbol(e.target.value)}
+            onChange={(e) => setRequestedSymbol(e.target.value)}
             className="ml-2 h-9 rounded border border-border bg-panel px-2 text-sm"
           >
             {(instruments.data ?? []).map((i) => (
@@ -107,7 +113,15 @@ export default function TechnicalPage() {
         </label>
       </div>
 
-      {analysis.error ? (
+      {instruments.error ? (
+        <div className="bg-canvas border border-border rounded-xl p-5 text-sm text-text-muted" role="alert">
+          The market catalog is temporarily unavailable.
+        </div>
+      ) : instruments.data && instruments.data.length === 0 ? (
+        <div className="bg-canvas border border-border rounded-xl p-5 text-sm text-text-muted" role="status">
+          No markets are currently available.
+        </div>
+      ) : analysis.error ? (
         <div className="bg-canvas border border-border rounded-xl p-5 text-sm text-text-muted" role="alert">
           {analysis.error instanceof Error ? analysis.error.message : t("error")}
         </div>

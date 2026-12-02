@@ -26,7 +26,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const { id } = await context.params;
     const pending = await prisma.adminChangeRequest.findUnique({
       where: { id },
-      select: { domain: true, entityType: true, entityId: true },
+      select: { domain: true, action: true, entityType: true, entityId: true },
     });
     if (!pending) return NextResponse.json({ error: "Change request not found." }, { status: 404 });
     if (!canReviewChangeDomain(reviewer, pending.domain)) {
@@ -40,6 +40,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     });
     if (parsed.data.decision === "APPROVE" && pending.entityType === "Instrument" && pending.entityId) {
       await hub.refreshInstrumentLeverageTerms(pending.entityId);
+    }
+    if (parsed.data.decision === "APPROVE" && pending.action === "UPDATE_FINNHUB_ALLOWLIST") {
+      await hub.refreshFinnhubSubscriptions();
     }
     return NextResponse.json({ request: result });
   } catch (error) {

@@ -24,6 +24,7 @@ import {
   userLedgerBalances,
 } from "../ledger";
 import { ForexSimulator } from "./forexSimulator";
+import { filterMarketCatalog } from "./marketCatalog";
 import { classifyMarketData, normalizeMarketSymbol, unavailableMarketData } from "@/lib/marketDataFreshness";
 import { marketDataPolicyFor } from "./marketDataPolicy";
 import { readSharedMarketData } from "./sharedMarketData";
@@ -79,6 +80,7 @@ function closeReasonLabel(reason: string): string {
 
 interface InstrumentState {
   symbol: string;
+  finnhubEnabled: boolean;
   digits: number;
   pipSize: number;
   pipValue: number;
@@ -157,6 +159,9 @@ class Hub {
   private sharedMarketDataTimer: NodeJS.Timeout | null = null;
   private sharedMarketReadInProgress = false;
   private sharedMarketReadFailed = false;
+  private instrumentAllowlistRefresh: Promise<void> | null = null;
+  private instrumentAllowlistCheckedAt = 0;
+  private instrumentAllowlistRefreshFailed = false;
   private projectionRefreshes = new Map<string, Promise<AccountMetricsView>>();
 
   setBroadcaster(fn: BroadcastFn): void {
@@ -188,7 +193,16 @@ class Hub {
     return new Set(this.onlineCounts.keys());
   }
 
-  listInstruments(): InstrumentState[] {    return Array.from(this.instruments.values());
+  listInstruments(): InstrumentState[] {
+    return Array.from(this.instruments.values());
+  }
+
+  listMarketInstruments(): InstrumentState[] {
+    return filterMarketCatalog(this.listInstruments());
+  }
+
+  isMarketVisible(symbol: string): boolean {
+    return this.getInstrument(symbol)?.finnhubEnabled ?? false;
   }
 
   getInstrument(symbol: string): InstrumentState | undefined {
@@ -235,7 +249,10 @@ class Hub {
   }
 
   private async initialize(): Promise<void> {
-    const rows = await prisma.instrument.findMany({ where: { active: true } });
+    const rows = await prisma.instrument.findMany({
+      where: { active: true },
+      orderBy: { symbol: "asc" },
+    });
     if (rows.length === 0) {
       throw new Error("No active instruments found. Run database migrations and seed data.");
     }
@@ -247,6 +264,7 @@ class Hub {
       const params = SIM_PARAMS_BY_CATEGORY[row.category] ?? SIM_PARAMS_BY_CATEGORY.FOREX;
       const state: InstrumentState = {
         symbol: row.symbol,
+        finnhubEnabled: row.finnhubEnabled,
         digits: row.digits,
         pipSize: Number(row.pipSize),
         pipValue: Number(row.pipValue),
@@ -270,6 +288,7 @@ class Hub {
       };
       this.instruments.set(row.symbol, state);
     }
+    this.instrumentAllowlistCheckedAt = Date.now();
 
     console.log(`⚙️ Market-data reader initialized with ${this.instruments.size} instruments.`);
 
@@ -294,8 +313,57 @@ class Hub {
     if (this.sharedMarketDataTimer) return;
     const configured = Number(process.env.MARKET_DATA_SHARED_POLL_MS ?? 1_000);
     const intervalMs = Number.isFinite(configured) ? Math.max(500, configured) : 1_000;
-    this.sharedMarketDataTimer = setInterval(() => void this.refreshSharedMarketData(), intervalMs);
+    this.sharedMarketDataTimer = setInterval(() => {
+      void this.refreshSharedMarketData();
+      void this.refreshInstrumentAllowlist();
+    }, intervalMs);
     this.sharedMarketDataTimer.unref?.();
+  }
+
+  private async refreshInstrumentAllowlist(): Promise<void> {
+    if (Date.now() - this.instrumentAllowlistCheckedAt < 5_000) return;
+    if (this.instrumentAllowlistRefresh) return this.instrumentAllowlistRefresh;
+
+    this.instrumentAllowlistRefresh = (async () => {
+      try {
+        const rows = await prisma.instrument.findMany({
+          where: { active: true, finnhubEnabled: true },
+          select: { symbol: true },
+        });
+        const selectedSymbols = new Set(rows.map((row) => row.symbol.toUpperCase()));
+        let changed = false;
+        for (const instrument of this.instruments.values()) {
+          const selected = selectedSymbols.has(instrument.symbol.toUpperCase());
+          if (instrument.finnhubEnabled !== selected) {
+            instrument.finnhubEnabled = selected;
+            changed = true;
+          }
+        }
+        this.instrumentAllowlistCheckedAt = Date.now();
+        if (this.instrumentAllowlistRefreshFailed) {
+          console.info("Market catalog allowlist refresh recovered.");
+        }
+        this.instrumentAllowlistRefreshFailed = false;
+
+        if (changed) {
+          this.broadcast({
+            kind: "instruments",
+            instruments: this.listMarketInstruments().map((instrument) => this.instrumentView(instrument)),
+          });
+        }
+      } catch (error) {
+        if (!this.instrumentAllowlistRefreshFailed) {
+          console.error("Market catalog allowlist refresh failed; retaining the last known catalog.", error);
+        }
+        this.instrumentAllowlistRefreshFailed = true;
+      }
+    })();
+
+    try {
+      await this.instrumentAllowlistRefresh;
+    } finally {
+      this.instrumentAllowlistRefresh = null;
+    }
   }
 
   private async refreshSharedMarketData(): Promise<void> {
@@ -340,7 +408,7 @@ class Hub {
       if (changed) {
         this.broadcast({
           kind: "instruments",
-          instruments: this.listInstruments().map((instrument) => this.instrumentView(instrument)),
+          instruments: this.listMarketInstruments().map((instrument) => this.instrumentView(instrument)),
         });
       }
     } catch (error) {
@@ -434,7 +502,7 @@ class Hub {
       if (this.tickCount % 5 === 0) {
         this.broadcast({
           kind: "instruments",
-          instruments: this.listInstruments().map((state) => this.instrumentView(state)),
+          instruments: this.listMarketInstruments().map((state) => this.instrumentView(state)),
         });
       }
 
@@ -1451,7 +1519,7 @@ class Hub {
       interval,
       candles: state?.sim.getCandles(interval, 300) ?? [],
       quote: state ? this.quoteFor(state) : null,
-      instruments: this.listInstruments().map((instrument) => this.instrumentView(instrument)),
+      instruments: this.listMarketInstruments().map((instrument) => this.instrumentView(instrument)),
       positions,
       account: null as AccountMetricsView | null,
     };

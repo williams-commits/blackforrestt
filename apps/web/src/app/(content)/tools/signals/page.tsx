@@ -9,6 +9,8 @@ import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadg
 interface Signal {
   symbol: string;
   name: string;
+  digits: number;
+  pipSize: number;
   side: "BUY" | "SELL";
   confidence: "high" | "medium" | "low";
   reason: string;
@@ -79,13 +81,6 @@ function SignalCard({ signal: s }: { signal: Signal }) {
   const t = useTranslations("signals");
   const buy = s.side === "BUY";
   const rr = Math.abs(s.target - s.entry) / Math.abs(s.entry - s.stop);
-  const digits = s.symbol.includes("JPY")
-    ? 3
-    : /^(DOTUSD|UNIUSD|ATOMUSD|LINKUSD|AVAXUSD)$/.test(s.symbol)
-      ? 3
-      : /^(BTCUSD|ETHUSD|LTCUSD|BCHUSD|US30|NAS100|SPX500|AAPL|MSFT|NVDA|TSLA|AMZN|GOOGL|META|AMD|JPM|CORNUSD|WEATUSD|SOYBUSD)$/.test(s.symbol)
-        ? 2
-        : 5;
   const confidenceMap = {
     high: { label: t("highConf"), cls: "bg-up/15 text-up" },
     medium: { label: t("medConf"), cls: "bg-brand-soft text-brand" },
@@ -112,9 +107,9 @@ function SignalCard({ signal: s }: { signal: Signal }) {
 
       {/* Levels */}
       <div className="grid grid-cols-3 divide-x divide-border">
-        <Level label={t("entry")} value={s.entry.toFixed(digits)} />
-        <Level label={t("stopLoss")} value={s.stop.toFixed(digits)} cls="text-down" />
-        <Level label={t("takeProfit")} value={s.target.toFixed(digits)} cls="text-up" />
+        <Level label={t("entry")} value={s.entry.toFixed(s.digits)} />
+        <Level label={t("stopLoss")} value={s.stop.toFixed(s.digits)} cls="text-down" />
+        <Level label={t("takeProfit")} value={s.target.toFixed(s.digits)} cls="text-up" />
       </div>
 
       {/* Body */}
@@ -122,8 +117,8 @@ function SignalCard({ signal: s }: { signal: Signal }) {
         <p className="text-sm text-text-muted leading-relaxed">{s.reason}</p>
         <div className="mt-3 flex items-center gap-4 text-[11px] text-text-faint">
           <span>{t("riskReward")} <span className="text-text font-medium tnum">1 : {rr.toFixed(1)}</span></span>
-          <span>{t("pipsAtRisk")} <span className="text-text font-medium tnum">{Math.abs((s.entry - s.stop) / (digits === 3 ? 0.01 : 0.0001)).toFixed(0)}</span></span>
-          <span>{t("pipsToTarget")} <span className="text-text font-medium tnum">{Math.abs((s.target - s.entry) / (digits === 3 ? 0.01 : 0.0001)).toFixed(0)}</span></span>
+          <span>{t("pipsAtRisk")} <span className="text-text font-medium tnum">{Math.abs((s.entry - s.stop) / s.pipSize).toFixed(0)}</span></span>
+          <span>{t("pipsToTarget")} <span className="text-text font-medium tnum">{Math.abs((s.target - s.entry) / s.pipSize).toFixed(0)}</span></span>
         </div>
       </div>
     </div>

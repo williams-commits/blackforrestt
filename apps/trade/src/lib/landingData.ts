@@ -5,8 +5,8 @@ import type { InstrumentCategory, InstrumentView } from "@/lib/types";
  * SERVER-ONLY landing-page data accessors.
  *
  * Reads live instruments from the engine hub — the same source as
- * GET /api/instruments — so server-rendered tables show real, current prices.
- * Client islands then poll /api/instruments to refresh just the numbers.
+ * The public market catalog — client islands poll its matching endpoint to
+ * refresh just the numbers.
  *
  * ⚠️ This module imports the server-only hub (which depends on node:crypto).
  * Client components must NOT import from here — use landingUi.ts for the
@@ -30,7 +30,7 @@ export type { InstrumentView, InstrumentCategory };
 /** All instruments, projected to the public InstrumentView shape. */
 export function getLandingInstruments(): InstrumentView[] {
   if (!hub.isReady()) return [];
-  return hub.listInstruments().map((s) => hub.instrumentView(s));
+  return hub.listMarketInstruments().map((s) => hub.instrumentView(s));
 }
 
 /** Instruments for a single asset class. */
@@ -39,16 +39,9 @@ export function getInstrumentsByCategory(category: InstrumentCategory): Instrume
 }
 
 /**
- * A representative featured instrument for the hero card. Stable per render —
- * prefers a liquid, recognizable market. Falls back to the first instrument.
+ * The first instrument in the admin-managed market catalog is the default.
  */
 export function getFeaturedInstrument(): InstrumentView | null {
   const all = getLandingInstruments();
-  if (all.length === 0) return null;
-  const preferred = ["XAUUSD", "BTCUSD", "EURUSD", "ETHUSD"];
-  for (const sym of preferred) {
-    const found = all.find((i) => i.symbol === sym);
-    if (found) return found;
-  }
-  return all[0];
+  return all[0] ?? null;
 }

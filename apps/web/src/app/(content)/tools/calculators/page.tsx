@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 import { ArticleLayout, Section } from "@/platform/composition";
+import type { MarketDataRecord } from "@/lib/types";
+import { isMarketDataUnavailable } from "@/lib/marketDataFreshness";
 
 interface Instrument {
   symbol: string;
@@ -13,6 +15,7 @@ interface Instrument {
   pipValue: number;
   marginPerLot: number;
   contractSize: number;
+  marketData: Pick<MarketDataRecord, "data_status">;
 }
 
 type Calc = "pip" | "margin" | "profit";
@@ -36,12 +39,34 @@ export default function CalculatorsPage() {
     staleTime: 5_000,
     refetchInterval: 5_000,
   });
-  const inst = catalog.data?.find((item) => item.symbol === symbol) ?? catalog.data?.[0];
+  const selectable = (catalog.data ?? []).filter((item) =>
+    !isMarketDataUnavailable(item.marketData.data_status),
+  );
+  const inst = selectable.find((item) => item.symbol === symbol) ?? selectable[0];
 
   if (!inst) {
     return (
       <ArticleLayout eyebrow={t("eyebrow")} title={t("title")} description={t("description")}>
         <Section>
+          {(catalog.data?.length ?? 0) > 0 && (
+            <Field label={t("instrument")}>
+              <select
+                value=""
+                disabled
+                aria-label={t("instrument")}
+                className="w-full h-10 bg-canvas border border-border rounded px-2 text-sm"
+              >
+                <option value="">
+                  {catalog.isLoading ? "Loading available markets…" : "No available markets"}
+                </option>
+                {(catalog.data ?? []).map((item) => (
+                  <option key={item.symbol} value={item.symbol} disabled>
+                    {item.symbol} — {item.name} (Unavailable)
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <p role={catalog.isError ? "alert" : "status"} className="text-sm text-text-muted">
             {catalog.isError
               ? "The market catalog is temporarily unavailable."
@@ -105,9 +130,14 @@ export default function CalculatorsPage() {
               onChange={(e) => setSymbol(e.target.value)}
               className="w-full h-10 bg-canvas border border-border rounded px-2 text-sm outline-none focus:border-brand"
             >
-              {(catalog.data ?? []).map((i) => (
-                <option key={i.symbol} value={i.symbol}>{i.symbol} — {i.name}</option>
-              ))}
+              {(catalog.data ?? []).map((i) => {
+                const unavailable = isMarketDataUnavailable(i.marketData.data_status);
+                return (
+                  <option key={i.symbol} value={i.symbol} disabled={unavailable}>
+                    {i.symbol} — {i.name}{unavailable ? " (Unavailable)" : ""}
+                  </option>
+                );
+              })}
             </select>
           </Field>
           <Field label={t("volume")}>

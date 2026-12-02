@@ -21,6 +21,7 @@ export async function GET() {
           symbol: instrument.symbol,
           name: instrument.name,
           category: instrument.category,
+          marketDataStatus: instrument.marketData.data_status,
         }))
     : [];
   return NextResponse.json({ data: instruments });

@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArticleLayout, Section } from "@/platform/composition";
 import type { MarketDataRecord } from "@/lib/types";
 import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
+import { isMarketDataUnavailable } from "@/lib/marketDataFreshness";
 
 type Bias = "bullish" | "bearish" | "neutral";
 
@@ -30,6 +31,7 @@ interface InstrumentListItem {
   name: string;
   category: string;
   digits: number;
+  marketData: Pick<MarketDataRecord, "data_status">;
 }
 
 const INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d"] as const;
@@ -61,9 +63,12 @@ export default function TechnicalPage() {
     staleTime: 5_000,
     refetchInterval: 5_000,
   });
-  const symbol = instruments.data?.some((i) => i.symbol === requestedSymbol)
+  const selectable = (instruments.data ?? []).filter((instrument) =>
+    !isMarketDataUnavailable(instrument.marketData.data_status),
+  );
+  const symbol = selectable.some((instrument) => instrument.symbol === requestedSymbol)
     ? requestedSymbol
-    : instruments.data?.[0]?.symbol ?? "";
+    : selectable[0]?.symbol ?? "";
 
   const analysis = useQuery<AnalysisResponse>({
     queryKey: ["technical", symbol, tf],
@@ -94,11 +99,18 @@ export default function TechnicalPage() {
           <select
             value={symbol}
             onChange={(e) => setRequestedSymbol(e.target.value)}
+            disabled={selectable.length === 0}
             className="ml-2 h-9 rounded border border-border bg-panel px-2 text-sm"
           >
-            {(instruments.data ?? []).map((i) => (
-              <option key={i.symbol} value={i.symbol}>{i.symbol} — {i.name}</option>
-            ))}
+            <option value="" disabled>No available markets</option>
+            {(instruments.data ?? []).map((i) => {
+              const unavailable = isMarketDataUnavailable(i.marketData.data_status);
+              return (
+                <option key={i.symbol} value={i.symbol} disabled={unavailable}>
+                  {i.symbol} — {i.name}{unavailable ? " (Unavailable)" : ""}
+                </option>
+              );
+            })}
           </select>
         </label>
         <label className="text-[11px] text-text-muted">
@@ -120,6 +132,10 @@ export default function TechnicalPage() {
       ) : instruments.data && instruments.data.length === 0 ? (
         <div className="bg-canvas border border-border rounded-xl p-5 text-sm text-text-muted" role="status">
           No markets are currently available.
+        </div>
+      ) : instruments.data && selectable.length === 0 ? (
+        <div className="bg-canvas border border-border rounded-xl p-5 text-sm text-text-muted" role="status">
+          No markets currently have valid data.
         </div>
       ) : analysis.error ? (
         <div className="bg-canvas border border-border rounded-xl p-5 text-sm text-text-muted" role="alert">

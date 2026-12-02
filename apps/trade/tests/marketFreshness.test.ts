@@ -5,6 +5,7 @@ import {
   DEFAULT_MARKET_DATA_POLICIES,
   formatQuoteAge,
   hasUsableMarketPrice,
+  isMarketDataUnavailable,
   isExecutableQuote,
   MAX_EXECUTABLE_QUOTE_AGE_MS,
   staleQuoteDecision,
@@ -48,11 +49,18 @@ test("invalid prices are unavailable while missing provider timestamps are unkno
 
 test("unavailable market prices render as an em dash", () => {
   assert.equal(hasUsableMarketPrice({ current_price: 1.2 }), true);
+  assert.equal(hasUsableMarketPrice({ current_price: 1.2, data_status: "UNAVAILABLE" }), false);
   assert.equal(hasUsableMarketPrice({ current_price: 0 }), false);
   assert.equal(hasUsableMarketPrice({ current_price: null }), false);
   assert.equal(fmtPrice(0, 4), "—");
   assert.equal(fmtPrice(-1, 4), "—");
   assert.equal(fmtPrice(null, 4), "—");
+});
+
+test("only unavailable market data disables asset selection", () => {
+  assert.equal(isMarketDataUnavailable("UNAVAILABLE"), true);
+  assert.equal(isMarketDataUnavailable("STALE"), false);
+  assert.equal(isMarketDataUnavailable("MARKET_CLOSED"), false);
 });
 
 test("execution quotes remain fresh for five minutes, then become stale", () => {

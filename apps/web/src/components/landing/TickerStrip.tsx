@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useInstruments } from "@/components/landing/useInstruments";
 import { InstrumentLogo } from "@/components/landing/InstrumentLogo";
 import { MarketDataStatusBadge } from "./MarketDataStatusBadge";
 import type { InstrumentView } from "@/lib/types";
 import { formatChange, formatPrice } from "@/lib/landingUi";
-import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
+import { hasUsableMarketPrice, isMarketDataUnavailable } from "@/lib/marketDataFreshness";
+import { MarketAssetLink } from "./MarketAssetLink";
 
 /**
  * Live ticker strip — the trading-desk marquee, SELF-CONTAINED for any
@@ -40,9 +40,14 @@ export function TickerStrip({
             {row.map((instrument) => {
               const hasPrice = hasUsableMarketPrice(instrument.marketData);
               const up = hasPrice && instrument.changePct >= 0;
+              const unavailable = isMarketDataUnavailable(instrument.marketData.data_status);
               return (
                 <li key={instrument.symbol}>
-                  <Link href={`/trade/${instrument.symbol}`} className="ag-ticker-item">
+                  <MarketAssetLink
+                    href={`/trade/${instrument.symbol}`}
+                    unavailable={unavailable}
+                    className="ag-ticker-item"
+                  >
                     <InstrumentLogo
                       symbol={instrument.symbol}
                       base={instrument.base}
@@ -56,7 +61,7 @@ export function TickerStrip({
                     <span className={`tnum font-semibold ${hasPrice ? (up ? "ag-up" : "ag-down") : ""}`}>
                       {hasPrice ? formatChange(instrument.changePct) : "—"}
                     </span>
-                  </Link>
+                  </MarketAssetLink>
                 </li>
               );
             })}

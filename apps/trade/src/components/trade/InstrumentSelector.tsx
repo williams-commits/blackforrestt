@@ -9,7 +9,7 @@ import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import type { InstrumentCategory, InstrumentView } from "@/lib/types";
 import { Input } from "@/components/ui/Input";
 import { formatNextMarketOpen } from "@/lib/marketHours";
-import { hasUsableMarketPrice } from "@/lib/marketFreshness";
+import { hasUsableMarketPrice, isMarketDataUnavailable } from "@/lib/marketFreshness";
 
 interface Props {
   /** In-place selection (terminal): switch instrument without navigation. */
@@ -111,6 +111,7 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
 
   const row = (i: InstrumentView) => {
     const hasPrice = hasUsableMarketPrice(i.marketData);
+    const unavailable = isMarketDataUnavailable(i.marketData.data_status);
     const up = hasPrice && i.changePct >= 0;
     const active = i.symbol === activeSymbol;
     const isFavorite = favorites.includes(i.symbol);
@@ -132,14 +133,18 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
     return (
       <div key={i.symbol} className="group/row">
         <div
-          className={`w-full flex items-center justify-between gap-1.5 pl-1.5 pr-1 py-2 text-left transition-colors hover:bg-panel-2 ${
-            active ? "bg-brand-soft" : ""
+          className={`w-full flex items-center justify-between gap-1.5 pl-1.5 pr-1 py-2 text-left transition-colors ${
+            unavailable ? "cursor-not-allowed opacity-60" : "hover:bg-panel-2"
+          } ${active ? "bg-brand-soft" : ""
           }`}
         >
           <button
+            type="button"
+            disabled={unavailable}
+            title={unavailable ? "Market data unavailable" : undefined}
             onClick={() => (onSelect ? onSelect(i.symbol) : router.push(`/trade/${i.symbol}`))}
             aria-current={active ? "true" : undefined}
-            className="flex min-w-0 flex-1 items-center justify-between gap-1.5 text-left"
+            className="flex min-w-0 flex-1 items-center justify-between gap-1.5 text-left disabled:cursor-not-allowed"
           >
             <div className="flex min-w-0 items-center gap-1.5">
               <InstrumentIcon symbol={i.symbol} size={16} />

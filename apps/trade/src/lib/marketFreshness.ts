@@ -9,10 +9,18 @@ export interface MarketDataFreshnessPolicy {
   marketClosedMaxAgeMs: number;
 }
 
-export function hasUsableMarketPrice(record: Pick<MarketDataRecord, "current_price">): boolean {
-  return typeof record.current_price === "number" &&
+export function hasUsableMarketPrice(
+  record: Pick<MarketDataRecord, "current_price"> &
+    Partial<Pick<MarketDataRecord, "data_status">>,
+): boolean {
+  return record.data_status !== "UNAVAILABLE" &&
+    typeof record.current_price === "number" &&
     Number.isFinite(record.current_price) &&
     record.current_price > 0;
+}
+
+export function isMarketDataUnavailable(status: MarketDataRecord["data_status"]): boolean {
+  return status === "UNAVAILABLE";
 }
 
 export const DEFAULT_MARKET_DATA_POLICIES: Record<InstrumentCategory, MarketDataFreshnessPolicy> = {

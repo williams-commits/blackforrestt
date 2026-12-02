@@ -148,6 +148,10 @@ selectors, analysis, and market-history requests. Approved allowlist changes
 broadcast immediately in Trade and reach Web within five seconds. During an open
 session, orders may use a valid last-known quote when the provider has not
 delivered a fresh one; stale status and quote age remain visible.
+Market selectors and market-entry links in both apps keep unavailable
+instruments visible but disabled, and re-enable them when valid quote data
+returns. This applies only to `UNAVAILABLE`; stale, delayed, unknown, and
+market-closed prices remain selectable under the existing execution policy.
 Missing/invalid quotes and closed markets still block orders. Finnhub
 free-plan endpoint and symbol entitlements are account-specific and are not
 inferred from a valid symbol mapping. `enabled` is accepted as a compatibility

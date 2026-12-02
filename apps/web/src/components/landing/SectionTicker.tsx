@@ -7,7 +7,8 @@ import { useInstruments } from "@/components/landing/useInstruments";
 import type { InstrumentCategory, InstrumentView } from "@/lib/types";
 import { CATEGORY_LABEL, formatPrice, formatChange } from "@/lib/landingUi";
 import { MarketDataStatusBadge } from "./MarketDataStatusBadge";
-import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
+import { hasUsableMarketPrice, isMarketDataUnavailable } from "@/lib/marketDataFreshness";
+import { MarketAssetLink } from "./MarketAssetLink";
 
 interface SectionTickerProps {
   category: InstrumentCategory;
@@ -54,11 +55,14 @@ export function SectionTicker({ category, initial }: SectionTickerProps) {
             return (
               <tr
                 key={r.symbol}
-                className="border-b border-border-soft last:border-0 hover:bg-panel-2 transition"
+                className={`border-b border-border-soft last:border-0 transition ${
+                  isMarketDataUnavailable(r.marketData.data_status) ? "" : "hover:bg-panel-2"
+                }`}
               >
                 <td className="py-2.5 pr-4">
-                  <a
+                  <MarketAssetLink
                     href={clientTradeUrl(`/trade/${r.symbol}`)}
+                    unavailable={isMarketDataUnavailable(r.marketData.data_status)}
                     className="flex items-center gap-2 font-semibold text-text hover:text-brand transition"
                   >
                     <InstrumentIcon symbol={r.symbol} size={16} />
@@ -66,7 +70,7 @@ export function SectionTicker({ category, initial }: SectionTickerProps) {
                       <span className="block">{r.symbol}</span>
                       <MarketDataStatusBadge record={r.marketData} />
                     </span>
-                  </a>
+                  </MarketAssetLink>
                 </td>
                 <td className="py-2.5 pr-4 hidden sm:table-cell">
                   <span className="text-text-muted font-sans text-xs truncate">{r.name}</span>

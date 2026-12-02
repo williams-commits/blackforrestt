@@ -4,6 +4,7 @@ import {
   classifyMarketData,
   DEFAULT_MARKET_DATA_POLICIES,
   hasUsableMarketPrice,
+  isMarketDataUnavailable,
   unavailableMarketData,
 } from "../src/lib/marketDataFreshness.js";
 import { isMarketDataRecord } from "../src/server/engine/sharedMarketData.js";
@@ -53,9 +54,16 @@ test("missing and invalid prices are unavailable, while missing timestamps remai
 
 test("UI availability rejects null, zero, and non-finite market prices", () => {
   assert.equal(hasUsableMarketPrice({ current_price: 1.1 }), true);
+  assert.equal(hasUsableMarketPrice({ current_price: 1.1, data_status: "UNAVAILABLE" }), false);
   assert.equal(hasUsableMarketPrice({ current_price: null }), false);
   assert.equal(hasUsableMarketPrice({ current_price: 0 }), false);
   assert.equal(hasUsableMarketPrice({ current_price: Number.NaN }), false);
+});
+
+test("only unavailable market data disables asset selection", () => {
+  assert.equal(isMarketDataUnavailable("UNAVAILABLE"), true);
+  assert.equal(isMarketDataUnavailable("STALE"), false);
+  assert.equal(isMarketDataUnavailable("MARKET_CLOSED"), false);
 });
 
 test("a recent last-known quote is market-closed, not stale", () => {

@@ -9,7 +9,8 @@ import { useInstruments } from "@/components/landing/useInstruments";
 import type { MoversContent } from "@/content/contracts";
 import type { InstrumentView } from "@/lib/types";
 import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
-import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
+import { hasUsableMarketPrice, isMarketDataUnavailable } from "@/lib/marketDataFreshness";
+import { MarketAssetLink } from "@/components/landing/MarketAssetLink";
 
 /**
  * Movers — the discovery strip: the feed's biggest 24h moves as horizontal
@@ -51,12 +52,16 @@ export function MoversSection({
         <div className="mt-14 lg:max-w-5xl lg:mx-auto grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {movers.map((instrument) => {
             const hasPrice = hasUsableMarketPrice(instrument.marketData);
+            const unavailable = isMarketDataUnavailable(instrument.marketData.data_status);
             const up = hasPrice && instrument.changePct >= 0;
             return (
-              <Link
+              <MarketAssetLink
                 key={instrument.symbol}
                 href={`/trade/${instrument.symbol}`}
-                className="ag-bento-cell group flex h-full flex-col p-6"
+                unavailable={unavailable}
+                className={`ag-bento-cell group flex h-full flex-col p-6 ${
+                  unavailable ? "" : "hover:border-white/20"
+                }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
@@ -99,7 +104,7 @@ export function MoversSection({
                     </div>
                   </div>
                 </div>
-              </Link>
+              </MarketAssetLink>
             );
           })}
         </div>

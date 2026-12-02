@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { useInstruments } from "@/components/landing/useInstruments";
 import { Sparkline } from "./Sparkline";
 import type { InstrumentView } from "@/lib/types";
 import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
-import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
+import { hasUsableMarketPrice, isMarketDataUnavailable } from "@/lib/marketDataFreshness";
+import { MarketAssetLink } from "@/components/landing/MarketAssetLink";
 
 /**
  * Hero right-hand module: the desk's live quote panel in a hairline frame —
@@ -27,7 +27,13 @@ export function LivePricePanel({
 
   const bySymbol = new Map(instruments.map((instrument) => [instrument.symbol, instrument]));
   const tabs = instruments.slice(0, 4);
-  const activeInstrument = bySymbol.get(selected ?? "") ?? tabs[0];
+  const requestedInstrument = bySymbol.get(selected ?? "");
+  const activeInstrument =
+    (requestedInstrument && !isMarketDataUnavailable(requestedInstrument.marketData.data_status)
+      ? requestedInstrument
+      : tabs.find((instrument) => !isMarketDataUnavailable(instrument.marketData.data_status))) ??
+    requestedInstrument ??
+    tabs[0];
 
   if (!activeInstrument) return null;
 
@@ -46,13 +52,15 @@ export function LivePricePanel({
             <button
               key={tab.symbol}
               type="button"
+              disabled={isMarketDataUnavailable(tab.marketData.data_status)}
+              title={isMarketDataUnavailable(tab.marketData.data_status) ? "Market data unavailable" : undefined}
               onClick={() => setSelected(tab.symbol)}
               aria-pressed={tab.symbol === activeInstrument.symbol}
               className={`rounded-md px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
                 tab.symbol === activeInstrument.symbol
                   ? "bg-[#0ecb81]/15 text-[#0ecb81]"
                   : "text-[#75757b] hover:text-[#a9a9ae]"
-              }`}
+              } disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-[#75757b]`}
             >
               {tab.symbol}
             </button>
@@ -86,12 +94,13 @@ export function LivePricePanel({
           <dd className="mt-1 font-mono text-sm tnum text-[#f0b90b]">{hasPrice ? spread.toFixed(activeInstrument.digits) : "—"}</dd>
         </div>
         <div className="flex items-center justify-end pl-3">
-          <Link
+          <MarketAssetLink
             href={`/trade/${activeInstrument.symbol}`}
+            unavailable={isMarketDataUnavailable(activeInstrument.marketData.data_status)}
             className="ag-btn ag-btn-primary min-h-0! px-4 py-2.5 text-[13px]"
           >
             {labels.trade}
-          </Link>
+          </MarketAssetLink>
         </div>
       </dl>
     </div>

@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { useInstruments } from "./useInstruments";
 import type { InstrumentView } from "@/lib/types";
+import { isMarketDataUnavailable } from "@/lib/marketDataFreshness";
+import { MarketAssetLink } from "./MarketAssetLink";
 
 export function MarketCatalogLink({
   initial,
@@ -15,12 +16,18 @@ export function MarketCatalogLink({
   className: string;
 }) {
   const instruments = useInstruments(initial);
-  const symbol = instruments[0]?.symbol;
+  const instrument =
+    instruments.find((item) => !isMarketDataUnavailable(item.marketData.data_status)) ??
+    instruments[0];
 
-  return symbol ? (
-    <Link href={`/trade/${encodeURIComponent(symbol)}`} className={className}>
+  return instrument ? (
+    <MarketAssetLink
+      href={`/trade/${encodeURIComponent(instrument.symbol)}`}
+      unavailable={isMarketDataUnavailable(instrument.marketData.data_status)}
+      className={className}
+    >
       {children}
-    </Link>
+    </MarketAssetLink>
   ) : null;
 }
 

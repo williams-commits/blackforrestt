@@ -6,6 +6,7 @@ import { ConvertioStyles, convertioFonts } from "../ConvertioStyles";
 import { getLandingInstruments } from "@/lib/landingData";
 import { Reveal } from "@/components/landing/Reveal";
 import { ConvertioLivePrice } from "./ConvertioLivePrice";
+import { ConvertioMarketRow } from "./ConvertioMarketRow";
 import type { InstrumentView } from "@/lib/types";
 
 /**
@@ -440,31 +441,11 @@ function ConvertioMarkets({ instruments, content }: { instruments: InstrumentVie
           }}>
             {visible.map((inst, i) => {
               return (
-                <Link key={inst.symbol} href={`/trade/${inst.symbol}`} style={{
-                  display: "flex", alignItems: "center", gap: 16,
-                  padding: "16px 24px",
-                  textDecoration: "none",
-                  borderBottom: i < visible.length - 1 ? "1px solid var(--cv-hairline-soft)" : "none",
-                  transition: "background 100ms ease",
-                }}>
-                  <div style={{
-                    width: 36, height: 36, borderRadius: "50%",
-                    background: "var(--cv-surface-strong)",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    flexShrink: 0,
-                  }}>
-                    <span style={{ fontFamily: "var(--cv-font-mono)", fontSize: "0.625rem", fontWeight: 600, color: "var(--cv-body)" }}>
-                      {inst.symbol.slice(0, 3)}
-                    </span>
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "var(--cv-ink)" }}>{inst.symbol}</div>
-                    <div style={{ fontSize: "0.75rem", color: "var(--cv-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {inst.name}
-                    </div>
-                  </div>
-                  <ConvertioLivePrice initial={inst} variant="table" />
-                </Link>
+                <ConvertioMarketRow
+                  key={inst.symbol}
+                  initial={inst}
+                  isLast={i === visible.length - 1}
+                />
               );
             })}
           </div>

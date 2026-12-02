@@ -8,7 +8,8 @@ import { useInstruments } from "@/components/landing/useInstruments";
 import type { InstrumentCategory, InstrumentView } from "@/lib/types";
 import { CATEGORY_LABEL, formatPrice, formatChange } from "@/lib/landingUi";
 import { MarketDataStatusBadge } from "./MarketDataStatusBadge";
-import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
+import { hasUsableMarketPrice, isMarketDataUnavailable } from "@/lib/marketDataFreshness";
+import { MarketAssetLink } from "./MarketAssetLink";
 
 interface TradingPlaygroundProps {
   /** Server-rendered instrument list (initial values, avoids empty flash). */
@@ -124,7 +125,7 @@ export function TradingPlayground({ initial, content }: TradingPlaygroundProps) 
       </div>
 
       {/* Results */}
-      <div className="max-h-[420px] overflow-y-auto">
+      <div className="max-h-105 overflow-y-auto">
         {grouped.length === 0 ? (
           <div className="px-4 py-10 text-center font-mono text-sm text-text-faint">
             <div className="text-text-muted">{content.noMatch} “{query}”</div>
@@ -141,11 +142,15 @@ export function TradingPlayground({ initial, content }: TradingPlaygroundProps) 
                 {g.items.map((inst) => {
                   const hasPrice = hasUsableMarketPrice(inst.marketData);
                   const up = hasPrice && inst.changePct >= 0;
+                  const unavailable = isMarketDataUnavailable(inst.marketData.data_status);
                   return (
                     <li key={inst.symbol}>
-                      <a
+                      <MarketAssetLink
                         href={`/trade/${inst.symbol}`}
-                        className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-4 px-4 py-2.5 hover:bg-panel-2 transition border-b border-border-soft last:border-0"
+                        unavailable={unavailable}
+                        className={`grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-4 px-4 py-2.5 transition border-b border-border-soft last:border-0 ${
+                          unavailable ? "" : "hover:bg-panel-2"
+                        }`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
                           <InstrumentIcon symbol={inst.symbol} size={18} />
@@ -162,7 +167,7 @@ export function TradingPlayground({ initial, content }: TradingPlaygroundProps) 
                         <span className={`tnum font-mono text-xs font-semibold text-right w-16 ${hasPrice ? (up ? "text-up" : "text-down") : "text-text-muted"}`}>
                           {hasPrice ? formatChange(inst.changePct) : "—"}
                         </span>
-                      </a>
+                      </MarketAssetLink>
                     </li>
                   );
                 })}

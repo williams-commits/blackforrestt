@@ -17,10 +17,18 @@ export const DEFAULT_MARKET_DATA_POLICIES: Record<InstrumentCategory, MarketData
   STOCK: { freshAfterMs: 60_000, staleAfterMs: 5 * 60_000, marketClosedMaxAgeMs: 72 * 60 * 60_000 },
 };
 
-export function hasUsableMarketPrice(record: Pick<MarketDataRecord, "current_price">): boolean {
-  return typeof record.current_price === "number" &&
+export function hasUsableMarketPrice(
+  record: Pick<MarketDataRecord, "current_price"> &
+    Partial<Pick<MarketDataRecord, "data_status">>,
+): boolean {
+  return record.data_status !== "UNAVAILABLE" &&
+    typeof record.current_price === "number" &&
     Number.isFinite(record.current_price) &&
     record.current_price > 0;
+}
+
+export function isMarketDataUnavailable(status: MarketDataRecord["data_status"]): boolean {
+  return status === "UNAVAILABLE";
 }
 
 export function normalizeMarketSymbol(symbol: string): string {

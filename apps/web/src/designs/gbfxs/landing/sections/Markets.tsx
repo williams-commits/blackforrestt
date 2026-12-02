@@ -10,7 +10,8 @@ import type { MarketsBoardContent } from "@/content/contracts";
 import type { InstrumentCategory, InstrumentView } from "@/lib/types";
 import { CATEGORY_LABEL } from "@/lib/landingUi";
 import { MarketDataStatusBadge } from "@/components/landing/MarketDataStatusBadge";
-import { hasUsableMarketPrice } from "@/lib/marketDataFreshness";
+import { hasUsableMarketPrice, isMarketDataUnavailable } from "@/lib/marketDataFreshness";
+import { MarketAssetLink } from "@/components/landing/MarketAssetLink";
 
 /** Instruments shown per category tab (and for the default view). */
 const VISIBLE = 3;
@@ -137,12 +138,16 @@ export function MarketsSection({
           <div className="flex flex-col gap-3">
             {filtered.map((instrument) => {
               const hasPrice = hasUsableMarketPrice(instrument.marketData);
+              const unavailable = isMarketDataUnavailable(instrument.marketData.data_status);
               const up = hasPrice && instrument.changePct >= 0;
               return (
-                <Link
+                <MarketAssetLink
                   key={instrument.symbol}
                   href={`/trade/${instrument.symbol}`}
-                  className="ag-bento-cell group flex items-center gap-4 rounded-2xl px-5 py-6"
+                  unavailable={unavailable}
+                  className={`ag-bento-cell group flex items-center gap-4 rounded-2xl px-5 py-6 ${
+                    unavailable ? "" : "hover:border-white/20"
+                  }`}
                 >
                   <InstrumentLogo
                     symbol={instrument.symbol}
@@ -171,7 +176,7 @@ export function MarketsSection({
                       </span>
                     </span>
                   </span>
-                </Link>
+                </MarketAssetLink>
               );
             })}
             {filtered.length === 0 && (

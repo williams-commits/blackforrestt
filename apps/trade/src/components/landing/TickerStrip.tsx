@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useInstruments } from "@/components/landing/useInstruments";
 import { InstrumentLogo } from "@/components/landing/InstrumentLogo";
 import type { InstrumentView } from "@/lib/types";
+import { hasUsableMarketPrice } from "@/lib/marketFreshness";
 
 /**
  * Live ticker strip — the trading-desk marquee, SELF-CONTAINED for any
@@ -35,24 +36,37 @@ export function TickerStrip({
         {[0, 1].map((copy) => (
           <ul key={copy} className="ag-ticker-row" aria-hidden={copy === 1 || undefined}>
             {row.map((instrument) => {
-              const up = instrument.changePct >= 0;
+              const hasPrice = hasUsableMarketPrice(instrument.marketData);
+              const up = hasPrice && instrument.changePct >= 0;
+              const unavailable = instrument.marketData.data_status === "UNAVAILABLE";
+              const contents = (
+                <>
+                  <InstrumentLogo
+                    symbol={instrument.symbol}
+                    base={instrument.base}
+                    quote={instrument.quote}
+                    category={instrument.category}
+                    className="h-5 shrink-0"
+                  />
+                  <span className="font-semibold">{instrument.symbol}</span>
+                  <span className="tnum">{hasPrice ? instrument.mid.toFixed(instrument.digits) : "—"}</span>
+                  <span className={`tnum font-semibold ${hasPrice ? (up ? "ag-up" : "ag-down") : ""}`}>
+                    {hasPrice ? `${up ? "+" : ""}${instrument.changePct.toFixed(2)}%` : "Unavailable"}
+                  </span>
+                </>
+              );
               return (
                 <li key={instrument.symbol}>
-                  <Link href={`/trade/${instrument.symbol}`} className="ag-ticker-item">
-                    <InstrumentLogo
-                      symbol={instrument.symbol}
-                      base={instrument.base}
-                      quote={instrument.quote}
-                      category={instrument.category}
-                      className="h-5 shrink-0"
-                    />
-                    <span className="font-semibold">{instrument.symbol}</span>
-                    <span className="tnum">{instrument.mid.toFixed(instrument.digits)}</span>
-                    <span className={`tnum font-semibold ${up ? "ag-up" : "ag-down"}`}>
-                      {up ? "+" : ""}
-                      {instrument.changePct.toFixed(2)}%
+                  {unavailable ? (
+                    <span aria-disabled="true" title="Market data unavailable" className="ag-ticker-item cursor-not-allowed opacity-50">
+                      {contents}
+                      <span className="sr-only">Market data unavailable</span>
                     </span>
-                  </Link>
+                  ) : (
+                    <Link href={`/trade/${instrument.symbol}`} className="ag-ticker-item">
+                      {contents}
+                    </Link>
+                  )}
                 </li>
               );
             })}

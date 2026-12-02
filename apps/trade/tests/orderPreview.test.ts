@@ -56,6 +56,22 @@ test("does not estimate invalid protection direction or missing conversion", () 
   }), null);
 });
 
+test("estimates legacy pip-model protection P/L with accrued swap", () => {
+  assertPnlNear(estimateCfdProtectionPnl({
+    side: "BUY",
+    levelType: "STOP_LOSS",
+    entryRate: 1.1,
+    targetRate: 1,
+    volume: 0.5,
+    contractSize: null,
+    quoteToAccountRate: null,
+    pipSize: 0.01,
+    pipValue: 2,
+    commission: 2,
+    accruedSwap: 1,
+  }), -11);
+});
+
 test("estimates cross-account stop-out prices for long and short positions", () => {
   const common = {
     currentRate: 99,

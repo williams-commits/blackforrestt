@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Prisma } from "@prisma/client";
 import {
+  configuredMinimumTradeEntryAmount,
   DEFAULT_LOT_SIZE_LIMITS,
   effectiveLotSizeLimits,
+  isMinimumTradeEntryAmountMet,
   parseLotSizeLimits,
   validateLotSizePolicyConfiguration,
 } from "../src/server/riskPolicy.js";
@@ -47,4 +50,16 @@ test("effective ticket lot bounds combine class, user, platform, and environment
     effectiveLotSizeLimits(lotLimits.FOREX, 0.05, 12, 100),
     { minimumLots: 0.1, maximumLots: 0.05, defaultLots: null, available: false },
   );
+});
+
+test("minimum trade entry amount defaults to five USD and accepts positive environment overrides", () => {
+  assert.equal(configuredMinimumTradeEntryAmount(""), 5);
+  assert.equal(configuredMinimumTradeEntryAmount("invalid"), 5);
+  assert.equal(configuredMinimumTradeEntryAmount("0"), 5);
+  assert.equal(configuredMinimumTradeEntryAmount("12.5"), 12.5);
+});
+
+test("minimum trade entry cash uses an inclusive decimal boundary", () => {
+  assert.equal(isMinimumTradeEntryAmountMet(new Prisma.Decimal("4.99999999"), 5), false);
+  assert.equal(isMinimumTradeEntryAmountMet(new Prisma.Decimal("5"), 5), true);
 });

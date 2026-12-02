@@ -9,9 +9,12 @@ interface CfdProtectionPnlInput {
   entryRate: number;
   targetRate: number;
   volume: number;
-  contractSize: number;
+  contractSize: number | null;
   quoteToAccountRate: number | null;
+  pipSize?: number | null;
+  pipValue?: number | null;
   commission: number;
+  accruedSwap?: number;
 }
 
 interface CrossAccountStopOutInput {
@@ -119,19 +122,41 @@ export function estimateCfdProtectionPnl({
   volume,
   contractSize,
   quoteToAccountRate,
+  pipSize,
+  pipValue,
   commission,
+  accruedSwap = 0,
 }: CfdProtectionPnlInput): number | null {
   if (
-    quoteToAccountRate == null ||
-    ![entryRate, targetRate, volume, contractSize, quoteToAccountRate, commission].every(Number.isFinite) ||
+    ![entryRate, targetRate, volume, commission, accruedSwap].every(Number.isFinite) ||
     entryRate <= 0 ||
     targetRate <= 0 ||
     volume <= 0 ||
-    contractSize <= 0 ||
-    quoteToAccountRate <= 0 ||
     commission < 0
   ) {
     return null;
+  }
+
+  let grossPnl: number;
+  if (contractSize != null) {
+    if (
+      quoteToAccountRate == null ||
+      ![contractSize, quoteToAccountRate].every(Number.isFinite) ||
+      contractSize <= 0 ||
+      quoteToAccountRate <= 0
+    ) return null;
+    grossPnl = (side === "BUY" ? targetRate - entryRate : entryRate - targetRate) *
+      contractSize * volume * quoteToAccountRate;
+  } else {
+    if (
+      pipSize == null ||
+      pipValue == null ||
+      ![pipSize, pipValue].every(Number.isFinite) ||
+      pipSize <= 0 ||
+      pipValue <= 0
+    ) return null;
+    grossPnl = ((side === "BUY" ? targetRate - entryRate : entryRate - targetRate) / pipSize) *
+      pipValue * volume;
   }
 
   const signedPriceMovement = side === "BUY"
@@ -141,6 +166,6 @@ export function estimateCfdProtectionPnl({
     return null;
   }
 
-  const netPnl = signedPriceMovement * contractSize * volume * quoteToAccountRate - commission;
+  const netPnl = grossPnl + accruedSwap - commission;
   return Number.isFinite(netPnl) ? netPnl : null;
 }

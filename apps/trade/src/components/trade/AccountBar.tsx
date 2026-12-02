@@ -53,6 +53,7 @@ export function AccountBar({
   marginWarningPercent = 125,
 }: Props) {
   const account = useForexStore((s) => s.account);
+  const positions = useForexStore((s) => s.positions);
   const { data: session } = useSession();
   const { theme } = useTheme();
   const router = useRouter();
@@ -74,7 +75,7 @@ export function AccountBar({
     return () => clearInterval(t);
   }, []);
 
-  const floating = account?.floatingPl ?? 0;
+  const floating = positions.reduce((total, position) => total + position.netProfit, 0);
   const floatingUp = floating >= 0;
   // Highlight margin metrics when margin level approaches call territory —
   // the warning band comes from resolved user settings (default 125%); below
@@ -116,6 +117,7 @@ export function AccountBar({
           value={`${floating >= 0 ? "+" : ""}${fmtNum(floating, 2)}`}
           valueClass={floatingUp ? "text-up" : "text-down"}
           className={metricCardClass}
+          title="Open-position net P/L includes commission and swap. Equity uses gross unrealized P/L because opening commission is already debited from balance."
         />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

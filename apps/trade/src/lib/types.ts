@@ -130,6 +130,8 @@ export interface PositionView {
   appliedLeverage: number | null;
   appliedContractSize: number | null;
   lastQuoteToAccountRate: number | null;
+  appliedPipSize: number | null;
+  appliedPipValue: number | null;
   status: PositionStatus;
   openedAt: number;
   openedTill: number | null;

@@ -14,7 +14,9 @@ import { userMutationMutex } from "../locks";
 import { isUserBlocked } from "../reconciliation";
 import {
   configuredMaxPositionLots,
+  configuredMinimumTradeEntryAmount,
   effectiveLotSizeLimits,
+  isMinimumTradeEntryAmountMet,
   loadTradingRiskPolicy,
 } from "../riskPolicy";
 import {
@@ -1097,6 +1099,8 @@ class Hub {
       const staleDecision = staleQuoteDecision(
         executableQuote.marketHours,
         executableQuote.time,
+        Date.now(),
+        marketDataPolicyFor(state.category).staleAfterMs,
       );
       if (!staleDecision.allowed) {
         const message = staleDecision.reason === "MARKET_CLOSED"
@@ -1176,6 +1180,13 @@ class Hub {
         : baseCloseSide;
       const position = markPosition(opened.position, closeSideRate, cfg).position;
       const requiredCash = opened.margin.add(opened.commissionTotal);
+      const minimumTradeEntryAmount = configuredMinimumTradeEntryAmount();
+      if (!isMinimumTradeEntryAmountMet(requiredCash, minimumTradeEntryAmount)) {
+        throw new TradingError(
+          `The minimum cash required to open a trade is USD ${minimumTradeEntryAmount.toFixed(2)} (margin plus commission).`,
+          "VALIDATION",
+        );
+      }
 
       const persisted = await withSerializableRetry(
         async (tx) => {
@@ -1543,7 +1554,12 @@ class Hub {
       const state = this.instruments.get(current.symbol);
       if (!state) return null;
       const quote = this.quoteFor(state);
-      const staleDecision = staleQuoteDecision(quote.marketHours, quote.time);
+      const staleDecision = staleQuoteDecision(
+        quote.marketHours,
+        quote.time,
+        Date.now(),
+        marketDataPolicyFor(state.category).staleAfterMs,
+      );
       if (!staleDecision.allowed) {
         const message = staleDecision.reason === "MARKET_CLOSED"
           ? "This position cannot be closed while its market is closed."
@@ -2318,6 +2334,8 @@ class Hub {
       appliedLeverage: position.appliedLeverage?.toNumber() ?? null,
       appliedContractSize: position.appliedContractSize?.toNumber() ?? null,
       lastQuoteToAccountRate: position.lastQuoteToAccountRate?.toNumber() ?? null,
+      appliedPipSize: position.appliedPipSize?.toNumber() ?? cfg.pipSize.toNumber(),
+      appliedPipValue: position.appliedPipValue?.toNumber() ?? cfg.pipValue.toNumber(),
       status: "OPEN",
       openedAt: position.openedAtMs,
       openedTill: position.openedTillMs,

@@ -53,6 +53,7 @@ interface InstrumentLeverage {
   contractSize: number | null;
   quoteToAccountRate: number | null;
   conversionAvailable: boolean;
+  minimumTradeEntryAmount: number;
   lots: {
     minimumLots: number;
     maximumLots: number;
@@ -152,6 +153,11 @@ export function TradePanel({
     clearError();
   }
 
+  function reportValidationError(message: string): void {
+    setValidationError(message);
+    toast.error("Check order details", message);
+  }
+
   function updateVolumeFromInput(nextVolume: string): void {
     setVolume(nextVolume);
     if (nextVolume !== "" && Number.isFinite(Number(nextVolume))) {
@@ -193,6 +199,10 @@ export function TradePanel({
   const quoteTimestampValid = quoteTimestamp > 0 &&
     quoteTimestamp <= now + 5_000 &&
     currentQuoteAgeMs != null;
+  const staleQuoteLimitMs = quoteRecord.stale_after_ms ?? MAX_EXECUTABLE_QUOTE_AGE_MS;
+  const quoteExpired = quoteTimestampValid &&
+    currentMarketHours.isOpen &&
+    currentQuoteAgeMs > staleQuoteLimitMs;
   const hasFreshQuote = quoteDataAvailable &&
     quoteTimestampValid &&
     currentQuoteAgeMs <= freshnessWindowMs;
@@ -201,7 +211,8 @@ export function TradePanel({
     quoteTimestampValid &&
     quoteDataAvailable &&
     currentMarketHours.isOpen &&
-    !quoteReady,
+    !quoteReady &&
+    currentQuoteAgeMs <= staleQuoteLimitMs,
   );
   const quotePriceAvailable = quoteReady || staleQuoteAvailable;
   const canSubmit = (quoteReady || staleQuoteAvailable) &&
@@ -215,10 +226,19 @@ export function TradePanel({
     : quoteReady
       ? "Live quote"
       : staleQuoteAvailable
-        ? "Stale quote · using last known price"
+        ? "Delayed quote · using last known price"
+        : quoteExpired
+          ? "Quote expired · trading paused"
         : !currentQuote && !marketDataConnected
           ? "Data offline"
           : "Waiting for quote";
+  const quoteFreshnessSuffix = !quoteDataAvailable || !quoteTimestampValid
+    ? ""
+    : quoteExpired || quoteRecord.data_status === "STALE"
+      ? " · stale"
+      : !hasFreshQuote
+        ? " · delayed"
+        : "";
   const hasQuotePrice = quoteDataAvailable;
   const changePct = currentQuote?.changePct ?? instrument.changePct;
   const changeIsPositive = changePct >= 0;
@@ -348,6 +368,8 @@ export function TradePanel({
       : vol * instrument.pipValue
     : 0;
   const requiredCash = margin + commission;
+  const minimumTradeEntryAmount = leverage?.minimumTradeEntryAmount ?? 5;
+  const hasMinimumEntry = requiredCash >= minimumTradeEntryAmount;
   // Advances are included in ledger available funds; the Credit metric is
   // informational and must not be added to or subtracted from this pool.
   const freeMargin = account?.available ?? 0;
@@ -359,41 +381,53 @@ export function TradePanel({
   const footerStatus = !currentMarketHours.isOpen
     ? "Session closed · trading paused"
     : !quoteReady && !staleQuoteAvailable
-      ? !currentQuote && !marketDataConnected
-        ? "Feed offline · trading paused"
-        : "Waiting for quote · trading paused"
+      ? quoteExpired
+        ? "Quote expired · trading paused"
+        : !currentQuote && !marketDataConnected
+          ? "Feed offline · trading paused"
+          : "Waiting for quote · trading paused"
       : staleQuoteAvailable
         ? "Using last known quote · review the order"
+        : !hasMinimumEntry
+          ? `Minimum cash to open: ${fmtAmount(minimumTradeEntryAmount)} USD`
         : armed
           ? `${armed === "BUY" ? "Buy" : "Sell"} selected · ready to submit`
           : type === "CFD"
             ? "Market order · accepted at displayed rate"
             : `Strike order · settles in ${expiryMinutes} min`;
 
+  useEffect(() => {
+    if (error) toast.error("Order placement needs attention", error);
+  }, [error]);
+
   async function submit(side: PositionSide): Promise<void> {
     clearMessages();
     if (leverageStatus !== "ready") {
-      setValidationError(leverageError ?? "Leverage settings are loading. Try again shortly.");
+      reportValidationError(leverageError ?? "Leverage settings are loading. Try again shortly.");
       return;
     }
     if (!currentMarketHours.isOpen) {
-      setValidationError(`The ${instrument.symbol} market is closed.${nextOpenLabel ? ` It reopens ${nextOpenLabel}.` : ""}`);
+      reportValidationError(`The ${instrument.symbol} market is closed.${nextOpenLabel ? ` It reopens ${nextOpenLabel}.` : ""}`);
       return;
     }
     if (!quoteReady && !staleQuoteAvailable) {
-      setValidationError(currentQuote
+      reportValidationError(currentQuote
         ? "No quote is available. Wait for live data."
         : "Market data is offline. Trading is paused.");
       return;
     }
     if (!hasValidVolume) {
-      setValidationError(leverage?.lots.available
+      reportValidationError(leverage?.lots.available
         ? `Volume must be between ${volumeMinimum} and ${volumeMaximum} lots for ${instrument.category}.`
         : `Lot limits are not configured for ${instrument.category}. Contact support.`);
       return;
     }
+    if (!hasMinimumEntry) {
+      reportValidationError(`The minimum cash required to open a trade is USD ${fmtAmount(minimumTradeEntryAmount)} (margin plus commission).`);
+      return;
+    }
     if (!hasFunds) {
-      setValidationError("Insufficient free margin for margin and commission.");
+      reportValidationError("Insufficient free margin for margin and commission.");
       return;
     }
 
@@ -402,7 +436,7 @@ export function TradePanel({
     const parsedStopLoss = stopLoss ? Number(stopLoss) : null;
     const parsedTakeProfit = takeProfit ? Number(takeProfit) : null;
     if (type === "STRIKE" && parsedStrike != null && (!Number.isFinite(parsedStrike) || parsedStrike <= 0)) {
-      setValidationError("Enter a valid strike rate or leave it blank to use the market rate.");
+      reportValidationError("Enter a valid strike rate or leave it blank to use the market rate.");
       return;
     }
     // Mirror of the server's hard gate (hub.validateOpenInput →
@@ -412,33 +446,33 @@ export function TradePanel({
     if (type === "STRIKE" && parsedStrike != null && entryRate > 0) {
       const distancePercent = (Math.abs(parsedStrike - entryRate) / entryRate) * 100;
       if (distancePercent > 5) {
-        setValidationError("Strike rate must be within 5% of the live market rate.");
+        reportValidationError("Strike rate must be within 5% of the live market rate.");
         return;
       }
     }
     if (type === "CFD") {
       if (parsedStopLoss != null && (!Number.isFinite(parsedStopLoss) || parsedStopLoss <= 0)) {
-        setValidationError("Enter a valid stop-loss rate.");
+        reportValidationError("Enter a valid stop-loss rate.");
         return;
       }
       if (parsedTakeProfit != null && (!Number.isFinite(parsedTakeProfit) || parsedTakeProfit <= 0)) {
-        setValidationError("Enter a valid take-profit rate.");
+        reportValidationError("Enter a valid take-profit rate.");
         return;
       }
       if (side === "BUY" && parsedStopLoss != null && parsedStopLoss >= entryRate) {
-        setValidationError("A buy stop loss must be below the entry rate.");
+        reportValidationError("A buy stop loss must be below the entry rate.");
         return;
       }
       if (side === "BUY" && parsedTakeProfit != null && parsedTakeProfit <= entryRate) {
-        setValidationError("A buy take profit must be above the entry rate.");
+        reportValidationError("A buy take profit must be above the entry rate.");
         return;
       }
       if (side === "SELL" && parsedStopLoss != null && parsedStopLoss <= entryRate) {
-        setValidationError("A sell stop loss must be above the entry rate.");
+        reportValidationError("A sell stop loss must be above the entry rate.");
         return;
       }
       if (side === "SELL" && parsedTakeProfit != null && parsedTakeProfit >= entryRate) {
-        setValidationError("A sell take profit must be below the entry rate.");
+        reportValidationError("A sell take profit must be below the entry rate.");
         return;
       }
     }
@@ -962,6 +996,11 @@ export function TradePanel({
             <SummaryRow label="Margin required" value={`${fmtNum(margin, 8)} USD`} />
             <SummaryRow label="Commission" value={`${fmtNum(commission, 8)} USD`} />
             <SummaryRow label="Required to open" value={`${fmtNum(requiredCash, 8)} USD`} valueClass="font-semibold" />
+            <SummaryRow
+              label="Minimum to open"
+              value={`${fmtNum(minimumTradeEntryAmount, 2)} USD`}
+              valueClass={!hasMinimumEntry ? "text-down font-semibold" : ""}
+            />
           </div>
           {type === "CFD" && (
             <p className="text-[10px] leading-4 text-text-faint">
@@ -985,7 +1024,7 @@ export function TradePanel({
             />
             <SummaryRow
               label="Quote freshness"
-              value={currentQuoteAgeMs == null ? "Waiting" : `${formatQuoteAge(currentQuoteAgeMs)}${hasFreshQuote ? "" : " · stale"}`}
+              value={currentQuoteAgeMs == null ? "Waiting" : `${formatQuoteAge(currentQuoteAgeMs)}${quoteFreshnessSuffix}`}
               valueClass={quoteReady ? "text-up font-semibold" : staleQuoteAvailable ? "text-down font-semibold" : "text-text-muted font-semibold"}
             />
             <SummaryRow label="Free margin" value={`${fmtNum(freeMargin, 2)} USD`} valueClass={!hasFunds ? "text-down font-semibold" : "font-semibold"} />
@@ -1021,7 +1060,7 @@ export function TradePanel({
           reachable without covering volume, risk, or margin controls. */}
       <div className="relative z-10 shrink-0 border-t border-border-soft bg-canvas px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-lift">
         <div className="grid grid-cols-2 gap-2.5">
-          <Button variant="sell" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds} loadingLabel="Submitting" onClick={() => submit("SELL")} className={`h-14 w-full min-w-0 rounded-lg px-2 ${armed === "SELL" ? "ring-2 ring-down ring-offset-2 ring-offset-canvas" : ""}`}>
+          <Button variant="sell" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel="Submitting" onClick={() => submit("SELL")} className={`h-14 w-full min-w-0 rounded-lg px-2 ${armed === "SELL" ? "ring-2 ring-down ring-offset-2 ring-offset-canvas" : ""}`}>
             <span className="flex flex-col items-center gap-0.5 leading-tight">
               <span className="flex items-center gap-1 text-sm font-bold uppercase tracking-wide">
                 <ArrowDownRight size={14} strokeWidth={2.25} aria-hidden />
@@ -1030,7 +1069,7 @@ export function TradePanel({
               <span className="text-(length:--term-text-xs) font-medium tabular-nums opacity-90">{quotePriceAvailable ? fmtPrice(bid, instrument.digits) : "—"}</span>
             </span>
           </Button>
-          <Button variant="buy" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds} loadingLabel="Submitting" onClick={() => submit("BUY")} className={`h-14 w-full min-w-0 rounded-lg px-2 ${armed === "BUY" ? "ring-2 ring-up ring-offset-2 ring-offset-canvas" : ""}`}>
+          <Button variant="buy" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel="Submitting" onClick={() => submit("BUY")} className={`h-14 w-full min-w-0 rounded-lg px-2 ${armed === "BUY" ? "ring-2 ring-up ring-offset-2 ring-offset-canvas" : ""}`}>
             <span className="flex flex-col items-center gap-0.5 leading-tight">
               <span className="flex items-center gap-1 text-sm font-bold uppercase tracking-wide">
                 <ArrowUpRight size={14} strokeWidth={2.25} aria-hidden />

@@ -25,7 +25,10 @@ import { Input } from "@/components/ui/Input";
 import { SimpleDialog } from "@/components/ui/Dialog";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { fmtAmount, fmtPrice, fmtNum } from "@/lib/format";
-import { estimateCrossAccountStopOutPrice } from "@/lib/orderPreview";
+import {
+  estimateCfdProtectionPnl,
+  estimateCrossAccountStopOutPrice,
+} from "@/lib/orderPreview";
 import { STOP_OUT_LEVEL_PERCENT } from "@/lib/riskPolicy";
 import { rowNavigate, SymbolLink } from "@/components/trade/SymbolLink";
 import type { InstrumentView, MarketDataRecord, PositionView } from "@/lib/types";
@@ -151,9 +154,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
     if (pendingClose && await performClose(pendingClose)) setPendingClose(null);
   }, [pendingClose, performClose]);
   const digitsFor = (symbol: string) => instruments.find((i) => i.symbol === symbol)?.digits ?? 5;
-  // Match AccountBar's floatingPl: profit + swap (excludes commission, which is
-  // already booked into balance at order-open to avoid double-counting in equity).
-  const totalFloating = positions.reduce((s, p) => s + p.profit + p.swap, 0);
+  const totalFloating = positions.reduce((total, position) => total + position.netProfit, 0);
 
   return (
     <div className="flex h-full flex-col bg-panel">
@@ -613,6 +614,26 @@ function ProtectionDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const estimateProtectionPnl = (levelType: "STOP_LOSS" | "TAKE_PROFIT", value: string) => {
+    const targetRate = Number(value);
+    if (!value.trim() || !Number.isFinite(targetRate)) return null;
+    return estimateCfdProtectionPnl({
+      side: position.side,
+      levelType,
+      entryRate: position.openRate,
+      targetRate,
+      volume: position.volume,
+      contractSize: position.appliedContractSize,
+      quoteToAccountRate: position.lastQuoteToAccountRate,
+      pipSize: position.appliedPipSize,
+      pipValue: position.appliedPipValue,
+      commission: position.commission + position.tradingCommission,
+      accruedSwap: position.swap,
+    });
+  };
+  const stopLossPnl = estimateProtectionPnl("STOP_LOSS", stopLoss);
+  const takeProfitPnl = estimateProtectionPnl("TAKE_PROFIT", takeProfit);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const parseLevel = (value: string): number | null | undefined => {
@@ -623,7 +644,9 @@ function ProtectionDialog({
     const parsedStopLoss = parseLevel(stopLoss);
     const parsedTakeProfit = parseLevel(takeProfit);
     if (parsedStopLoss === undefined || parsedTakeProfit === undefined) {
-      setError("Enter a positive price for each level, or leave it blank to clear it.");
+      const message = "Enter a positive price for each level, or leave it blank to clear it.";
+      setError(message);
+      toast.error("Protection update failed", message);
       return;
     }
 
@@ -635,7 +658,9 @@ function ProtectionDialog({
     });
     setSaving(false);
     if (!result.ok) {
-      setError(result.error ?? "Unable to update position protection.");
+      const message = result.error ?? "Unable to update position protection.";
+      setError(message);
+      toast.error("Protection update failed", message);
       return;
     }
     toast.success("Protection levels updated", `${position.symbol} entry price was not changed.`);
@@ -674,8 +699,16 @@ function ProtectionDialog({
               value={stopLoss}
               onChange={(event) => setStopLoss(event.target.value)}
               placeholder="Not set"
-              aria-describedby="position-protection-hint"
+              aria-describedby="position-protection-hint position-stop-loss-estimate"
             />
+            <span
+              id="position-stop-loss-estimate"
+              className={`text-[10px] ${stopLossPnl == null ? "text-text-faint" : stopLossPnl < 0 ? "text-down" : "text-up"}`}
+            >
+              {stopLossPnl == null
+                ? "Enter a protective level to estimate P/L."
+                : `Est. ${stopLossPnl < 0 ? "loss" : "gain"}: ${fmtNum(Math.abs(stopLossPnl), 2)} USD`}
+            </span>
           </label>
           <label htmlFor="position-take-profit" className="flex flex-col gap-1.5 text-xs font-medium text-text-muted">
             Take-profit
@@ -688,8 +721,16 @@ function ProtectionDialog({
               value={takeProfit}
               onChange={(event) => setTakeProfit(event.target.value)}
               placeholder="Not set"
-              aria-describedby="position-protection-hint"
+              aria-describedby="position-protection-hint position-take-profit-estimate"
             />
+            <span
+              id="position-take-profit-estimate"
+              className={`text-[10px] ${takeProfitPnl == null ? "text-text-faint" : takeProfitPnl < 0 ? "text-down" : "text-up"}`}
+            >
+              {takeProfitPnl == null
+                ? "Enter a protective level to estimate P/L."
+                : `Est. ${takeProfitPnl < 0 ? "loss" : "gain"}: ${fmtNum(Math.abs(takeProfitPnl), 2)} USD`}
+            </span>
           </label>
         </div>
         <p id="position-protection-hint" className="text-xs text-text-faint">

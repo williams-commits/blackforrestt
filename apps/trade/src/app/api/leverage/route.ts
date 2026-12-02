@@ -10,6 +10,7 @@ import { hub } from "@/server/engine/hub";
 import { resolveUserSettings } from "@/server/userSettings";
 import {
   configuredMaxPositionLots,
+  configuredMinimumTradeEntryAmount,
   effectiveLotSizeLimits,
   loadTradingRiskPolicy,
 } from "@/server/riskPolicy";
@@ -58,6 +59,7 @@ export async function GET(request: Request) {
       contractSize: effective.contractSize?.toNumber() ?? null,
       quoteToAccountRate,
       conversionAvailable,
+      minimumTradeEntryAmount: configuredMinimumTradeEntryAmount(),
       lots,
     });
   } catch (error) {

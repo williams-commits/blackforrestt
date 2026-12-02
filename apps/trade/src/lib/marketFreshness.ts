@@ -152,12 +152,16 @@ export function staleQuoteDecision(
   marketHours: Pick<MarketHoursView, "isOpen" | "canTrade">,
   quoteTimestamp: number,
   now = Date.now(),
+  maxAgeMs = MAX_EXECUTABLE_QUOTE_AGE_MS,
 ): StaleQuoteDecision {
   if (!marketHours.isOpen) return { allowed: false, reason: "MARKET_CLOSED" };
-  if (marketHours.canTrade) return { allowed: true, useStalePrice: false };
   if (!Number.isFinite(quoteTimestamp) || quoteTimestamp <= 0 || quoteTimestamp > now + 5_000) {
     return { allowed: false, reason: "NO_VALID_QUOTE" };
   }
+  if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0 || now - quoteTimestamp > maxAgeMs) {
+    return { allowed: false, reason: "NO_VALID_QUOTE" };
+  }
+  if (marketHours.canTrade) return { allowed: true, useStalePrice: false };
   return { allowed: true, useStalePrice: true };
 }
 
@@ -165,14 +169,15 @@ export function isExecutableQuote(
   quote: Quote | null,
   symbol: string,
   now = Date.now(),
-  maxAgeMs = MAX_EXECUTABLE_QUOTE_AGE_MS,
+  maxAgeMs?: number,
 ): boolean {
   const ageMs = quoteAgeMs(quote, now);
+  const maximumAgeMs = maxAgeMs ?? quote?.marketData.stale_after_ms ?? MAX_EXECUTABLE_QUOTE_AGE_MS;
   return Boolean(
     quote &&
     quote.symbol === symbol &&
     quote.time <= now + 5_000 &&
     ageMs != null &&
-    ageMs <= maxAgeMs,
+    ageMs <= maximumAgeMs,
   );
 }

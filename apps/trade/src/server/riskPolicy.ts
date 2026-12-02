@@ -33,6 +33,19 @@ const SAFE_DEFAULTS: TradingRiskPolicy = {
 };
 type RiskPolicyClient = Pick<Prisma.TransactionClient, "riskRule">;
 
+export function configuredMinimumTradeEntryAmount(
+  rawValue = process.env.MIN_TRADE_ENTRY_AMOUNT,
+): number {
+  return positiveNumber(rawValue, 5);
+}
+
+export function isMinimumTradeEntryAmountMet(
+  requiredCash: Prisma.Decimal,
+  minimum = configuredMinimumTradeEntryAmount(),
+): boolean {
+  return requiredCash.greaterThanOrEqualTo(minimum);
+}
+
 function objectValue(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>

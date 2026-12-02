@@ -202,6 +202,8 @@ export async function GET(req: Request) {
       appliedLeverage: position.appliedLeverage != null ? Number(position.appliedLeverage) : null,
       appliedContractSize: position.appliedContractSize != null ? Number(position.appliedContractSize) : null,
       lastQuoteToAccountRate: position.lastQuoteToAccountRate != null ? Number(position.lastQuoteToAccountRate) : null,
+      appliedPipSize: position.appliedPipSize != null ? Number(position.appliedPipSize) : null,
+      appliedPipValue: position.appliedPipValue != null ? Number(position.appliedPipValue) : null,
       status: position.status,
       openedAt: position.openedAt.getTime(),
       openedTill: position.openedTill?.getTime() ?? null,

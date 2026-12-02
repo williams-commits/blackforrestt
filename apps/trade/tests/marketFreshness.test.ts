@@ -102,26 +102,39 @@ test("execution quotes remain fresh for five minutes, then become stale", () => 
   assert.equal(MAX_EXECUTABLE_QUOTE_AGE_MS, 5 * 60_000);
   assert.equal(isExecutableQuote(quote, "EURUSD", now), true);
   assert.equal(isExecutableQuote({ ...quote, time: now - (5 * 60_000 + 1) }, "EURUSD", now), false);
+  assert.equal(isExecutableQuote({
+    ...quote,
+    time: now - 60_001,
+    marketData: { ...quote.marketData, stale_after_ms: 60_000 },
+  }, "EURUSD", now), false);
   assert.equal(isExecutableQuote({ ...quote, time: 0 }, "EURUSD", now), false);
   assert.equal(isExecutableQuote({ ...quote, time: now + 6_000 }, "EURUSD", now), false);
 });
 
-test("stale quotes remain executable during an open session when a valid prior quote exists", () => {
+test("stale quotes remain executable only up to the five-minute limit", () => {
   const now = 1_000_000;
   const openAndStale: Pick<MarketHoursView, "isOpen" | "canTrade"> = {
     isOpen: true,
     canTrade: false,
   };
 
-  assert.deepEqual(staleQuoteDecision(openAndStale, now - (5 * 60_000 + 1), now), {
+  assert.deepEqual(staleQuoteDecision(openAndStale, now - 5 * 60_000, now), {
     allowed: true,
     useStalePrice: true,
+  });
+  assert.deepEqual(staleQuoteDecision(openAndStale, now - (5 * 60_000 + 1), now), {
+    allowed: false,
+    reason: "NO_VALID_QUOTE",
   });
   assert.deepEqual(staleQuoteDecision(openAndStale, 0, now), {
     allowed: false,
     reason: "NO_VALID_QUOTE",
   });
   assert.deepEqual(staleQuoteDecision(openAndStale, now + 6_000, now), {
+    allowed: false,
+    reason: "NO_VALID_QUOTE",
+  });
+  assert.deepEqual(staleQuoteDecision({ ...openAndStale, canTrade: true }, now - (5 * 60_000 + 1), now), {
     allowed: false,
     reason: "NO_VALID_QUOTE",
   });

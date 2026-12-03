@@ -125,6 +125,31 @@ export function percentChangeFromReference(price: number, reference: number): nu
   return ((price - reference) / reference) * 100;
 }
 
+export function previousCloseFromFinnhubQuote(
+  currentPrice: number,
+  previousClose: unknown,
+  dailyChangePct: unknown,
+): number | null {
+  if (
+    Number.isFinite(previousClose) &&
+    typeof previousClose === "number" &&
+    previousClose > 0
+  ) return previousClose;
+
+  if (
+    !Number.isFinite(currentPrice) ||
+    currentPrice <= 0 ||
+    typeof dailyChangePct !== "number" ||
+    !Number.isFinite(dailyChangePct) ||
+    dailyChangePct <= -100
+  ) return null;
+
+  const inferredPreviousClose = currentPrice / (1 + dailyChangePct / 100);
+  return Number.isFinite(inferredPreviousClose) && inferredPreviousClose > 0
+    ? inferredPreviousClose
+    : null;
+}
+
 interface PriceSample {
   timestamp: number;
   price: number;
@@ -435,7 +460,12 @@ export class FeedClient {
             cache: "no-store",
           }, { timeoutMs: 8_000, circuitKey: "quote" });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const quote = await response.json() as { c?: unknown; pc?: unknown; t?: unknown };
+          const quote = await response.json() as {
+            c?: unknown;
+            dp?: unknown;
+            pc?: unknown;
+            t?: unknown;
+          };
           if (
             typeof quote.c !== "number" || !Number.isFinite(quote.c) || quote.c <= 0 ||
             typeof quote.t !== "number" || !Number.isFinite(quote.t) || quote.t <= 0
@@ -456,17 +486,20 @@ export class FeedClient {
           this.snapshotCandleFailures.delete(symbol);
           this.lastSnapshotQuoteAt.set(symbol, fetchedAt);
           this.lastSnapshotReferenceAt.set(symbol, fetchedAt);
-          if (typeof quote.pc === "number" && Number.isFinite(quote.pc) && quote.pc > 0) {
-            this.previousCloseBySymbol.set(symbol, { price: quote.pc, timestamp });
+          const previousClose = previousCloseFromFinnhubQuote(quote.c, quote.pc, quote.dp);
+          if (previousClose != null) {
+            this.previousCloseBySymbol.set(symbol, { price: previousClose, timestamp });
           }
           this.requestsSucceeded += 1;
           if (!hasRecentTrade) {
+            const changePct = this.changePctFor(symbol, quote.c, timestamp) ??
+              (typeof quote.dp === "number" && Number.isFinite(quote.dp) ? quote.dp : null);
             this.onPrice(symbol, quote.c, undefined, timestamp, {
               provider: "finnhub",
               source: "rest_quote",
               fetchedAt,
               fallbackUsed: false,
-              changePct: this.changePctFor(symbol, quote.c, timestamp),
+              changePct,
             });
           }
         } catch (error) {

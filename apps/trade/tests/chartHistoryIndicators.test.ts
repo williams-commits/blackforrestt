@@ -23,6 +23,7 @@ import {
   freshestCandleQuote,
   isFreshSnapshotTimestamp,
   percentChangeFromReference,
+  previousCloseFromFinnhubQuote,
   RollingChangeTracker,
   snapshotCandleSymbolsFor,
   snapshotQuoteMaxAgeMs,
@@ -46,6 +47,13 @@ test("rolling 24-hour change stays unavailable until a provider baseline exists"
     tracker.update("BTCUSD", 110, start + 25 * 60 * 60_000),
     (110 - 105) / 105 * 100,
   );
+});
+
+test("Finnhub daily percent change can seed a previous-close reference", () => {
+  assert.equal(previousCloseFromFinnhubQuote(110, 100, 10), 100);
+  assert.ok(Math.abs((previousCloseFromFinnhubQuote(110, null, 10) ?? 0) - 100) < 1e-10);
+  assert.equal(previousCloseFromFinnhubQuote(110, null, -100), null);
+  assert.equal(previousCloseFromFinnhubQuote(0, null, 10), null);
 });
 
 test("TradingView symbols map known terminal instruments to chartable markets", () => {

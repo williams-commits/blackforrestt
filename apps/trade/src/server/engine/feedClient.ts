@@ -20,6 +20,7 @@ import WebSocket from "ws";
 import { marketHoursForSymbol } from "../../lib/marketHours";
 import { fetchCandles } from "./candleFetcher";
 import { fetchFinnhub } from "./finnhubRequest";
+import { marketDataPolicyFor } from "./marketDataPolicy";
 import {
   FEED_SYMBOL_MAP,
   MAX_FINNHUB_SUBSCRIPTIONS,
@@ -55,11 +56,26 @@ export function snapshotCandleSymbolsFor(symbols: readonly string[]): string[] {
   });
 }
 
-export function isFreshSnapshotTimestamp(timestamp: number, nowMs = Date.now()): boolean {
+export function isFreshSnapshotTimestamp(
+  timestamp: number,
+  nowMs = Date.now(),
+  maxAgeMs = MAX_SNAPSHOT_AGE_MS,
+): boolean {
   return Number.isFinite(timestamp) &&
     timestamp > 0 &&
     timestamp <= nowMs + MAX_SNAPSHOT_FUTURE_SKEW_MS &&
-    nowMs - timestamp <= MAX_SNAPSHOT_AGE_MS;
+    nowMs - timestamp <= maxAgeMs;
+}
+
+export function snapshotQuoteMaxAgeMs(symbol: string, nowMs = Date.now()): number {
+  const marketHours = marketHoursForSymbol(symbol, nowMs, 0);
+  if (marketHours.venue === "Schedule unavailable" || marketHours.isOpen) {
+    return MAX_SNAPSHOT_AGE_MS;
+  }
+  const entry = FEED_SYMBOL_MAP[symbol];
+  return entry
+    ? marketDataPolicyFor(entry.category).marketClosedMaxAgeMs
+    : MAX_SNAPSHOT_AGE_MS;
 }
 
 export function freshestCandleQuote(
@@ -429,7 +445,11 @@ export class FeedClient {
           const timestamp = quote.t * 1_000;
           const fetchedAt = Date.now();
           if (!this.symbols.includes(symbol)) continue;
-          if (!isFreshSnapshotTimestamp(timestamp, fetchedAt)) {
+          if (!isFreshSnapshotTimestamp(
+            timestamp,
+            fetchedAt,
+            snapshotQuoteMaxAgeMs(symbol, fetchedAt),
+          )) {
             throw new Error("Finnhub returned a stale quote");
           }
           this.snapshotFailures.delete(symbol);

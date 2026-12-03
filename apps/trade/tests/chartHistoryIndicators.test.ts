@@ -25,6 +25,7 @@ import {
   percentChangeFromReference,
   RollingChangeTracker,
   snapshotCandleSymbolsFor,
+  snapshotQuoteMaxAgeMs,
   snapshotQuoteSymbolsFor,
 } from "../src/server/engine/feedClient.js";
 import { translateSymbol } from "../src/server/engine/genericFeed.js";
@@ -261,6 +262,22 @@ test("Finnhub quote snapshots reject stale and future provider timestamps", () =
   assert.equal(isFreshSnapshotTimestamp(nowMs - 1_000, nowMs), true);
   assert.equal(isFreshSnapshotTimestamp(nowMs - 6 * 60_000, nowMs), false);
   assert.equal(isFreshSnapshotTimestamp(nowMs + 6_000, nowMs), false);
+});
+
+test("stock snapshots retain the last close only while the market is closed", () => {
+  const previousClose = Date.parse("2026-12-02T21:00:00Z");
+  const afterHours = Date.parse("2026-12-03T06:14:00Z");
+  const regularHours = Date.parse("2026-12-03T15:00:00Z");
+
+  assert.equal(
+    isFreshSnapshotTimestamp(previousClose, afterHours, snapshotQuoteMaxAgeMs("AAPL", afterHours)),
+    true,
+  );
+  assert.equal(
+    isFreshSnapshotTimestamp(previousClose, regularHours, snapshotQuoteMaxAgeMs("AAPL", regularHours)),
+    false,
+  );
+  assert.equal(snapshotQuoteMaxAgeMs("UNMAPPED", afterHours), 5 * 60_000);
 });
 
 test("a quiet live instrument holds its last market price instead of simulating a new one", () => {

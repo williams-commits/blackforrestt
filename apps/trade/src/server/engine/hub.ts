@@ -395,18 +395,19 @@ class Hub {
       quoteTimestamp,
       marketDataPolicyFor(state.category).freshAfterMs,
     );
-    const lastLiveQuote = marketHours.state === "WAITING_FOR_QUOTE"
-      ? this.lastLiveQuotes.get(state.symbol)
-      : undefined;
-    const sourceQuote = lastLiveQuote ?? (
-      simulated ? simQuote : { ...simQuote, changePct: null }
-    );
+    const lastLiveQuote = simulated ? undefined : this.lastLiveQuotes.get(state.symbol);
+    const sourceQuote = simulated
+      ? simQuote
+      : lastLiveQuote ?? { ...simQuote, changePct: null };
     const marketStatus = marketHours.venue === "Schedule unavailable"
       ? "UNKNOWN"
       : marketHours.isOpen ? "OPEN" : "CLOSED";
     const marketData = this.marketDataFor(state, sourceQuote, marketStatus, now);
     return {
       ...sourceQuote,
+      changePct: simulated
+        ? sourceQuote.changePct
+        : marketData.change_pct ?? lastLiveQuote?.changePct ?? null,
       time: quoteTimestamp,
       marketHours,
       marketData,

@@ -23,6 +23,14 @@ export function isMarketDataUnavailable(status: MarketDataRecord["data_status"])
   return status === "UNAVAILABLE";
 }
 
+export function marketDataRecordsHealthy(
+  records: readonly Pick<MarketDataRecord, "data_status">[],
+): boolean {
+  return records.length > 0 && records.every((record) =>
+    ["FRESH", "DELAYED", "MARKET_CLOSED"].includes(record.data_status),
+  );
+}
+
 export const DEFAULT_MARKET_DATA_POLICIES: Record<InstrumentCategory, MarketDataFreshnessPolicy> = {
   FOREX: { freshAfterMs: 60_000, staleAfterMs: 5 * 60_000, marketClosedMaxAgeMs: 72 * 60 * 60_000 },
   COMMODITY: { freshAfterMs: 60_000, staleAfterMs: 5 * 60_000, marketClosedMaxAgeMs: 72 * 60 * 60_000 },
@@ -148,17 +156,19 @@ export function formatQuoteAge(ageMs: number | null): string {
   return `${seconds}s`;
 }
 
+export function isValidQuoteTimestamp(timestamp: number, now = Date.now()): boolean {
+  return Number.isFinite(timestamp) &&
+    timestamp > 0 &&
+    timestamp <= now + 5_000;
+}
+
 export function staleQuoteDecision(
   marketHours: Pick<MarketHoursView, "isOpen" | "canTrade">,
   quoteTimestamp: number,
   now = Date.now(),
-  maxAgeMs = MAX_EXECUTABLE_QUOTE_AGE_MS,
 ): StaleQuoteDecision {
   if (!marketHours.isOpen) return { allowed: false, reason: "MARKET_CLOSED" };
-  if (!Number.isFinite(quoteTimestamp) || quoteTimestamp <= 0 || quoteTimestamp > now + 5_000) {
-    return { allowed: false, reason: "NO_VALID_QUOTE" };
-  }
-  if (!Number.isFinite(maxAgeMs) || maxAgeMs <= 0 || now - quoteTimestamp > maxAgeMs) {
+  if (!isValidQuoteTimestamp(quoteTimestamp, now)) {
     return { allowed: false, reason: "NO_VALID_QUOTE" };
   }
   if (marketHours.canTrade) return { allowed: true, useStalePrice: false };

@@ -286,11 +286,13 @@ async function fetchCandlesUncached(
 
 export function candleCacheHealth() {
   return {
+    mode: getFinnhubCandleMode(),
     cacheHits,
     cacheMisses,
     deduplicatedRequests,
     inFlightRequests: inFlightRequests.size,
     localEntries: localCache.size,
+    restCapabilities: { ...restCapability },
   };
 }
 

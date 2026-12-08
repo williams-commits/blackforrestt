@@ -224,7 +224,7 @@ async function setDistributedBackoff(delayMs: number): Promise<void> {
 }
 
 const fetchFinnhub = createFinnhubFetcher({
-  fetch: globalThis.fetch.bind(globalThis),
+  fetch: (input, init) => globalThis.fetch(input, init),
   reserveSlot: reserveDistributedSlot,
   setBackoff: setDistributedBackoff,
   sleep: (delayMs) => new Promise((resolve) => setTimeout(resolve, delayMs)),

@@ -8,6 +8,8 @@ import {
   isMarketDataUnavailable,
   isExecutableQuote,
   MAX_EXECUTABLE_QUOTE_AGE_MS,
+  marketDataRecordsHealthy,
+  isValidQuoteTimestamp,
   staleQuoteDecision,
 } from "../src/lib/marketFreshness.js";
 import { fmtPrice } from "../src/lib/format.js";
@@ -111,8 +113,8 @@ test("execution quotes remain fresh for five minutes, then become stale", () => 
   assert.equal(isExecutableQuote({ ...quote, time: now + 6_000 }, "EURUSD", now), false);
 });
 
-test("stale quotes remain executable only up to the five-minute limit", () => {
-  const now = 1_000_000;
+test("valid last-known quotes remain executable regardless of age while the market is open", () => {
+  const now = 1_800_000_000_000;
   const openAndStale: Pick<MarketHoursView, "isOpen" | "canTrade"> = {
     isOpen: true,
     canTrade: false,
@@ -122,9 +124,9 @@ test("stale quotes remain executable only up to the five-minute limit", () => {
     allowed: true,
     useStalePrice: true,
   });
-  assert.deepEqual(staleQuoteDecision(openAndStale, now - (5 * 60_000 + 1), now), {
-    allowed: false,
-    reason: "NO_VALID_QUOTE",
+  assert.deepEqual(staleQuoteDecision(openAndStale, now - (30 * 24 * 60 * 60_000), now), {
+    allowed: true,
+    useStalePrice: true,
   });
   assert.deepEqual(staleQuoteDecision(openAndStale, 0, now), {
     allowed: false,
@@ -134,10 +136,21 @@ test("stale quotes remain executable only up to the five-minute limit", () => {
     allowed: false,
     reason: "NO_VALID_QUOTE",
   });
-  assert.deepEqual(staleQuoteDecision({ ...openAndStale, canTrade: true }, now - (5 * 60_000 + 1), now), {
-    allowed: false,
-    reason: "NO_VALID_QUOTE",
-  });
+});
+
+test("quote timestamps must exist and cannot be materially future-dated", () => {
+  const now = 1_800_000_000_000;
+  assert.equal(isValidQuoteTimestamp(now - 30 * 24 * 60 * 60_000, now), true);
+  assert.equal(isValidQuoteTimestamp(0, now), false);
+  assert.equal(isValidQuoteTimestamp(now + 5_001, now), false);
+});
+
+test("provider health is degraded when any required market is stale", () => {
+  assert.equal(marketDataRecordsHealthy([]), false);
+  assert.equal(marketDataRecordsHealthy([{ data_status: "FRESH" }, { data_status: "MARKET_CLOSED" }]), true);
+  assert.equal(marketDataRecordsHealthy([{ data_status: "FRESH" }, { data_status: "STALE" }]), false);
+  assert.equal(marketDataRecordsHealthy([{ data_status: "UNKNOWN" }]), false);
+  assert.equal(marketDataRecordsHealthy([{ data_status: "UNAVAILABLE" }]), false);
 });
 
 test("stale quotes never override a closed market", () => {

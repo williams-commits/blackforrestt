@@ -14,6 +14,7 @@ import {
 } from "../src/lib/chartHistory.js";
 import {
   aggregateFourHourCandles,
+  candleCacheHealth,
   fetchCandles,
   planCandleRequestRanges,
 } from "../src/server/engine/candleFetcher.js";
@@ -21,6 +22,7 @@ import { AV_SYMBOL_MAP } from "../src/server/engine/alphavantageMap.js";
 import { FEED_SYMBOL_MAP } from "../src/server/engine/symbolMap.js";
 import {
   freshestCandleQuote,
+  FeedClient,
   isFreshSnapshotTimestamp,
   percentChangeFromReference,
   previousCloseFromFinnhubQuote,
@@ -226,6 +228,7 @@ test("Finnhub candle snapshots cover quiet commodity and crypto instruments", ()
       "WHEATUSD",
       "SUGARUSD",
       "WTIUSD",
+      "EURUSD",
       "AAVEUSD",
       "SUIUSD",
       "APTUSD",
@@ -241,6 +244,32 @@ test("Finnhub candle snapshots cover quiet commodity and crypto instruments", ()
       "ATOMUSD",
     ],
   );
+});
+
+test("Finnhub quote and candle snapshots cover every mapped symbol exactly once", () => {
+  const symbols = Object.keys(FEED_SYMBOL_MAP).sort();
+  const quoteSymbols = snapshotQuoteSymbolsFor(symbols);
+  const candleSymbols = snapshotCandleSymbolsFor(symbols);
+  const allSnapshotSymbols = [...quoteSymbols, ...candleSymbols];
+
+  assert.equal(new Set(allSnapshotSymbols).size, symbols.length);
+  assert.deepEqual(allSnapshotSymbols.sort(), symbols);
+  assert.ok(candleSymbols.includes("EURUSD"));
+  assert.ok(candleSymbols.includes("US30"));
+  assert.ok(candleSymbols.includes("VIX"));
+});
+
+test("Finnhub health snapshots expose each selected symbol from startup", () => {
+  const client = new FeedClient(() => undefined);
+  client.updateSymbols(["EURUSD", "US30", "NOT-MAPPED"]);
+
+  const health = client.healthSnapshot();
+  assert.equal(health.configuredSymbols, 2);
+  assert.deepEqual(
+    health.symbols.map((symbol) => symbol.symbol),
+    ["EURUSD", "US30"],
+  );
+  assert.ok(health.symbols.every((symbol) => symbol.subscriptionSentAt === null));
 });
 
 test("Finnhub candle snapshots use only the newest fresh candle", () => {
@@ -453,10 +482,10 @@ test("a denied forex candle entitlement does not disable crypto candles", async 
     assert.equal(forexDenied, null);
     assert.equal(queuedForex, null);
     assert.equal(cryptoCandles?.length, 1);
-    assert.deepEqual(requestedEndpoints, [
-      "/api/v1/forex/candle",
-      "/api/v1/crypto/candle",
-    ]);
+    assert.ok(requestedEndpoints.includes("/api/v1/forex/candle"));
+    assert.ok(requestedEndpoints.includes("/api/v1/crypto/candle"));
+    assert.equal(candleCacheHealth().restCapabilities.forex, "denied");
+    assert.equal(candleCacheHealth().restCapabilities.crypto, "available");
   } finally {
     globalThis.fetch = priorFetch;
     if (priorMode === undefined) delete process.env.MARKET_DATA_MODE;

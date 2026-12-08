@@ -146,8 +146,14 @@ existing positions and backend trading permissions; they are omitted from
 both apps' public market catalogs,
 selectors, analysis, and market-history requests. Approved allowlist changes
 broadcast immediately in Trade and reach Web within five seconds. During an open
-session, orders may use a valid last-known quote when the provider has not
-delivered a fresh one; stale status and quote age remain visible.
+session, orders, manual closes, and stop-outs may use any valid last-known
+quote regardless of age when the provider has not delivered a fresh one; stale
+status and quote age remain visible. Missing or invalid quotes, timestamps more
+than five seconds in the future, and closed markets still block normal
+execution. Finnhub WebSocket liveness is
+checked with ping/pong and a timed-out connection reconnects; protected health
+diagnostics include per-symbol trade/snapshot timestamps and errors plus
+per-endpoint candle REST capability.
 Market selectors and market-entry links in both apps keep unavailable
 instruments visible but disabled, and re-enable them when valid quote data
 returns. This applies only to `UNAVAILABLE`; stale, delayed, unknown, and

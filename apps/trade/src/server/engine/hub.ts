@@ -30,6 +30,8 @@ import { marketHoursForSymbol, type MarketHoursState } from "../../lib/marketHou
 import { STOP_OUT_LEVEL_PERCENT } from "../../lib/riskPolicy";
 import {
   classifyMarketData,
+  isValidQuoteTimestamp,
+  marketDataRecordsHealthy,
   normalizeMarketSymbol,
   staleQuoteDecision,
   unavailableMarketData,
@@ -235,20 +237,28 @@ class Hub {
   marketDataDiagnostics() {
     const now = Date.now();
     const statuses: Record<string, number> = {};
-    const records = [...this.instruments.values()].map((state) => this.quoteFor(state).marketData);
+    const states = [...this.instruments.values()];
+    const records = states.map((state) => this.quoteFor(state).marketData);
     for (const record of records) {
       statuses[record.data_status] = (statuses[record.data_status] ?? 0) + 1;
     }
+    const requiredStates = getMarketDataMode() === "finnhub"
+      ? states.filter((state) => state.finnhubEnabled)
+      : states;
+    const requiredRecords = requiredStates.map((state) => this.quoteFor(state).marketData);
     const feed = this.feedClient?.healthSnapshot() ?? {
       state: "NOT_STARTED",
       connected: false,
       configuredSymbols: 0,
       subscriptionLimit: MAX_FINNHUB_SUBSCRIPTIONS,
+      lastMessageAt: null,
+      lastPongAt: null,
+      lastError: null,
+      lastErrorAt: null,
+      symbols: [],
     };
     const candleCache = candleCacheHealth();
-    const providerIsHealthy = records.some((record) =>
-      ["FRESH", "DELAYED", "MARKET_CLOSED"].includes(record.data_status),
-    );
+    const providerIsHealthy = marketDataRecordsHealthy(requiredRecords);
     return {
       provider: getMarketDataMode(),
       providerHealth: getMarketDataMode() === "simulation"
@@ -504,14 +514,24 @@ class Hub {
       .filter((instrument) => instrument.category === "FOREX")
       .flatMap((instrument) => {
         const quote = this.rawQuoteFor(instrument);
-        if (!simulation && !quote.marketHours.canTrade) return [];
+        if (!simulation && !this.hasValidQuote(quote)) return [];
         return [{ base: instrument.base, quote: instrument.quote, mid: quote.mid }];
       });
     return currencyConversionRate(fromCurrency, toCurrency, pairs);
   }
 
-  private canExecuteMarket(state: InstrumentState): boolean {
-    return this.quoteFor(state).marketHours.canTrade;
+  private canExecuteMarket(state: InstrumentState, quote = this.quoteFor(state)): boolean {
+    return quote.marketHours.isOpen && this.hasValidQuote(quote);
+  }
+
+  private hasValidQuote(
+    quote: Pick<Quote, "time" | "mid" | "bid" | "ask">,
+    now = Date.now(),
+  ): boolean {
+    return isValidQuoteTimestamp(quote.time, now) &&
+      Number.isFinite(quote.mid) && quote.mid > 0 &&
+      Number.isFinite(quote.bid) && quote.bid > 0 &&
+      Number.isFinite(quote.ask) && quote.ask > 0;
   }
 
   /** Idempotently load durable state and start market services. */
@@ -909,7 +929,7 @@ class Hub {
 
         const cfg = this.cfg(state);
         const quote = this.quoteFor(state);
-        const canExecute = quote.marketHours.canTrade;
+        const canExecute = this.canExecuteMarket(state);
         let markRate = quote.marketHours.isOpen && !canExecute
           ? position.currentRate
           : state.sim.rateFor(position.side === "BUY" ? "SELL" : "BUY");
@@ -1110,10 +1130,9 @@ class Hub {
         executableQuote.marketHours,
         executableQuote.time,
         Date.now(),
-        marketDataPolicyFor(state.category).staleAfterMs,
       );
-      if (!staleDecision.allowed) {
-        const message = staleDecision.reason === "MARKET_CLOSED"
+      if (!staleDecision.allowed || !this.hasValidQuote(executableQuote)) {
+        const message = !staleDecision.allowed && staleDecision.reason === "MARKET_CLOSED"
           ? `The ${state.symbol} market is closed. New orders resume at the next session.`
           : "No quote is available. Wait for live data.";
         throw new TradingError(
@@ -1365,7 +1384,7 @@ class Hub {
               userId: input.userId,
               type: "TRADE_OPENED",
               title: "Trade opened",
-              body: `${input.side === "BUY" ? "Buy" : "Sell"} ${input.volume.toFixed(2)} ${symbol} at ${position.openRate.toFixed(cfg.digits)}${staleDecision.useStalePrice ? " using an acknowledged stale quote." : "."}`,
+              body: `${input.side === "BUY" ? "Buy" : "Sell"} ${input.volume.toFixed(2)} ${symbol} at ${position.openRate.toFixed(cfg.digits)}${staleDecision.useStalePrice ? " using the last known quote." : "."}`,
               metadata: {
                 positionId: created.id,
                 symbol,
@@ -1568,10 +1587,9 @@ class Hub {
         quote.marketHours,
         quote.time,
         Date.now(),
-        marketDataPolicyFor(state.category).staleAfterMs,
       );
-      if (!staleDecision.allowed) {
-        const message = staleDecision.reason === "MARKET_CLOSED"
+      if (!staleDecision.allowed || !this.hasValidQuote(quote)) {
+        const message = !staleDecision.allowed && staleDecision.reason === "MARKET_CLOSED"
           ? "This position cannot be closed while its market is closed."
           : "No quote is available. Wait for live data.";
         throw new TradingError(
@@ -1608,7 +1626,7 @@ class Hub {
         userId,
         null,
         staleDecision.useStalePrice
-          ? { allowNonExecutableMarket: "STALE_QUOTE", marketOverride }
+          ? { marketOverride }
           : undefined,
       );
     });
@@ -1696,7 +1714,7 @@ class Hub {
     recomputeAfter: boolean,
     actorId: string | null = null,
     operatorNote: string | null = null,
-    options: { allowNonExecutableMarket?: "ADMIN" | "STALE_QUOTE"; marketOverride?: CloseMarketOverride } = {},
+    options: { allowNonExecutableMarket?: "ADMIN"; marketOverride?: CloseMarketOverride } = {},
   ): Promise<OpenPositionResult | null> {
     const positions = this.openPositions.get(userId);
     const index = positions?.findIndex((position) => position.id === positionId) ?? -1;
@@ -1704,13 +1722,8 @@ class Hub {
     const position = positions[index];
     const state = this.instruments.get(position.symbol);
     const quote = state ? this.quoteFor(state) : null;
-    const canOverrideMarket = options.allowNonExecutableMarket === "ADMIN" ||
-      (
-        options.allowNonExecutableMarket === "STALE_QUOTE" &&
-        quote?.marketHours.isOpen === true &&
-        options.marketOverride?.authorizedBy === "SYSTEM"
-      );
-    if (!state || (!quote?.marketHours.canTrade && !canOverrideMarket)) {
+    const canOverrideMarket = options.allowNonExecutableMarket === "ADMIN";
+    if (!state || (!quote || !this.canExecuteMarket(state, quote)) && !canOverrideMarket) {
       throw new TradingError("This position cannot be closed while its market is closed or no valid price is available.", "BLOCKED");
     }
 

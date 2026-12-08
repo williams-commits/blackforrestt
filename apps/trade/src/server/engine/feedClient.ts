@@ -34,6 +34,8 @@ import type { Candle } from "./types";
 const FINNHUB_WS_URL = "wss://ws.finnhub.io";
 const FINNHUB_REST_URL = "https://finnhub.io/api/v1/quote";
 const SNAPSHOT_INTERVAL_MS = 30_000;
+const WS_HEARTBEAT_INTERVAL_MS = 30_000;
+const WS_HEARTBEAT_TIMEOUT_MS = 10_000;
 const SNAPSHOT_REFERENCE_REFRESH_MS = 12 * 60 * 60_000;
 const MAX_SNAPSHOT_AGE_MS = 5 * 60_000;
 const MAX_SNAPSHOT_FUTURE_SKEW_MS = 5_000;
@@ -51,8 +53,8 @@ export function snapshotQuoteSymbolsFor(symbols: readonly string[]): string[] {
 export function snapshotCandleSymbolsFor(symbols: readonly string[]): string[] {
   return symbols.filter((symbol) => {
     const entry = FEED_SYMBOL_MAP[symbol];
-    return (entry?.category === "COMMODITY" || entry?.category === "CRYPTO") &&
-      entry.candleEndpoint !== "stock";
+    return entry != null &&
+      !(entry.candleEndpoint === "stock" && !entry.feedSymbol.includes(":"));
   });
 }
 
@@ -95,18 +97,6 @@ export function freshestCandleQuote(
     if (!latest || candle.time > latest.time) latest = candle;
   }
   return latest ? { price: latest.close, timestamp: latest.time * 1_000 } : null;
-}
-
-interface FinnhubTrade {
-  s: string; // feed symbol
-  p: number; // last price
-  t: number; // timestamp (ms)
-  v: number; // volume
-}
-
-interface FinnhubTradeMessage {
-  type: "trade";
-  data: FinnhubTrade[];
 }
 
 export interface PriceUpdateMetadata {
@@ -209,10 +199,27 @@ export interface FeedHealthSnapshot {
   configuredSymbols: number;
   subscriptionLimit: number;
   lastMessageAt: number | null;
+  lastPongAt: number | null;
+  lastError: string | null;
+  lastErrorAt: number | null;
+  malformedMessages: number;
+  symbols: FeedSymbolHealth[];
   requestsSucceeded: number;
   requestsFailed: number;
   rateLimitErrors: number;
   reconnectAttempts: number;
+}
+
+export interface FeedSymbolHealth {
+  symbol: string;
+  subscriptionSentAt: number | null;
+  lastWebSocketTradeAt: number | null;
+  lastSnapshotAttemptAt: number | null;
+  lastSnapshotSuccessAt: number | null;
+  lastProviderTimestamp: number | null;
+  lastSource: PriceUpdateMetadata["source"] | null;
+  lastError: string | null;
+  lastErrorAt: number | null;
 }
 
 export class FeedClient {
@@ -231,6 +238,7 @@ export class FeedClient {
   private readonly snapshotFailures = new Set<string>();
   private readonly snapshotCandleFailures = new Set<string>();
   private readonly previousCloseBySymbol = new Map<string, PreviousCloseReference>();
+  private readonly symbolHealth = new Map<string, FeedSymbolHealth>();
   private readonly rollingChange = new RollingChangeTracker();
   private snapshotSymbols: string[] = [];
   private snapshotCandleSymbols: string[] = [];
@@ -238,8 +246,14 @@ export class FeedClient {
   private snapshotQuotePollRunning = false;
   private snapshotCandlePollRunning = false;
   private candleSnapshotsEnabled = true;
+  private heartbeatTimer: NodeJS.Timeout | null = null;
+  private heartbeatTimeout: NodeJS.Timeout | null = null;
   private connectionState: FeedHealthSnapshot["state"] = "STOPPED";
   private lastMessageAt: number | null = null;
+  private lastPongAt: number | null = null;
+  private lastError: string | null = null;
+  private lastErrorAt: number | null = null;
+  private malformedMessages = 0;
   private requestsSucceeded = 0;
   private requestsFailed = 0;
   private rateLimitErrors = 0;
@@ -267,7 +281,7 @@ export class FeedClient {
     this.isStarting = true;
     this.connectionState = "CONNECTING";
     this.connect();
-    void this.pollSnapshotQuotes();
+    void this.pollSnapshots();
     this.snapshotTimer = setInterval(() => void this.pollSnapshots(), SNAPSHOT_INTERVAL_MS);
   }
 
@@ -287,6 +301,24 @@ export class FeedClient {
     this.symbols = nextSymbols;
     this.snapshotSymbols = snapshotQuoteSymbolsFor(nextSymbols);
     this.snapshotCandleSymbols = snapshotCandleSymbolsFor(nextSymbols);
+    for (const symbol of previousSymbols) {
+      if (!nextSymbolSet.has(symbol)) this.symbolHealth.delete(symbol);
+    }
+    for (const symbol of nextSymbols) {
+      if (!this.symbolHealth.has(symbol)) {
+        this.symbolHealth.set(symbol, {
+          symbol,
+          subscriptionSentAt: null,
+          lastWebSocketTradeAt: null,
+          lastSnapshotAttemptAt: null,
+          lastSnapshotSuccessAt: null,
+          lastProviderTimestamp: null,
+          lastSource: null,
+          lastError: null,
+          lastErrorAt: null,
+        });
+      }
+    }
 
     if (this.ws?.readyState === WebSocket.OPEN) {
       for (const symbol of previousSymbols) {
@@ -297,7 +329,10 @@ export class FeedClient {
       for (const symbol of nextSymbols) {
         if (previousSymbols.has(symbol)) continue;
         const feedSymbol = feedSymbolFor(symbol);
-        if (feedSymbol) this.ws.send(JSON.stringify({ type: "subscribe", symbol: feedSymbol }));
+        if (feedSymbol) {
+          this.ws.send(JSON.stringify({ type: "subscribe", symbol: feedSymbol }));
+          this.updateSymbolHealth(symbol, { subscriptionSentAt: Date.now() });
+        }
       }
       void this.pollSnapshots();
     }
@@ -315,6 +350,7 @@ export class FeedClient {
       clearInterval(this.snapshotTimer);
       this.snapshotTimer = null;
     }
+    this.clearHeartbeat();
     if (this.ws) {
       this.ws.removeAllListeners();
       if (this.ws.readyState === WebSocket.OPEN) this.ws.close();
@@ -329,6 +365,11 @@ export class FeedClient {
       configuredSymbols: this.symbols.length,
       subscriptionLimit: MAX_FINNHUB_SUBSCRIPTIONS,
       lastMessageAt: this.lastMessageAt,
+      lastPongAt: this.lastPongAt,
+      lastError: this.lastError,
+      lastErrorAt: this.lastErrorAt,
+      malformedMessages: this.malformedMessages,
+      symbols: this.symbols.map((symbol) => ({ ...this.symbolHealth.get(symbol)! })),
       requestsSucceeded: this.requestsSucceeded,
       requestsFailed: this.requestsFailed,
       rateLimitErrors: this.rateLimitErrors,
@@ -347,6 +388,10 @@ export class FeedClient {
       this.isStarting = false;
       this.reconnectAttempts = 0;
       this.connectionState = "CONNECTED";
+      this.lastPongAt = null;
+      this.lastError = null;
+      this.lastErrorAt = null;
+      this.startHeartbeat(ws);
       console.log("📡 Finnhub WS connected — sending feed subscriptions…");
 
       // Subscribe only to the selected, capped allowlist.
@@ -355,6 +400,7 @@ export class FeedClient {
         const feedSymbol = feedSymbolFor(symbol);
         if (!feedSymbol) continue;
         ws.send(JSON.stringify({ type: "subscribe", symbol: feedSymbol }));
+        this.updateSymbolHealth(symbol, { subscriptionSentAt: Date.now() });
         subscribed++;
       }
       console.log(`📡 Sent Finnhub subscriptions for ${subscribed} symbols.`);
@@ -362,32 +408,52 @@ export class FeedClient {
 
     ws.on("message", (raw: WebSocket.RawData) => {
       try {
-        const msg = JSON.parse(raw.toString()) as FinnhubTradeMessage;
-        if (msg.type !== "trade" || !Array.isArray(msg.data)) return;
+        const parsed: unknown = JSON.parse(raw.toString());
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+        const msg = parsed as Record<string, unknown>;
         this.lastMessageAt = Date.now();
+        if (msg.type === "error") {
+          const providerMessage = typeof msg.msg === "string"
+            ? msg.msg
+            : typeof msg.message === "string"
+              ? msg.message
+              : "Finnhub rejected a WebSocket subscription.";
+          this.recordFeedError(providerMessage);
+          const rejectedSymbol = typeof msg.s === "string" ? symbolFromFeed(msg.s) : null;
+          if (rejectedSymbol) this.recordSymbolError(rejectedSymbol, providerMessage);
+          console.error(`📡 Finnhub WebSocket error: ${providerMessage}`);
+          return;
+        }
+        if (msg.type !== "trade" || !Array.isArray(msg.data)) return;
 
         // Use the newest valid trade per symbol. WebSocket batches are not
         // guaranteed to be sorted and stale trades must not move the market
         // backwards after a reconnect.
         const latestBySymbol = new Map<string, { price: number; timestamp: number; volume: number }>();
-        for (const trade of msg.data) {
-          const ourSymbol = symbolFromFeed(trade.s);
+        for (const value of msg.data) {
+          if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+          const trade = value as Record<string, unknown>;
+          const ourSymbol = typeof trade.s === "string" ? symbolFromFeed(trade.s) : null;
+          const price = typeof trade.p === "number" ? trade.p : Number.NaN;
+          const timestamp = typeof trade.t === "number" ? trade.t : Number.NaN;
           if (
             !ourSymbol ||
             !this.symbols.includes(ourSymbol) ||
-            !Number.isFinite(trade.p) ||
-            trade.p <= 0 ||
-            !Number.isFinite(trade.t)
+            !Number.isFinite(price) ||
+            price <= 0 ||
+            !Number.isFinite(timestamp)
           ) continue;
           const current = latestBySymbol.get(ourSymbol);
-          const volume = Number.isFinite(trade.v) && trade.v > 0 ? trade.v : 0;
+          const volume = typeof trade.v === "number" && Number.isFinite(trade.v) && trade.v > 0
+            ? trade.v
+            : 0;
           if (!current) {
-            latestBySymbol.set(ourSymbol, { price: trade.p, timestamp: trade.t, volume });
+            latestBySymbol.set(ourSymbol, { price, timestamp, volume });
           } else {
-            const isNewer = trade.t > current.timestamp;
+            const isNewer = timestamp > current.timestamp;
             latestBySymbol.set(ourSymbol, {
-              price: isNewer ? trade.p : current.price,
-              timestamp: isNewer ? trade.t : current.timestamp,
+              price: isNewer ? price : current.price,
+              timestamp: isNewer ? timestamp : current.timestamp,
               volume: current.volume + volume,
             });
           }
@@ -397,6 +463,15 @@ export class FeedClient {
           if (trade.timestamp < previousTimestamp) continue;
           this.lastTimestampBySymbol.set(symbol, trade.timestamp);
           this.lastWebSocketTradeAt.set(symbol, Date.now());
+          this.updateSymbolHealth(symbol, {
+            lastWebSocketTradeAt: Date.now(),
+            lastProviderTimestamp: trade.timestamp,
+            lastSource: "websocket_trade",
+            lastError: null,
+            lastErrorAt: null,
+          });
+          this.lastError = null;
+          this.lastErrorAt = null;
           this.snapshotCandleFailures.delete(symbol);
           this.onPrice(symbol, trade.price, trade.volume, trade.timestamp, {
             provider: "finnhub",
@@ -406,17 +481,23 @@ export class FeedClient {
             changePct: this.changePctFor(symbol, trade.price, trade.timestamp),
           });
         }
-      } catch {
-        // Non-JSON or unexpected format — ignore.
+      } catch (error) {
+        this.malformedMessages += 1;
+        this.recordFeedError(error instanceof Error ? error.message : "Malformed Finnhub WebSocket message.");
+        if (this.malformedMessages === 1) {
+          console.warn("📡 Ignoring a malformed Finnhub WebSocket message.");
+        }
       }
     });
 
     ws.on("error", (err: Error) => {
+      this.recordFeedError(err.message);
       console.warn(`📡 Finnhub WS error: ${err.message}`);
-      // "close" will fire next and trigger reconnect.
+      ws.terminate();
     });
 
     ws.on("close", (code: number, reason: Buffer) => {
+      this.clearHeartbeat();
       this.ws = null;
       this.isStarting = false;
       if (this.intentionallyClosed) {
@@ -453,6 +534,7 @@ export class FeedClient {
           now - lastAttemptAt < SNAPSHOT_INTERVAL_MS
         ) continue;
         this.lastSnapshotAttemptAt.set(symbol, now);
+        this.updateSymbolHealth(symbol, { lastSnapshotAttemptAt: now });
 
         try {
           const params = new URLSearchParams({ symbol: feedSymbol, token });
@@ -486,6 +568,12 @@ export class FeedClient {
           this.snapshotCandleFailures.delete(symbol);
           this.lastSnapshotQuoteAt.set(symbol, fetchedAt);
           this.lastSnapshotReferenceAt.set(symbol, fetchedAt);
+          this.updateSymbolHealth(symbol, {
+            lastSnapshotSuccessAt: fetchedAt,
+            lastProviderTimestamp: timestamp,
+            lastError: null,
+            lastErrorAt: null,
+          });
           const previousClose = previousCloseFromFinnhubQuote(quote.c, quote.pc, quote.dp);
           if (previousClose != null) {
             this.previousCloseBySymbol.set(symbol, { price: previousClose, timestamp });
@@ -494,6 +582,7 @@ export class FeedClient {
           if (!hasRecentTrade) {
             const changePct = this.changePctFor(symbol, quote.c, timestamp) ??
               (typeof quote.dp === "number" && Number.isFinite(quote.dp) ? quote.dp : null);
+            this.updateSymbolHealth(symbol, { lastSource: "rest_quote" });
             this.onPrice(symbol, quote.c, undefined, timestamp, {
               provider: "finnhub",
               source: "rest_quote",
@@ -505,9 +594,10 @@ export class FeedClient {
         } catch (error) {
           this.requestsFailed += 1;
           if (error instanceof Error && error.message.includes("429")) this.rateLimitErrors += 1;
+          const message = error instanceof Error ? error.message : String(error);
+          this.recordSymbolError(symbol, message);
           if (this.snapshotFailures.has(symbol)) continue;
           this.snapshotFailures.add(symbol);
-          const message = error instanceof Error ? error.message : String(error);
           console.warn(`📡 Finnhub quote snapshot failed for ${symbol}: ${message}`);
         }
       }
@@ -538,6 +628,7 @@ export class FeedClient {
           !marketHoursForSymbol(symbol, now, 0).isOpen
         ) continue;
         this.lastSnapshotAttemptAt.set(symbol, now);
+        this.updateSymbolHealth(symbol, { lastSnapshotAttemptAt: now });
 
         try {
           const candles = await fetchCandles(symbol, "1m", 2);
@@ -545,12 +636,22 @@ export class FeedClient {
           if (!this.symbols.includes(symbol)) continue;
           const quote = freshestCandleQuote(candles ?? [], Date.now());
           if (!quote) {
+            this.requestsFailed += 1;
+            this.recordSymbolError(symbol, "Finnhub returned no fresh candle snapshot.");
             if (this.snapshotCandleFailures.has(symbol)) continue;
             this.snapshotCandleFailures.add(symbol);
             console.warn(`📡 Finnhub candle snapshot unavailable for ${symbol}; no candle price was applied.`);
             continue;
           }
           this.snapshotCandleFailures.delete(symbol);
+          this.lastSnapshotQuoteAt.set(symbol, fetchedAt);
+          this.updateSymbolHealth(symbol, {
+            lastSnapshotSuccessAt: fetchedAt,
+            lastProviderTimestamp: quote.timestamp,
+            lastSource: "rest_candle",
+            lastError: null,
+            lastErrorAt: null,
+          });
           this.requestsSucceeded += 1;
           this.onPrice(symbol, quote.price, undefined, quote.timestamp, {
             provider: "finnhub",
@@ -562,17 +663,72 @@ export class FeedClient {
         } catch (error) {
           this.requestsFailed += 1;
           if (error instanceof Error && error.message.includes("429")) this.rateLimitErrors += 1;
+          const message = error instanceof Error ? error.message : String(error);
+          this.recordSymbolError(symbol, message);
           if (this.snapshotCandleFailures.has(symbol)) continue;
           this.snapshotCandleFailures.add(symbol);
-          const message = error instanceof Error ? error.message : String(error);
           console.warn(`📡 Finnhub candle snapshot failed for ${symbol}: ${message}`);
-          continue;
         }
-
       }
     } finally {
       this.snapshotCandlePollRunning = false;
     }
+  }
+
+  private startHeartbeat(ws: WebSocket): void {
+    this.clearHeartbeat();
+    this.heartbeatTimer = setInterval(() => {
+      if (this.ws !== ws || ws.readyState !== WebSocket.OPEN || this.heartbeatTimeout) return;
+      this.heartbeatTimeout = setTimeout(() => {
+        this.heartbeatTimeout = null;
+        if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+        this.recordFeedError("Finnhub WebSocket heartbeat timed out.");
+        console.error("📡 Finnhub WebSocket heartbeat timed out; reconnecting.");
+        ws.terminate();
+      }, WS_HEARTBEAT_TIMEOUT_MS);
+      try {
+        ws.ping();
+      } catch (error) {
+        this.recordFeedError(error instanceof Error ? error.message : "Finnhub WebSocket ping failed.");
+        ws.terminate();
+      }
+    }, WS_HEARTBEAT_INTERVAL_MS);
+
+    ws.on("pong", () => {
+      this.lastPongAt = Date.now();
+      if (this.heartbeatTimeout) {
+        clearTimeout(this.heartbeatTimeout);
+        this.heartbeatTimeout = null;
+      }
+    });
+  }
+
+  private clearHeartbeat(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+    if (this.heartbeatTimeout) {
+      clearTimeout(this.heartbeatTimeout);
+      this.heartbeatTimeout = null;
+    }
+  }
+
+  private updateSymbolHealth(symbol: string, update: Partial<FeedSymbolHealth>): void {
+    const current = this.symbolHealth.get(symbol);
+    if (current) Object.assign(current, update);
+  }
+
+  private recordSymbolError(symbol: string, message: string): void {
+    this.updateSymbolHealth(symbol, {
+      lastError: message.slice(0, 240),
+      lastErrorAt: Date.now(),
+    });
+  }
+
+  private recordFeedError(message: string): void {
+    this.lastError = message.slice(0, 240);
+    this.lastErrorAt = Date.now();
   }
 
   private changePctFor(symbol: string, price: number, timestamp: number): number | null {

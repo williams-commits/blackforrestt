@@ -5,7 +5,7 @@ import {
   isMarketOpenAt,
   marketHoursForSymbol,
   marketScheduleForSymbol,
-  requiresLastKnownMarkConfirmation,
+  hasOpenMarketWithoutFreshQuote,
 } from "../src/lib/marketHours.js";
 
 const at = (value: string) => Date.parse(value);
@@ -86,7 +86,7 @@ test("Tokyo index session observes the lunch break and Japanese year-end closure
   assert.equal(isMarketOpenAt(schedule, "JPN225", at("2026-12-31T02:00:00Z")), false);
 });
 
-test("an open session remains non-executable until a fresh quote arrives", () => {
+test("an open session marks old quotes as waiting for fresh data", () => {
   const now = at("2026-11-10T15:00:00Z");
   const stale = marketHoursForSymbol("AAPL", now, now - (5 * 60_000 + 1));
   const freshAtLimit = marketHoursForSymbol("AAPL", now, now - 5 * 60_000);
@@ -99,14 +99,14 @@ test("an open session remains non-executable until a fresh quote arrives", () =>
   assert.equal(fresh.canTrade, true);
 });
 
-test("last-known-mark closes require confirmation only while an open market lacks an executable quote", () => {
+test("stale open-market quotes are distinguishable from fresh quotes and closed markets", () => {
   const now = at("2026-11-10T15:00:00Z");
   const stale = marketHoursForSymbol("AAPL", now, now - (5 * 60_000 + 1));
   const fresh = marketHoursForSymbol("AAPL", now, now);
   const closed = marketHoursForSymbol("AAPL", at("2026-11-10T21:00:00Z"), now);
 
-  assert.equal(requiresLastKnownMarkConfirmation(stale), true);
-  assert.equal(requiresLastKnownMarkConfirmation(fresh), false);
-  assert.equal(requiresLastKnownMarkConfirmation(closed), false);
-  assert.equal(requiresLastKnownMarkConfirmation(undefined), false);
+  assert.equal(hasOpenMarketWithoutFreshQuote(stale), true);
+  assert.equal(hasOpenMarketWithoutFreshQuote(fresh), false);
+  assert.equal(hasOpenMarketWithoutFreshQuote(closed), false);
+  assert.equal(hasOpenMarketWithoutFreshQuote(undefined), false);
 });

@@ -21,7 +21,7 @@ export interface MarketHoursView {
   nextCloseAt: number | null;
 }
 
-export function requiresLastKnownMarkConfirmation(
+export function hasOpenMarketWithoutFreshQuote(
   view: Pick<MarketHoursView, "isOpen" | "canTrade"> | null | undefined,
 ): boolean {
   return view?.isOpen === true && !view.canTrade;

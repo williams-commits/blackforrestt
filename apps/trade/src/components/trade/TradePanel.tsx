@@ -19,7 +19,9 @@ import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import {
   formatQuoteAge,
   hasUsableMarketPrice,
+  isValidQuoteTimestamp,
   MAX_EXECUTABLE_QUOTE_AGE_MS,
+  staleQuoteDecision,
 } from "@/lib/marketFreshness";
 import { formatNextMarketOpen, marketHoursForSymbol } from "@/lib/marketHours";
 import { Input } from "@/components/ui/Input";
@@ -196,10 +198,10 @@ export function TradePanel({
     freshnessWindowMs,
   );
   const quoteDataAvailable = hasUsableMarketPrice(quoteRecord);
-  const quoteTimestampValid = quoteTimestamp > 0 &&
-    quoteTimestamp <= now + 5_000 &&
+  const quoteTimestampValid = isValidQuoteTimestamp(quoteTimestamp, now) &&
     currentQuoteAgeMs != null;
   const staleQuoteLimitMs = quoteRecord.stale_after_ms ?? MAX_EXECUTABLE_QUOTE_AGE_MS;
+  const executionQuoteDecision = staleQuoteDecision(currentMarketHours, quoteTimestamp, now);
   const quoteExpired = quoteTimestampValid &&
     currentMarketHours.isOpen &&
     currentQuoteAgeMs > staleQuoteLimitMs;
@@ -208,11 +210,9 @@ export function TradePanel({
     currentQuoteAgeMs <= freshnessWindowMs;
   const quoteReady = hasFreshQuote && currentMarketHours.canTrade;
   const staleQuoteAvailable = Boolean(
-    quoteTimestampValid &&
     quoteDataAvailable &&
-    currentMarketHours.isOpen &&
-    !quoteReady &&
-    currentQuoteAgeMs <= staleQuoteLimitMs,
+    executionQuoteDecision.allowed &&
+    !quoteReady,
   );
   const quotePriceAvailable = quoteReady || staleQuoteAvailable;
   const canSubmit = (quoteReady || staleQuoteAvailable) &&
@@ -226,7 +226,9 @@ export function TradePanel({
     : quoteReady
       ? "Live quote"
       : staleQuoteAvailable
-        ? "Delayed quote · using last known price"
+        ? quoteExpired
+          ? "Stale quote · using last known price"
+          : "Delayed quote · using last known price"
         : quoteExpired
           ? "Quote expired · trading paused"
         : !currentQuote && !marketDataConnected

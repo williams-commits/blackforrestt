@@ -25,6 +25,7 @@ import {
 } from "@/lib/marketFreshness";
 import { formatNextMarketOpen, marketHoursForSymbol } from "@/lib/marketHours";
 import { Input } from "@/components/ui/Input";
+import { useTranslations } from "next-intl";
 import { Slider } from "@/components/ui/slider";
 import { Alert } from "@/components/ui/Alert";
 import {
@@ -88,6 +89,7 @@ export function TradePanel({
   initialSide = null,
   onSwitchInstrument,
 }: Props) {
+  const t = useTranslations("trade");
   const [type, setType] = useState<"CFD" | "STRIKE">("CFD");
   const [volume, setVolume] = useState("0.10");
   const [volumeSliderPosition, setVolumeSliderPosition] = useState(() => lotVolumeToSliderPosition(0.1));
@@ -224,22 +226,22 @@ export function TradePanel({
   const quoteStateLabel = !currentMarketHours.isOpen
     ? "Session closed"
     : quoteReady
-      ? "Live"
+      ? t("tpFreshLive")
       : staleQuoteAvailable
         ? quoteExpired
-          ? "Stale"
-          : "Delayed"
+          ? t("tpFreshStaleLabel")
+          : t("tpFreshDelayed")
         : quoteExpired
-          ? "Expired"
+          ? t("tpFreshExpired")
         : !currentQuote && !marketDataConnected
-          ? "Offline"
-          : "Waiting";
+          ? t("tpFreshOffline")
+          : t("tpFreshWaiting");
   const quoteFreshnessSuffix = !quoteDataAvailable || !quoteTimestampValid
     ? ""
     : quoteExpired || quoteRecord.data_status === "STALE"
-      ? " · stale"
+      ? t("tpFreshStale")
       : !hasFreshQuote
-        ? " · delayed"
+        ? t("tpFreshDelayedSuffix")
         : "";
   const hasQuotePrice = quoteDataAvailable;
   const changePct = currentQuote ? currentQuote.changePct : instrument.changePct;
@@ -396,8 +398,8 @@ export function TradePanel({
         : armed
           ? `${armed === "BUY" ? "Buy" : "Sell"} selected · ready to submit`
           : type === "CFD"
-            ? "Market order · accepted at displayed rate"
-            : `Strike order · settles in ${expiryMinutes} min`;
+            ? t("tpFooterMarket")
+            : t("tpFooterStrike", { minutes: expiryMinutes });
 
   useEffect(() => {
     if (error) toast.error("Order placement needs attention", error);
@@ -430,7 +432,7 @@ export function TradePanel({
       return;
     }
     if (!hasFunds) {
-      reportValidationError("Insufficient free margin for margin and commission.");
+      reportValidationError(t("tpValFunds"));
       return;
     }
 
@@ -439,7 +441,7 @@ export function TradePanel({
     const parsedStopLoss = stopLoss ? Number(stopLoss) : null;
     const parsedTakeProfit = takeProfit ? Number(takeProfit) : null;
     if (type === "STRIKE" && parsedStrike != null && (!Number.isFinite(parsedStrike) || parsedStrike <= 0)) {
-      reportValidationError("Enter a valid strike rate or leave it blank to use the market rate.");
+      reportValidationError(t("tpValStrike"));
       return;
     }
     // Mirror of the server's hard gate (hub.validateOpenInput →
@@ -455,27 +457,27 @@ export function TradePanel({
     }
     if (type === "CFD") {
       if (parsedStopLoss != null && (!Number.isFinite(parsedStopLoss) || parsedStopLoss <= 0)) {
-        reportValidationError("Enter a valid stop-loss rate.");
+        reportValidationError(t("tpValSl"));
         return;
       }
       if (parsedTakeProfit != null && (!Number.isFinite(parsedTakeProfit) || parsedTakeProfit <= 0)) {
-        reportValidationError("Enter a valid take-profit rate.");
+        reportValidationError(t("tpValTp"));
         return;
       }
       if (side === "BUY" && parsedStopLoss != null && parsedStopLoss >= entryRate) {
-        reportValidationError("A buy stop loss must be below the entry rate.");
+        reportValidationError(t("tpValBuySl"));
         return;
       }
       if (side === "BUY" && parsedTakeProfit != null && parsedTakeProfit <= entryRate) {
-        reportValidationError("A buy take profit must be above the entry rate.");
+        reportValidationError(t("tpValBuyTp"));
         return;
       }
       if (side === "SELL" && parsedStopLoss != null && parsedStopLoss <= entryRate) {
-        reportValidationError("A sell stop loss must be above the entry rate.");
+        reportValidationError(t("tpValSellSl"));
         return;
       }
       if (side === "SELL" && parsedTakeProfit != null && parsedTakeProfit >= entryRate) {
-        reportValidationError("A sell take profit must be below the entry rate.");
+        reportValidationError(t("tpValSellTp"));
         return;
       }
     }
@@ -638,9 +640,9 @@ export function TradePanel({
           </button>
         </div>
         <div className="mt-2 flex items-center justify-center gap-3 text-[9px] text-text-faint">
-          <span>Spread <span className="tnum text-text-muted font-medium">{quotePriceAvailable ? fmtPrice(spread, instrument.digits) : "—"}</span></span>
+          <span>{t("tpSpread")} <span className="tnum text-text-muted font-medium">{quotePriceAvailable ? fmtPrice(spread, instrument.digits) : "—"}</span></span>
           <span className="w-px h-3 bg-panel-3" />
-          <span>Pip <span className="tnum text-text-muted font-medium">{instrument.pipSize}</span></span>
+          <span>{t("tpPip")} <span className="tnum text-text-muted font-medium">{instrument.pipSize}</span></span>
         </div>
       </div>
 
@@ -652,7 +654,7 @@ export function TradePanel({
           </Alert>
         )}
         <div className="flex items-center justify-between gap-3">
-          <label htmlFor={volumeId} className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Volume (lots)</label>
+          <label htmlFor={volumeId} className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">{t("tpVolume")}</label>
           <span className="text-[8px] font-medium tabular-nums text-text-faint">
             Range {volumeMinimum}–{volumeMaximum} lots
           </span>
@@ -837,19 +839,19 @@ export function TradePanel({
       {type === "STRIKE" && (
         <div className="space-y-3 px-4 pb-4">
           <div>
-            <label htmlFor={strikeId} className="text-(length:--term-text-2xs) font-medium text-text-muted uppercase tracking-wide">Strike Rate</label>
+            <label htmlFor={strikeId} className="text-(length:--term-text-2xs) font-medium text-text-muted uppercase tracking-wide">{t("tpStrikeRate")}</label>
             <Input
               id={strikeId}
               type="number"
               inputMode="decimal"
               value={strikeRate}
               onChange={(e) => { setStrikeRate(e.target.value); clearMessages(); }}
-              placeholder={quotePriceAvailable ? `Market: ${fmtPrice(ask, instrument.digits)}` : "Waiting for quote"}
+              placeholder={quotePriceAvailable ? t("tpStrikePlaceholder", { price: fmtPrice(ask, instrument.digits) }) : t("tpFreshWaiting")}
               className="mt-1.5 h-10 rounded-lg px-3 transition-colors"
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Expiry</label>
+            <label className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">{t("tpExpiry")}</label>
             <ChipGroup
               ariaLabel="Strike expiry"
               className="mt-1.5 grid grid-cols-4"
@@ -873,7 +875,7 @@ export function TradePanel({
             onClick={() => setShowSLTP((v) => !v)}
             className="flex min-h-9 w-full items-center justify-between gap-3 rounded-md text-left text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-brand"
           >
-            <span>Stop Loss / Take Profit</span>
+            <span>{t("tpSlTp")}</span>
             <span className="ml-auto text-[10px] font-normal normal-case tracking-normal text-text-faint">
               {stopLossTakeProfitStatus}
             </span>
@@ -883,8 +885,8 @@ export function TradePanel({
             <div id={riskControlsId} className="mt-2 grid grid-cols-2 gap-2">
               <div>
                 <div className="relative">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-(length:--term-text-2xs) font-semibold text-down">SL</span>
-                  <label htmlFor={stopLossId} className="sr-only">Stop-loss rate</label>
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-(length:--term-text-2xs) font-semibold text-down">{t("tpSlBadge")}</span>
+                  <label htmlFor={stopLossId} className="sr-only">{t("tpSlRate")}</label>
                   <Input
                     id={stopLossId}
                     type="number"
@@ -903,8 +905,8 @@ export function TradePanel({
               </div>
               <div>
                 <div className="relative">
-                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-(length:--term-text-2xs) font-semibold text-up">TP</span>
-                  <label htmlFor={takeProfitId} className="sr-only">Take-profit rate</label>
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-(length:--term-text-2xs) font-semibold text-up">{t("tpTpBadge")}</span>
+                  <label htmlFor={takeProfitId} className="sr-only">{t("tpTpRate")}</label>
                   <Input
                     id={takeProfitId}
                     type="number"
@@ -960,8 +962,8 @@ export function TradePanel({
                 />
               </>
             )}
-            <SummaryRow label="Margin required" value={`${fmtNum(margin, 8)} USD`} />
-            <SummaryRow label="Commission" value={`${fmtNum(commission, 8)} USD`} />
+            <SummaryRow label={t("tpSumMargin")} value={`${fmtNum(margin, 8)} USD`} />
+            <SummaryRow label={t("tpSumCommission")} value={`${fmtNum(commission, 8)} USD`} />
             <SummaryRow label="Required to open" value={`${fmtNum(requiredCash, 8)} USD`} valueClass="font-semibold" />
             <SummaryRow
               label="Minimum to open"
@@ -990,11 +992,11 @@ export function TradePanel({
               valueClass={currentMarketHours.isOpen ? "text-up font-semibold" : "text-down font-semibold"}
             />
             <SummaryRow
-              label="Quote freshness"
-              value={currentQuoteAgeMs == null ? "Waiting" : `${formatQuoteAge(currentQuoteAgeMs)}${quoteFreshnessSuffix}`}
+              label={t("tpSumFreshness")}
+              value={currentQuoteAgeMs == null ? t("tpFreshWaiting") : `${formatQuoteAge(currentQuoteAgeMs)}${quoteFreshnessSuffix}`}
               valueClass={quoteReady ? "text-up font-semibold" : staleQuoteAvailable ? "text-down font-semibold" : "text-text-muted font-semibold"}
             />
-            <SummaryRow label="Free margin" value={`${fmtNum(freeMargin, 2)} USD`} valueClass={!hasFunds ? "text-down font-semibold" : "font-semibold"} />
+            <SummaryRow label={t("tpSumFreeMargin")} value={`${fmtNum(freeMargin, 2)} USD`} valueClass={!hasFunds ? "text-down font-semibold" : "font-semibold"} />
             <SummaryRow
               label="Remaining free margin"
               value={`${fmtNum(freeMargin - requiredCash, 2)} USD`}
@@ -1007,11 +1009,11 @@ export function TradePanel({
       <div className="mx-4 mb-3 rounded-md bg-panel-2 px-3 py-2 text-(length:--term-text-2xs) leading-relaxed" role="status" aria-live="polite">
         <span className="font-semibold text-text">Order status</span>
         <span className="px-1.5 text-text-faint" aria-hidden>·</span>
-        {status === "submitting" && <span className="text-brand">Pending provider acceptance</span>}
-        {status === "accepted" && <span className="text-up">Accepted and open{lastAcceptedAt ? ` at ${new Date(lastAcceptedAt).toLocaleTimeString()}` : ""}</span>}
-        {status === "failed" && <span className="text-down">Rejected or failed</span>}
+        {status === "submitting" && <span className="text-brand">{t("tpSubmitting")}</span>}
+        {status === "accepted" && <span className="text-up">{t("tpAccepted")}{lastAcceptedAt ? t("tpAcceptedAt", { time: new Date(lastAcceptedAt).toLocaleTimeString() }) : ""}</span>}
+        {status === "failed" && <span className="text-down">{t("tpFailed")}</span>}
         {status === "unknown" && <span className="text-down">Confirmation pending — retry the same order</span>}
-        {status === "idle" && <span className={quoteReady ? "text-text-muted" : staleQuoteAvailable ? "text-brand" : "text-down"}>{quoteReady ? "Ready for submission" : quoteStateLabel}</span>}
+        {status === "idle" && <span className={quoteReady ? "text-text-muted" : staleQuoteAvailable ? "text-brand" : "text-down"}>{quoteReady ? t("tpIdle") : quoteStateLabel}</span>}
       </div>
 
       {/* ── Error ──────────────────────────────────────────────────────────── */}
@@ -1027,20 +1029,20 @@ export function TradePanel({
           reachable without covering volume, risk, or margin controls. */}
       <div className="relative z-10 shrink-0 border-t border-border-soft bg-canvas px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-lift">
         <div className="grid grid-cols-2 gap-2.5">
-          <Button variant="sell" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel="Submitting" onClick={() => submit("SELL")} className={`h-12 w-full min-w-0 rounded-lg px-2 ${armed === "SELL" ? "ring-2 ring-down ring-offset-2 ring-offset-canvas" : ""}`}>
+          <Button variant="sell" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel={t("tpSellLoading")} onClick={() => submit("SELL")} className={`h-12 w-full min-w-0 rounded-lg px-2 ${armed === "SELL" ? "ring-2 ring-down ring-offset-2 ring-offset-canvas" : ""}`}>
             <span className="flex flex-col items-center gap-0.5 leading-tight">
               <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide">
                 <ArrowDownRight size={14} strokeWidth={2.25} aria-hidden />
-                Sell · Bid
+                {t("tpSellBtn")} · Bid
               </span>
               <span className="text-(length:--term-text-xs) font-medium tabular-nums opacity-90">{quotePriceAvailable ? fmtPrice(bid, instrument.digits) : "—"}</span>
             </span>
           </Button>
-          <Button variant="buy" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel="Submitting" onClick={() => submit("BUY")} className={`h-12 w-full min-w-0 rounded-lg px-2 ${armed === "BUY" ? "ring-2 ring-up ring-offset-2 ring-offset-canvas" : ""}`}>
+          <Button variant="buy" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel={t("tpBuyLoading")} onClick={() => submit("BUY")} className={`h-12 w-full min-w-0 rounded-lg px-2 ${armed === "BUY" ? "ring-2 ring-up ring-offset-2 ring-offset-canvas" : ""}`}>
             <span className="flex flex-col items-center gap-0.5 leading-tight">
               <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide">
                 <ArrowUpRight size={14} strokeWidth={2.25} aria-hidden />
-                Buy · Ask
+                {t("tpBuyBtn")} · Ask
               </span>
               <span className="text-(length:--term-text-xs) font-medium tabular-nums opacity-90">{quotePriceAvailable ? fmtPrice(ask, instrument.digits) : "—"}</span>
             </span>

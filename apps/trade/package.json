@@ -20,6 +20,8 @@
     "test:market-hours": "node --import tsx --test tests/marketHours.test.ts",
     "test:trade-destination": "node --import tsx --test tests/tradeDestination.test.ts",
     "test:market-data": "node --import tsx --test tests/marketFreshness.test.ts tests/finnhubRequest.test.ts tests/candleCache.test.ts tests/marketDataStore.test.ts",
+    "test:catalog-translation": "node --import tsx --test tests/catalogTranslation.test.ts",
+    "translate:trade-catalog": "node --import tsx scripts/translate-trade-catalog.ts",
     "audit:finnhub-coverage": "node --env-file-if-exists=.env --import tsx scripts/audit-finnhub-coverage.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

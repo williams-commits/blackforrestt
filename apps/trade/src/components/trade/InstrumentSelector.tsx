@@ -10,6 +10,7 @@ import type { InstrumentCategory, InstrumentView } from "@/lib/types";
 import { Input } from "@/components/ui/Input";
 import { formatNextMarketOpen } from "@/lib/marketHours";
 import { hasUsableMarketPrice, isMarketDataUnavailable } from "@/lib/marketFreshness";
+import { useTranslations } from "next-intl";
 
 interface Props {
   /** In-place selection (terminal): switch instrument without navigation. */
@@ -21,13 +22,13 @@ interface Props {
 }
 
 const CATEGORY_ORDER: InstrumentCategory[] = ["FOREX", "COMMODITY", "INDEX", "CRYPTO", "STOCK"];
-const CATEGORY_LABEL: Record<InstrumentCategory, string> = {
-  FOREX: "Forex",
-  COMMODITY: "Commodities",
-  INDEX: "Indices",
-  CRYPTO: "Crypto",
-  STOCK: "Stocks",
-};
+const CATEGORY_TRANSLATION_KEY = {
+  FOREX: "isForex",
+  COMMODITY: "isCommodity",
+  INDEX: "isIndex",
+  CRYPTO: "isCrypto",
+  STOCK: "isStock",
+} as const satisfies Record<InstrumentCategory, string>;
 const FAVORITES_KEY = "blckforest:watchlist-favorites";
 const FAVORITES_CHANGED_EVENT = "blckforest:watchlist-favorites-changed";
 
@@ -45,6 +46,7 @@ function readFavorites(): string[] {
  *  Rows can be starred into a pinned Favorites group (persisted locally). */
 export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Props) {
   const router = useRouter();
+  const t = useTranslations("trade");
   const instruments = useForexStore((s) => s.instruments);
   const [query, setQuery] = useState("");
   const [favorites, setFavorites] = useState<string[]>([]);
@@ -201,7 +203,7 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
       {/* Header strip: list title + count + the rail's collapse control. */}
       <div className="flex h-8 shrink-0 items-center gap-1.5 bg-panel-2 px-2">
         <span className="text-(length:--term-text-2xs) font-semibold uppercase tracking-wide text-text-faint">
-          Markets
+          {t("amMarkets")}
         </span>
         <span className="text-(length:--term-text-2xs) tnum text-text-faint">{total}</span>
         {headerAction && <span className="ml-auto flex items-center">{headerAction}</span>}
@@ -213,13 +215,13 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
             <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
             <path d="m21 21-4.3-4.3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
-          <label htmlFor="watchlist-search" className="sr-only">Search instruments</label>
+          <label htmlFor="watchlist-search" className="sr-only">{t("amSearchSr")}</label>
           <Input
             id="watchlist-search"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search"
+            placeholder={t("amSearchPh")}
             className="h-7 pl-6 pr-2 text-(length:--term-text-xs) placeholder:text-text-faint"
           />
         </div>
@@ -229,7 +231,7 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
         {favoriteRows.length > 0 && (
           <li>
             <div className="sticky top-0 z-10 bg-panel-2/60 px-1.5 py-0.5 text-(length:--term-text-2xs) font-semibold uppercase tracking-wide text-text-faint">
-              Favorites
+              {t("amFavorites")}
             </div>
             {favoriteRows.filter((i) => !query.trim() || filtered.includes(i)).map((i) => row(i))}
           </li>
@@ -252,7 +254,7 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
                   aria-hidden
                   className={`shrink-0 transition-transform ${collapsed ? "-rotate-90" : ""}`}
                 />
-                <span>{CATEGORY_LABEL[cat]}</span>
+                <span>                {t(CATEGORY_TRANSLATION_KEY[cat])}</span>
                 <span className="ml-auto tabular-nums">{items.length}</span>
               </button>
               <div id={`market-category-${cat.toLowerCase()}`} className={collapsed ? "hidden" : undefined}>
@@ -263,11 +265,11 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
         })}
         {instruments.length === 0 && (
           <li className="px-3 py-6 text-center text-text-faint text-xs" role="status">
-            No markets are currently available.
+            {t("isEmpty")}
           </li>
         )}
         {noSearchMatches && (
-          <li className="px-3 py-6 text-center text-text-faint text-xs">No instruments match your search.</li>
+          <li className="px-3 py-6 text-center text-text-faint text-xs">{t("amNoMatch")}</li>
         )}
       </ul>
     </div>

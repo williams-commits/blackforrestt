@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import Link from "next/link";
 import { signOut } from "next-auth/react";
+import { useTranslations } from "next-intl";
+import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 
 /**
  * Shared account/admin header menu. The dropdown uses the terminal's compact
@@ -25,6 +27,7 @@ export function AccountUserMenu({
   accountNo,
   secondaryLabel,
   isAdmin,
+  showLanguageSwitcher = false,
 }: {
   userId?: string | null;
   displayName: string;
@@ -32,19 +35,22 @@ export function AccountUserMenu({
   accountNo: string | null;
   secondaryLabel?: string;
   isAdmin: boolean;
+  showLanguageSwitcher?: boolean;
 }) {
+  const t = useTranslations("trade");
   const identity = userId || email || displayName;
   const accountLabel = secondaryLabel ?? `#${accountNo ?? "—"}`;
 
   return (
     <div className="ml-auto">
       <div className="flex items-center gap-2">
+        {showLanguageSwitcher && <LanguageSwitcher />}
         <ThemeToggle />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              aria-label={`Open account menu for ${displayName}`}
+              aria-label={`${t("abMenuAria")} — ${displayName}`}
               className="flex h-10 max-w-[58vw] items-center gap-2 rounded-lg bg-panel-2 px-1.5 text-left transition-colors duration-150 hover:bg-panel focus-visible:outline-2 focus-visible:outline-brand sm:max-w-xs sm:px-2"
             >
               <UserAvatar
@@ -72,7 +78,7 @@ export function AccountUserMenu({
                 </div>
                 {isAdmin && (
                   <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-(length:--term-text-2xs) font-semibold uppercase text-brand">
-                    Admin
+                    {t("abAdminBadge")}
                   </span>
                 )}
               </div>
@@ -85,18 +91,18 @@ export function AccountUserMenu({
             </div>
 
             <div className="p-1 sm:p-1.5">
-              <MenuGroupLabel>Workspace</MenuGroupLabel>
-              <AccountMenuLink href="/account" label="My account" icon={<UserRound size={14} strokeWidth={2} aria-hidden />} />
-              <AccountMenuLink href="/trade" label="Trade" icon={<ArrowLeftRight size={14} strokeWidth={2} aria-hidden />} />
+              <MenuGroupLabel>{t("aumWorkspace")}</MenuGroupLabel>
+              <AccountMenuLink href="/account" label={t("aumMyAccount")} icon={<UserRound size={14} strokeWidth={2} aria-hidden />} />
+              <AccountMenuLink href="/trade" label={t("aumTerminal")} icon={<ArrowLeftRight size={14} strokeWidth={2} aria-hidden />} />
               {isAdmin && (
                 <>
-                  <MenuGroupLabel>Operations</MenuGroupLabel>
-                  <AccountMenuLink href="/admin" label="Admin console" icon={<Shield size={14} strokeWidth={2} aria-hidden />} />
+                  <MenuGroupLabel>{t("aumOperations")}</MenuGroupLabel>
+                  <AccountMenuLink href="/admin" label={t("aumAdmin")} icon={<Shield size={14} strokeWidth={2} aria-hidden />} />
                 </>
               )}
-              <MenuGroupLabel>Account</MenuGroupLabel>
-              <AccountMenuLink href="/account?tab=messages" label="Messages" icon={<MessageSquare size={14} strokeWidth={2} aria-hidden />} />
-              <AccountMenuLink href="/account?tab=settings" label="Settings" icon={<Settings size={14} strokeWidth={2} aria-hidden />} />
+              <MenuGroupLabel>{t("abMenuAccount")}</MenuGroupLabel>
+              <AccountMenuLink href="/account?tab=messages" label={t("aumMessages")} icon={<MessageSquare size={14} strokeWidth={2} aria-hidden />} />
+              <AccountMenuLink href="/account?tab=settings" label={t("abMenuSettings")} icon={<Settings size={14} strokeWidth={2} aria-hidden />} />
             </div>
 
             <div className="p-1 sm:p-1.5">
@@ -110,7 +116,7 @@ export function AccountUserMenu({
                 }}
               >
                 <LogOut size={14} strokeWidth={2} aria-hidden />
-                <span className="font-medium">Sign out</span>
+                <span className="font-medium">{t("aumSignOut")}</span>
               </DropdownMenuItem>
             </div>
           </DropdownMenuContent>

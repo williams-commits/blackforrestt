@@ -14,6 +14,9 @@
 export const locales = ["en", "fr", "de", "es", "ja", "zh", "ru", "ar", "ko"] as const;
 export type Locale = (typeof locales)[number];
 
+export const TRADE_UI_LOCALES = ["en", "fr", "de", "es"] as const satisfies readonly Locale[];
+export type TradeUiLocale = (typeof TRADE_UI_LOCALES)[number];
+
 export const defaultLocale: Locale = "en";
 
 /** Cookie name (matches next-intl's conventional key). */

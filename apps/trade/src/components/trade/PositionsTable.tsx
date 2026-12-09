@@ -32,6 +32,7 @@ import { STOP_OUT_LEVEL_PERCENT } from "@/lib/riskPolicy";
 import { rowNavigate, SymbolLink } from "@/components/trade/SymbolLink";
 import type { InstrumentView, MarketDataRecord, PositionView } from "@/lib/types";
 import { formatNextMarketOpen, hasOpenMarketWithoutFreshQuote } from "@/lib/marketHours";
+import { useTranslations } from "next-intl";
 
 interface Props {
   instruments: InstrumentView[];
@@ -89,6 +90,7 @@ function MarketDataIndicator({ marketData }: { marketData: MarketDataRecord | un
  * S/L, T/P, Swap, Commission, Profit, Close.
  */
 export function PositionsTable({ instruments, collapsed = false, onToggleCollapsed }: Props) {
+  const t = useTranslations("trade");
   const positions = useForexStore((s) => s.positions);
   const account = useForexStore((s) => s.account);
   const [busy, setBusy] = useState<string | null>(null);
@@ -183,7 +185,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
         <div className="col-start-1 row-start-1 min-w-0 md:flex-none">
           <Tabs
             variant="segmented"
-            label="Positions dock"
+            label={t("ptTabOpen")}
             className="grid h-auto w-full grid-cols-2 p-0 md:flex md:w-fit md:p-0.75"
             triggerClassName={`h-8 min-h-8 px-2 text-xs md:px-3 ${collapsed ? "" : "h-10 min-h-10 md:h-8 md:min-h-8"}`}
             tabs={[
@@ -191,7 +193,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
                 key: "open",
                 label: (
                   <>
-                    <span>Positions</span>
+                    <span>{t("ptTabOpen")}</span>
                     {positions.length > 0 && (
                       <span className="ml-0.5 rounded-full bg-canvas/25 px-1.5 py-px text-(length:--term-text-2xs) font-semibold tabular-nums">
                         {positions.length}
@@ -204,7 +206,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
                 key: "history",
                 label: (
                   <>
-                    <span>History</span>
+                    <span>{t("ptTabHistory")}</span>
                   </>
                 ),
               },
@@ -304,15 +306,16 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
   );
 }
 
-function EmptyState({ title, hint }: { title: string; hint?: string }) {
+function EmptyState({ titleKey, hintKey }: { titleKey: "ptEmptyOpen"; hintKey?: "ptEmptyOpenHint" }) {
+  const t = useTranslations("trade");
   return (
     <div className="flex flex-col items-center justify-center h-full text-text-faint gap-2 py-6">
       <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="opacity-40" aria-hidden="true">
         <rect x="3" y="3" width="18" height="18" rx="2" />
         <path d="M3 9h18M9 21V9" />
       </svg>
-      <span className="text-xs">{title}</span>
-      {hint && <span className="text-(length:--term-text-2xs) text-text-faint">{hint}</span>}
+      <span className="text-xs">{t(titleKey)}</span>
+      {hintKey && <span className="text-(length:--term-text-2xs) text-text-faint">{t(hintKey)}</span>}
     </div>
   );
 }
@@ -370,7 +373,7 @@ function OpenPositionCards({
 }) {
   const router = useRouter();
   if (positions.length === 0) {
-    return <EmptyState title="No open positions" hint="Use the trade panel to open a position" />;
+    return <EmptyState titleKey="ptEmptyOpen" hintKey="ptEmptyOpenHint" />;
   }
 
   return (
@@ -575,7 +578,7 @@ function OpenPositionsTable({
       columns={columns}
       minWidth={980}
       onRowClick={(p) => router.push(`/trade/${p.symbol}`)}
-      emptyState={<EmptyState title="No open positions" hint="Use the trade panel to open a position" />}
+      emptyState={<EmptyState titleKey="ptEmptyOpen" hintKey="ptEmptyOpenHint" />}
     />
   );
 }
@@ -777,6 +780,7 @@ function useHistoryData() {
 }
 
 function HistoryEmptyState({ loading, error, retry }: { loading: boolean; error: string | null; retry: () => void }) {
+  const t = useTranslations("trade");
   if (loading) {
     return (
       <div role="status" className="flex min-h-32 w-full items-center justify-center gap-3 px-4 text-xs text-text-faint">
@@ -784,7 +788,7 @@ function HistoryEmptyState({ loading, error, retry }: { loading: boolean; error:
           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
           <path className="opacity-75" d="M4 12a8 8 0 0 1 8-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
         </svg>
-        <span>Loading trade history…</span>
+        <span>{t("ptLoadingHistory")}</span>
       </div>
     );
   }
@@ -792,7 +796,7 @@ function HistoryEmptyState({ loading, error, retry }: { loading: boolean; error:
     return (
       <div role="alert" className="flex flex-col items-center justify-center h-full gap-2 py-6 text-xs text-down">
         <span>{error}</span>
-        <Button variant="default" size="sm" onClick={retry}>Retry</Button>
+        <Button variant="default" size="sm" onClick={retry}>{t("ptRetry")}</Button>
       </div>
     );
   }
@@ -802,13 +806,14 @@ function HistoryEmptyState({ loading, error, retry }: { loading: boolean; error:
         <circle cx="12" cy="12" r="10" />
         <path d="M12 6v6l4 2" strokeLinecap="round" />
       </svg>
-      <span className="text-xs">No trade history yet</span>
+      <span className="text-xs">{t("ptEmptyHistory")}</span>
     </div>
   );
 }
 
 /** Phone layout for trade history — stacked cards, no horizontal scrolling. */
 function HistoryCards({ digitsFor }: { digitsFor: (s: string) => number }) {
+  const t = useTranslations("trade");
   const router = useRouter();
   const { history, loading, loadingMore, nextCursor, error, loadHistory } = useHistoryData();
 
@@ -855,7 +860,7 @@ function HistoryCards({ digitsFor }: { digitsFor: (s: string) => number }) {
       {nextCursor ? (
         <div className="flex justify-center p-2">
           <Button variant="default" size="sm" disabled={loadingMore} onClick={() => void loadHistory(nextCursor, true)}>
-            {loadingMore ? "Loading…" : "Load 25 more"}
+            {loadingMore ? t("ptLoadingHistory") : t("ptLoadMore")}
           </Button>
         </div>
       ) : null}
@@ -866,6 +871,7 @@ function HistoryCards({ digitsFor }: { digitsFor: (s: string) => number }) {
 /** Trade history tab (md+) — TerminalTable (TanStack core; virtualizes
  *  automatically once history grows past the threshold). */
 function HistoryTable({ digitsFor }: { digitsFor: (s: string) => number }) {
+  const t = useTranslations("trade");
   const router = useRouter();
   const { history, loading, loadingMore, nextCursor, error, loadHistory } = useHistoryData();
 
@@ -894,7 +900,7 @@ function HistoryTable({ digitsFor }: { digitsFor: (s: string) => number }) {
       footer={nextCursor ? (
         <div className="flex justify-center bg-panel-2 p-2">
           <Button variant="default" size="sm" disabled={loadingMore} onClick={() => void loadHistory(nextCursor, true)}>
-            {loadingMore ? "Loading…" : "Load 25 more"}
+            {loadingMore ? t("ptLoadingHistory") : t("ptLoadMore")}
           </Button>
         </div>
       ) : undefined}

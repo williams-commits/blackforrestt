@@ -23,6 +23,8 @@ import { WalletModal } from "@/components/account/WalletModal";
 import { WorkspaceNavigation } from "@/components/WorkspaceNavigation";
 import type { WalletAddressEntry } from "@/server/userSettings";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
+import { useTranslations } from "next-intl";
 
 interface Props {
   depositUiEnabled?: boolean;
@@ -39,6 +41,7 @@ export function AccountBar({
   const account = useForexStore((s) => s.account);
   const { data: session } = useSession();
   const { theme } = useTheme();
+  const t = useTranslations("trade");
   const router = useRouter();
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletMode, setWalletMode] = useState<"deposit" | "withdraw">("deposit");
@@ -64,6 +67,7 @@ export function AccountBar({
       <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
         <TradeSearchButton className="rounded-md bg-transparent hover:bg-panel-2" size="sm" />
         <TerminalNotifications />
+        <LanguageSwitcher />
         <span className="hidden sm:block">
           <ThemeToggle className="rounded-md bg-transparent hover:bg-panel-2" />
         </span>
@@ -71,7 +75,7 @@ export function AccountBar({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              aria-label="Open account menu"
+              aria-label={t("abMenuAria")}
               className="flex h-9 items-center gap-2 rounded-md px-1.5 transition-colors duration-150 hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-brand sm:px-2"
             >
               <UserAvatar identity={userIdentity} name={userName} size="md" />
@@ -91,7 +95,7 @@ export function AccountBar({
                   <div className="truncate text-(length:--term-text-2xs) text-text-faint">{session?.user?.email}</div>
                 </div>
                 {showAdmin && (
-                  <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-(length:--term-text-2xs) font-semibold uppercase text-brand">Admin</span>
+                  <span className="shrink-0 rounded bg-brand-soft px-1.5 py-0.5 text-(length:--term-text-2xs) font-semibold uppercase text-brand">{t("abAdminBadge")}</span>
                 )}
               </div>
               <div className="mt-2 flex items-center gap-2 border-t border-border-soft pt-1.5 sm:mt-2.5 sm:pt-2">
@@ -101,36 +105,36 @@ export function AccountBar({
             </div>
 
             <div className="p-1 sm:p-1.5">
-              <MenuGroupLabel>Money</MenuGroupLabel>
+              <MenuGroupLabel>{t("abMenuMoney")}</MenuGroupLabel>
               {depositUiEnabled && (
                 <MenuAction
                   icon={<DepositIcon />}
-                  label="Deposit"
-                  hint="Fund your account"
+                  label={t("abMenuDeposit")}
+                  hint={t("abMenuDepositHint")}
                   onSelect={() => { setWalletMode("deposit"); setWalletOpen(true); }}
                 />
               )}
               <MenuAction
                 icon={<WithdrawIcon />}
-                label="Withdraw"
-                hint="Request a payout"
+                label={t("abMenuWithdraw")}
+                hint={t("abMenuWithdrawHint")}
                 onSelect={() => { setWalletMode("withdraw"); setWalletOpen(true); }}
               />
 
-              <MenuGroupLabel>Account</MenuGroupLabel>
-              <MenuLink href="/account" icon={<AccountIcon />} label="My Account" />
-              <MenuLink href="/account?tab=settings" icon={<SettingsIcon />} label="Settings" />
+              <MenuGroupLabel>{t("abMenuAccount")}</MenuGroupLabel>
+              <MenuLink href="/account" icon={<AccountIcon />} label={t("abMenuMyAccount")} />
+              <MenuLink href="/account?tab=settings" icon={<SettingsIcon />} label={t("abMenuSettings")} />
               {showAdmin && (
                 <>
-                  <MenuGroupLabel>Operations</MenuGroupLabel>
-                  <MenuLink href="/admin" icon={<AdminIcon />} label="Admin Console" />
+                  <MenuGroupLabel>{t("abMenuOperations")}</MenuGroupLabel>
+                  <MenuLink href="/admin" icon={<AdminIcon />} label={t("abMenuAdmin")} />
                 </>
               )}
             </div>
 
             <div className="flex items-center gap-2 bg-panel-2/40 px-3 py-1.5 text-xs text-text sm:hidden sm:gap-3 sm:px-4 sm:py-2">
               <span className="text-text-muted"><ThemeIcon /></span>
-              <span className="flex-1 font-medium">Dim mode</span>
+              <span className="flex-1 font-medium">{t("abMenuDimMode")}</span>
               <ThemeToggle className="bg-canvas" />
             </div>
 
@@ -142,10 +146,10 @@ export function AccountBar({
                   onSelect={() => { void signOut({ redirect: false }).then(() => { window.location.assign("/login"); }); }}
                 >
                   <SignOutIcon />
-                  <span className="font-medium">Sign out</span>
+                  <span className="font-medium">{t("abMenuSignOut")}</span>
                 </DropdownMenuItem>
               ) : (
-                <MenuLink href="/login" icon={<SignOutIcon />} label="Sign in" />
+                <MenuLink href="/login" icon={<SignOutIcon />} label={t("abMenuSignIn")} />
               )}
             </div>
           </DropdownMenuContent>
@@ -166,6 +170,7 @@ export function AccountBar({
 }
 
 function WorkspaceMenu({ showAdmin }: { showAdmin: boolean }) {
+  const t = useTranslations("trade");
   return (
     <div className="hidden md:block xl:hidden">
       <DropdownMenu>
@@ -179,11 +184,11 @@ function WorkspaceMenu({ showAdmin }: { showAdmin: boolean }) {
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">
-          <DropdownMenuLabel>Workspace</DropdownMenuLabel>
-          <MenuLink href="/markets" icon={<ChartNoAxesCombined size={14} strokeWidth={2} aria-hidden />} label="Markets" />
-          <MenuLink href="/trade" icon={<ArrowLeftRight size={14} strokeWidth={2} aria-hidden />} label="Trade" />
-          <MenuLink href="/account" icon={<AccountIcon />} label="Account" />
-          {showAdmin && <MenuLink href="/admin" icon={<AdminIcon />} label="Admin console" />}
+          <DropdownMenuLabel>{t("abMenuWorkspace")}</DropdownMenuLabel>
+          <MenuLink href="/markets" icon={<ChartNoAxesCombined size={14} strokeWidth={2} aria-hidden />} label={t("abMenuMarkets")} />
+          <MenuLink href="/trade" icon={<ArrowLeftRight size={14} strokeWidth={2} aria-hidden />} label={t("abMenuTrade")} />
+          <MenuLink href="/account" icon={<AccountIcon />} label={t("abMenuAccount")} />
+          {showAdmin && <MenuLink href="/admin" icon={<AdminIcon />} label={t("aumAdmin")} />}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

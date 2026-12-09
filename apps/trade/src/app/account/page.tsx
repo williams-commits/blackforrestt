@@ -185,6 +185,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           email={user.email ?? ""}
           accountNo={user.accountNo}
           isAdmin={session?.user?.role === "admin"}
+          showLanguageSwitcher
         />
       </header>
 

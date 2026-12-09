@@ -612,7 +612,7 @@ export function TradePanel({
             aria-pressed={armed === "SELL"}
             disabled={!quotePriceAvailable}
             onClick={() => setArmed((current) => (current === "SELL" ? null : "SELL"))}
-            className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg bg-down/10 px-2 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-brand ${
+            className={`flex min-h-10 flex-col items-center justify-center gap-1 rounded-lg bg-down/10 px-2 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-brand ${
               armed === "SELL" ? "ring-2 ring-down" : "hover:bg-down/15"
             }`}
           >
@@ -627,7 +627,7 @@ export function TradePanel({
             aria-pressed={armed === "BUY"}
             disabled={!quotePriceAvailable}
             onClick={() => setArmed((current) => (current === "BUY" ? null : "BUY"))}
-            className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg bg-up/10 px-2 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-brand ${
+            className={`flex min-h-10 flex-col items-center justify-center gap-1 rounded-lg bg-up/10 px-2 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-brand ${
               armed === "BUY" ? "ring-2 ring-up" : "hover:bg-up/15"
             }`}
           >
@@ -1026,7 +1026,7 @@ export function TradePanel({
           reachable without covering volume, risk, or margin controls. */}
       <div className="relative z-10 shrink-0 border-t border-border-soft bg-canvas px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-lift">
         <div className="grid grid-cols-2 gap-2.5">
-          <Button variant="sell" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel="Submitting" onClick={() => submit("SELL")} className={`h-14 w-full min-w-0 rounded-lg px-2 ${armed === "SELL" ? "ring-2 ring-down ring-offset-2 ring-offset-canvas" : ""}`}>
+          <Button variant="sell" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel="Submitting" onClick={() => submit("SELL")} className={`h-12 w-full min-w-0 rounded-lg px-2 ${armed === "SELL" ? "ring-2 ring-down ring-offset-2 ring-offset-canvas" : ""}`}>
             <span className="flex flex-col items-center gap-0.5 leading-tight">
               <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide">
                 <ArrowDownRight size={14} strokeWidth={2.25} aria-hidden />
@@ -1035,7 +1035,7 @@ export function TradePanel({
               <span className="text-(length:--term-text-xs) font-medium tabular-nums opacity-90">{quotePriceAvailable ? fmtPrice(bid, instrument.digits) : "—"}</span>
             </span>
           </Button>
-          <Button variant="buy" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel="Submitting" onClick={() => submit("BUY")} className={`h-14 w-full min-w-0 rounded-lg px-2 ${armed === "BUY" ? "ring-2 ring-up ring-offset-2 ring-offset-canvas" : ""}`}>
+          <Button variant="buy" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel="Submitting" onClick={() => submit("BUY")} className={`h-12 w-full min-w-0 rounded-lg px-2 ${armed === "BUY" ? "ring-2 ring-up ring-offset-2 ring-offset-canvas" : ""}`}>
             <span className="flex flex-col items-center gap-0.5 leading-tight">
               <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide">
                 <ArrowUpRight size={14} strokeWidth={2.25} aria-hidden />

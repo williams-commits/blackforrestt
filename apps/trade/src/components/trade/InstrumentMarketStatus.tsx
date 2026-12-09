@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+// import { ChevronDown } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { InstrumentView, MarketDataStatus } from "@/lib/types";
@@ -170,7 +170,7 @@ export function InstrumentMarketStatus({
                 <span className="shrink-0 text-[10px] text-text-faint">{quoteAgeLabel}</span>
               </>
             )}
-            <ChevronDown size={12} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
+            {/* <ChevronDown size={12} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" /> */}
           </span>
         </button>
       </DropdownMenuTrigger>
@@ -236,7 +236,7 @@ export function InstrumentMarketStatus({
                 <time className="tabular-nums">{clock}</time>
               </span>
             </span>
-            <ChevronDown size={13} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
+            {/* <ChevronDown size={13} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" /> */}
           </button>
           {marketStatusMenu}
         </div>
@@ -270,7 +270,7 @@ export function InstrumentMarketStatus({
             <InstrumentIcon symbol={instrument.symbol} size={16} className="shrink-0" />
             <span className="truncate text-xs font-semibold text-text">{instrument.symbol}</span>
             <time className="text-(length:--term-text-2xs) tabular-nums text-text-faint">{clock}</time>
-            <ChevronDown size={12} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
+            {/* <ChevronDown size={12} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" /> */}
           </button>
           {marketStatusMenu}
         </div>
@@ -305,7 +305,7 @@ export function InstrumentMarketStatus({
                 <time className="tnum">{clock}</time>
               </span>
             </span>
-            <ChevronDown size={12} strokeWidth={2} aria-hidden className="hidden shrink-0 text-text-faint sm:block" />
+            {/* <ChevronDown size={12} strokeWidth={2} aria-hidden className="hidden shrink-0 text-text-faint sm:block" /> */}
           </span>
         </button>
       )}

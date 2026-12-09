@@ -553,12 +553,16 @@ html.dim .terminal-ui {
 @media (min-width: 1800px) and (min-height: 1000px) {
   .trade-workspace {
     zoom: 1.1;
+    width: 90.9091vw;
+    height: 90.9091dvh;
   }
 }
 
 @media (min-width: 2400px) and (min-height: 1300px) {
   .trade-workspace {
     zoom: 1.25;
+    width: 80vw;
+    height: 80dvh;
   }
 }
 

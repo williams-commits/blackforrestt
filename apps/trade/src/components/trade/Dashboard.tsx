@@ -274,7 +274,7 @@ export function Dashboard({
   }
 
   return (
-    <div className="trade-workspace terminal-ui flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-canvas pb-[calc(env(safe-area-inset-bottom)+4.75rem)] md:pb-0 lg:h-screen">
+    <div className="trade-workspace terminal-ui flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-canvas pb-[calc(env(safe-area-inset-bottom)+4.75rem)] md:pb-0">
       <AccountBar
         depositUiEnabled={depositUiEnabled}
         disabledPaymentMethods={disabledPaymentMethods}

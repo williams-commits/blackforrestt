@@ -224,16 +224,16 @@ export function TradePanel({
   const quoteStateLabel = !currentMarketHours.isOpen
     ? "Session closed"
     : quoteReady
-      ? "Live quote"
+      ? "Live"
       : staleQuoteAvailable
         ? quoteExpired
-          ? "Stale quote · using last known price"
-          : "Delayed quote · using last known price"
+          ? "Stale"
+          : "Delayed"
         : quoteExpired
-          ? "Quote expired · trading paused"
+          ? "Expired"
         : !currentQuote && !marketDataConnected
-          ? "Data offline"
-          : "Waiting for quote";
+          ? "Offline"
+          : "Waiting";
   const quoteFreshnessSuffix = !quoteDataAvailable || !quoteTimestampValid
     ? ""
     : quoteExpired || quoteRecord.data_status === "STALE"

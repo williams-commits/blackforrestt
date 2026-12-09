@@ -325,7 +325,6 @@ export function Dashboard({
         >
           <ChartPanel
             instrument={activeInstrument}
-            marketDataConnected={status === "open"}
             onSwitchInstrument={() => setSwitcherOpen(true)}
             onOpenTrade={openTrade}
           />

@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import {
+  ArrowDownRight,
   ChevronDown,
   ChevronUp,
   GripVertical,
   Maximize2,
   Minimize2,
-  TrendingDown,
-  TrendingUp,
+  ArrowUpRight
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { Button } from "@/components/ui/Button";
@@ -21,19 +21,17 @@ import {
   type Quote,
 } from "@/lib/types";
 import { fmtPrice } from "@/lib/format";
-import { isExecutableQuote } from "@/lib/marketFreshness";
+import { hasUsableMarketPrice, isValidQuoteTimestamp } from "@/lib/marketFreshness";
 import { tradingViewIntervalFor, tradingViewSymbolFor } from "@/lib/tradingViewSymbols";
 
 interface Props {
   instrument: InstrumentView;
-  marketDataConnected: boolean;
   onSwitchInstrument?: () => void;
   onOpenTrade?: (side: "BUY" | "SELL") => void;
 }
 
 export function ChartPanel({
   instrument,
-  marketDataConnected,
   onSwitchInstrument,
   onOpenTrade,
 }: Props) {
@@ -43,18 +41,27 @@ export function ChartPanel({
   const interval = useForexStore((state) => state.interval);
   const [now, setNow] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
+  const quoteSnapshot = quote?.symbol === instrument.symbol ? quote : null;
+  const quoteRecord = quoteSnapshot?.marketData ?? instrument.marketData;
+  const quoteTimestamp = quoteSnapshot?.time ?? quoteRecord.provider_timestamp ?? 0;
+  const quoteAgeMs = quoteTimestamp > 0 ? Math.max(0, (now || Date.now()) - quoteTimestamp) : null;
+  const quoteAvailable = hasUsableMarketPrice(quoteRecord) &&
+    isValidQuoteTimestamp(quoteTimestamp, now || Date.now());
+  const quoteIsFresh = quoteAvailable &&
+    quoteAgeMs != null &&
+    quoteAgeMs <= (quoteRecord.fresh_after_ms ?? 60_000) &&
+    quoteRecord.data_status === "FRESH";
+  const lastKnownQuote = quoteAvailable
+    ? {
+        bid: quoteSnapshot?.bid ?? instrument.bid,
+        ask: quoteSnapshot?.ask ?? instrument.ask,
+        mid: quoteSnapshot?.mid ?? instrument.mid,
+        changePct: quoteSnapshot ? quoteSnapshot.changePct : instrument.changePct,
+      }
+    : null;
   const tradingViewSymbol = tradingViewSymbolFor(instrument.symbol, instrument.category);
   const watermarkCurrency =
     instrument.base && instrument.quote ? `${instrument.base} / ${instrument.quote}` : instrument.symbol;
-  const liveQuote =
-    isExecutableQuote(
-      quote,
-      instrument.symbol,
-      now || Date.now(),
-      quote?.marketData.fresh_after_ms ?? instrument.marketData.fresh_after_ms,
-    )
-      ? quote
-      : null;
 
   useEffect(() => {
     setNow(Date.now());
@@ -113,20 +120,20 @@ export function ChartPanel({
               </span>
             </div>
           )}
-          {liveQuote ? (
+          {lastKnownQuote ? (
             <span className="ml-auto flex min-w-0 shrink-0 items-baseline gap-1 sm:gap-1.5">
               <span className="text-sm font-bold leading-none tabular-nums text-text sm:text-base">
-                {fmtPrice(liveQuote.mid, instrument.digits)}
+                {fmtPrice(lastKnownQuote.mid, instrument.digits)}
               </span>
-              {liveQuote.changePct == null ? (
+              {lastKnownQuote.changePct == null ? (
                 <span className="max-[379px]:hidden text-(length:--term-text-2xs) font-medium leading-none text-text-faint sm:inline">
                   —
                 </span>
-              ) : liveQuote.changePct !== 0 ? (
+              ) : lastKnownQuote.changePct !== 0 ? (
                 <span className={`max-[379px]:hidden text-(length:--term-text-2xs) font-semibold leading-none tabular-nums sm:inline ${
-                  liveQuote.changePct > 0 ? "text-up" : "text-down"
+                  lastKnownQuote.changePct > 0 ? "text-up" : "text-down"
                 }`}>
-                  {liveQuote.changePct > 0 ? "▲" : "▼"} {Math.abs(liveQuote.changePct).toFixed(2)}%
+                  {lastKnownQuote.changePct > 0 ? "▲" : "▼"} {Math.abs(lastKnownQuote.changePct).toFixed(2)}%
                 </span>
               ) : null}
             </span>
@@ -192,7 +199,8 @@ export function ChartPanel({
         {onOpenTrade ? (
           <FloatingTradeControls
             instrument={instrument}
-            liveQuote={liveQuote}
+            lastKnownQuote={lastKnownQuote}
+            quoteIsFresh={quoteIsFresh}
             onOpenTrade={onOpenTrade}
           />
         ) : null}
@@ -297,11 +305,13 @@ function TradingViewChart({
 
 function FloatingTradeControls({
   instrument,
-  liveQuote,
+  lastKnownQuote,
+  quoteIsFresh,
   onOpenTrade,
 }: {
   instrument: InstrumentView;
-  liveQuote: Quote | null;
+  lastKnownQuote: Pick<Quote, "bid" | "ask"> | null;
+  quoteIsFresh: boolean;
   onOpenTrade: (side: "BUY" | "SELL") => void;
 }) {
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -393,10 +403,15 @@ function FloatingTradeControls({
     >
       <div className="flex min-h-9 items-center justify-between gap-1 bg-panel/80 px-2">
         <span className="flex items-center gap-1.5 text-(length:--term-text-2xs) font-semibold uppercase tracking-wide text-text-faint">
-          <span className={`h-1.5 w-1.5 rounded-full ${liveQuote ? "bg-up" : "bg-down"}`} aria-hidden />
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              quoteIsFresh ? "bg-up" : lastKnownQuote ? "bg-(--term-warning-fg)" : "bg-down"
+            }`}
+            aria-hidden
+          />
           Spread
           <span className="tabular-nums text-text">
-            {liveQuote ? fmtPrice(liveQuote.ask - liveQuote.bid, instrument.digits) : "—"}
+            {lastKnownQuote ? fmtPrice(lastKnownQuote.ask - lastKnownQuote.bid, instrument.digits) : "—"}
           </span>
         </span>
         <div className="flex shrink-0 items-center gap-0.5">
@@ -433,32 +448,36 @@ function FloatingTradeControls({
           type="button"
           variant="sell"
           size="sm"
-          aria-label={liveQuote ? `Open sell ticket at ${fmtPrice(liveQuote.bid, instrument.digits)}` : "Open sell ticket — live quote unavailable"}
+          aria-label={lastKnownQuote
+            ? `Open sell ticket at ${fmtPrice(lastKnownQuote.bid, instrument.digits)}${quoteIsFresh ? "" : " using last known quote"}`
+            : "Open sell ticket — quote unavailable"}
           onClick={() => onOpenTrade("SELL")}
           className="h-11 min-w-0 flex-col gap-0 px-1 py-1 leading-tight"
         >
           <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide">
-            <TrendingDown size={12} strokeWidth={2} aria-hidden />
+            <ArrowDownRight size={12} strokeWidth={2} aria-hidden />
             Sell
           </span>
           <span className="max-w-full truncate text-xs tabular-nums">
-            {liveQuote ? fmtPrice(liveQuote.bid, instrument.digits) : "—"}
+            {lastKnownQuote ? fmtPrice(lastKnownQuote.bid, instrument.digits) : "—"}
           </span>
         </Button>
         <Button
           type="button"
           variant="buy"
           size="sm"
-          aria-label={liveQuote ? `Open buy ticket at ${fmtPrice(liveQuote.ask, instrument.digits)}` : "Open buy ticket — live quote unavailable"}
+          aria-label={lastKnownQuote
+            ? `Open buy ticket at ${fmtPrice(lastKnownQuote.ask, instrument.digits)}${quoteIsFresh ? "" : " using last known quote"}`
+            : "Open buy ticket — quote unavailable"}
           onClick={() => onOpenTrade("BUY")}
           className="h-11 min-w-0 flex-col gap-0 px-1 py-1 leading-tight"
         >
           <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide">
-            <TrendingUp size={12} strokeWidth={2} aria-hidden />
+            <ArrowUpRight size={12} strokeWidth={2} aria-hidden />
             Buy
           </span>
           <span className="max-w-full truncate text-xs tabular-nums">
-            {liveQuote ? fmtPrice(liveQuote.ask, instrument.digits) : "—"}
+            {lastKnownQuote ? fmtPrice(lastKnownQuote.ask, instrument.digits) : "—"}
           </span>
         </Button>
       </div>

@@ -519,6 +519,15 @@ html body[data-radix-select-open][data-scroll-locked] {
   --term-console-active: #1e293b;
 }
 
+@media (min-width: 1024px) and (max-width: 1365px) {
+  .trade-workspace {
+    --term-text-2xs: 10px;
+    --term-text-xs: 11px;
+    --term-text-sm: 12px;
+    --term-text-md: 13px;
+  }
+}
+
 html.dim .terminal-ui {
   /* Same semantics, lifted for dark canvases (AA on #0e1116/#161b22). */
   --term-success-bg: #12291a;

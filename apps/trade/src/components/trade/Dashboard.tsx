@@ -104,7 +104,7 @@ export function Dashboard({
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [tradeSide, setTradeSide] = useState<PositionSide | null>(null);
   const [watchlistOpen, setWatchlistOpen] = useState(true);
-  const [dockOpen, setDockOpen] = useState(true);
+  const [dockOpen, setDockOpen] = useState(false);
   const [mobileDockOpen, setMobileDockOpen] = useState(false);
   const [dockHeight, setDockHeight] = useState(DEFAULT_DOCK_HEIGHT);
   const [mobileDockHeight, setMobileDockHeight] = useState(DEFAULT_MOBILE_DOCK_HEIGHT);

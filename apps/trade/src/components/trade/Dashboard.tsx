@@ -6,13 +6,9 @@ import { useForexSocket } from "@/hooks/useForexSocket";
 import { useForexStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { DEFAULT_MARKET_DATA_INTERVAL, type InstrumentView, type PositionSide } from "@/lib/types";
-import { Alert } from "@/components/ui/Alert";
-import { Button } from "@/components/ui/Button";
-import { hasUsableMarketPrice } from "@/lib/marketFreshness";
-import { marketHoursForSymbol } from "@/lib/marketHours";
-import { fmtPrice } from "@/lib/format";
 import { useOpenPosition } from "@/hooks/useOpenPosition";
 import { AccountBar } from "./AccountBar";
+import { InstrumentMarketStatus } from "./InstrumentMarketStatus";
 import { ChartPanel } from "./ChartPanel";
 import { TradingSideWorkspace } from "./TradingSideWorkspace";
 import { PositionsTable } from "./PositionsTable";
@@ -266,11 +262,6 @@ export function Dashboard({
         walletAddresses={walletAddresses}
         marginWarningPercent={marginWarningPercent}
       />
-      <MarketUnavailableNotice
-        instrument={activeInstrument}
-        onSwitchAsset={() => setSwitcherOpen(true)}
-      />
-
       {/* Keep market discovery, charting, and order entry in stable columns on
           desktop; smaller screens open the same ticket in a right-side sheet. */}
       <div
@@ -409,6 +400,13 @@ export function Dashboard({
         </div>
       </div>
 
+      <InstrumentMarketStatus
+        placement="footer"
+        instrument={activeInstrument}
+        marketDataMode={marketDataMode}
+        wsStatus={status}
+      />
+
       {/* One order-entry drawer for every screen size. A Buy/Sell shortcut
           opens the ticket with that side highlighted; it never submits. */}
       <Sheet open={tradeOpen} onOpenChange={closeTrade}>
@@ -442,60 +440,5 @@ export function Dashboard({
         onSelect={switchInstrument}
       />
     </div>
-  );
-}
-
-function MarketUnavailableNotice({
-  instrument,
-  onSwitchAsset,
-}: {
-  instrument: InstrumentView;
-  onSwitchAsset: () => void;
-}) {
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const marketHours = marketHoursForSymbol(
-    instrument.symbol,
-    now,
-    instrument.marketData.provider_timestamp ?? 0,
-    instrument.marketData.fresh_after_ms,
-  );
-  const unavailable =
-    instrument.marketData.data_status === "UNAVAILABLE" ||
-    marketHours.state === "WAITING_FOR_QUOTE";
-  if (!unavailable) return null;
-
-  const hasLastMark = hasUsableMarketPrice(instrument.marketData);
-
-  return (
-    <Alert tone="err" className="mx-1 my-1 w-auto shrink-0 overflow-hidden rounded-xl border border-rose-200/80 bg-linear-to-r from-rose-50 via-white to-amber-50 px-4 py-1 shadow-sm dark:border-rose-900/50 dark:from-rose-950/30 dark:via-background dark:to-amber-950/20">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="mt-1.5 size-2 shrink-0 rounded-full bg-rose-500 ring-4 ring-rose-100 dark:ring-rose-900/50 animate-pulse" aria-hidden="true" />
-          <div className="min-w-0">
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-700 dark:text-rose-300">
-              Market status · {instrument.symbol}
-            </p>
-            <p className="font-semibold leading-tight">
-              {hasLastMark ? `No fresh quote for ${instrument.symbol}` : `Market data unavailable for ${instrument.symbol}`}
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            {hasLastMark
-              ? `Last known mark ${fmtPrice(instrument.marketData.current_price, instrument.digits)} may be stale. Review any order; closing at a last-known mark requires confirmation.`
-              : "No valid quote is available, so new orders are paused. Open positions remain visible and are not closed automatically."}
-            </p>
-          </div>
-        </div>
-        <Button type="button" size="sm" variant="outline" className="shrink-0 border-rose-200 bg-white/80 shadow-sm transition-colors hover:border-rose-300 hover:bg-rose-50 dark:border-rose-800 dark:bg-background/70 dark:hover:bg-rose-950/40" onClick={onSwitchAsset}>
-          <Ellipsis size={16} className="mr-1" aria-hidden />
-          Switch asset
-        </Button>
-      </div>
-    </Alert>
   );
 }

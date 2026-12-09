@@ -588,47 +588,6 @@ export function TradePanel({
           </div>
         )}
 
-        {currentMarketHours.isOpen && !currentMarketHours.canTrade && (
-          <Alert
-            tone={staleQuoteAvailable ? "info" : "err"}
-            role="alert"
-            className={`mx-1 mt-2 ${staleQuoteAvailable ? "border border-(--term-warning-border) bg-(--term-warning-bg) text-(--term-warning-fg)" : ""}`}
-            icon={<Radio aria-hidden />}
-          >
-            {staleQuoteAvailable ? (
-              <div className="flex flex-col gap-2.5">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-semibold">Stale quote</p>
-                    <p className="text-(length:--term-text-2xs)">Last update · {formatQuoteAge(currentQuoteAgeMs)} ago</p>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-background/60 px-2 py-1 text-[10px] font-semibold tracking-wide">
-                    LAST KNOWN PRICE
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-md bg-background/50 px-2.5 py-1.5">
-                    <p className="text-(length:--term-text-2xs)">Last bid</p>
-                    <p className="tabular-nums font-semibold">{fmtPrice(bid, instrument.digits)}</p>
-                  </div>
-                  <div className="rounded-md bg-background/50 px-2.5 py-1.5">
-                    <p className="text-(length:--term-text-2xs)">Last ask</p>
-                    <p className="tabular-nums font-semibold">{fmtPrice(ask, instrument.digits)}</p>
-                  </div>
-                </div>
-                <p className="text-(length:--term-text-2xs)">
-                  This order uses the last available quote. The execution price and resulting P/L may differ from a fresh market quote.
-                </p>
-              </div>
-            ) : (
-              <div>
-                <p className="font-semibold">Quote unavailable</p>
-                <p className="mt-0.5 text-(length:--term-text-2xs)">Orders are paused until a valid quote arrives.</p>
-              </div>
-            )}
-          </Alert>
-        )}
-
         {/* Trade type toggle — Radix Tabs (segmented): roving focus, arrow keys. */}
         <Tabs
           variant="segmented"

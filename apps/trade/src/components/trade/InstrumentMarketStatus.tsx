@@ -2,6 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { InstrumentView } from "@/lib/types";
 import type { SocketStatus } from "@/lib/ws/client";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
@@ -9,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { fmtPrice } from "@/lib/format";
 import { formatQuoteAge, MAX_EXECUTABLE_QUOTE_AGE_MS } from "@/lib/marketFreshness";
 import { marketHoursForSymbol } from "@/lib/marketHours";
+import { AccountMetrics } from "./AccountMetrics";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,23 +50,38 @@ export function InstrumentMarketStatus({
   instrument,
   marketDataMode,
   wsStatus,
-  clock,
   onOpenInstrumentSwitcher,
   placement = "header",
 }: {
   instrument: InstrumentView;
   marketDataMode: string;
   wsStatus: SocketStatus;
-  clock?: string;
   onOpenInstrumentSwitcher?: () => void;
-  placement?: "header" | "footer";
+  placement?: "header" | "footer" | "panel";
 }) {
+  const router = useRouter();
   const [now, setNow] = useState(() => Date.now());
+  const [clock, setClock] = useState("--:--:--");
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const updateClock = () => {
+      setClock(new Intl.DateTimeFormat(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+        timeZone: marketHoursForSymbol(instrument.symbol).timezone,
+      }).format(new Date()));
+    };
+    updateClock();
+    const timer = window.setInterval(updateClock, 1_000);
+    return () => window.clearInterval(timer);
+  }, [instrument.symbol]);
 
   const providerTimestamp = instrument.marketData.provider_timestamp;
   const ageMs = providerTimestamp == null
@@ -134,6 +151,15 @@ export function InstrumentMarketStatus({
             : status === "UNAVAILABLE"
               ? "No valid provider price is available. Orders are paused."
               : "Provider timestamp is unknown. Orders are paused until a valid timestamped quote arrives.";
+
+  const switchInstrument = () => {
+    try {
+      sessionStorage.setItem("blckforest:last-symbol", instrument.symbol);
+    } catch {
+      // The dashboard still has its in-place switcher if session storage is disabled.
+    }
+    router.push(`/trade/${encodeURIComponent(instrument.symbol)}`);
+  };
 
   const marketStatusMenu = (
     <DropdownMenu>
@@ -209,21 +235,80 @@ export function InstrumentMarketStatus({
     </DropdownMenu>
   );
 
-  if (placement === "footer") {
+  if (placement === "panel") {
     return (
-      <footer className="hidden min-h-11 shrink-0 items-center justify-between gap-4 border-t border-border-soft bg-canvas px-3 lg:flex">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 text-[9px] font-semibold uppercase tracking-[0.14em] text-text-faint">Market data</span>
+      <section aria-label="Market overview" className="min-w-0">
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={onOpenInstrumentSwitcher ?? switchInstrument}
+            aria-label={`Switch instrument, ${instrument.symbol}`}
+            aria-haspopup="dialog"
+            className="group flex min-w-0 items-center gap-2 rounded-lg bg-panel-2 px-3 py-2 text-left transition-colors hover:bg-panel-3 focus-visible:outline-2 focus-visible:outline-brand"
+          >
+            <InstrumentIcon symbol={instrument.symbol} size={22} className="shrink-0" />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold text-text">{instrument.symbol}</span>
+              <span className="flex items-center gap-1.5 text-(length:--term-text-2xs) text-text-faint">
+                <span className={cn("size-1.5 shrink-0 rounded-full", marketHours.isOpen ? "bg-up" : "bg-text-faint")} aria-hidden />
+                <span>{marketHours.isOpen ? "Session" : "Closed"}</span>
+                <time className="tabular-nums">{clock}</time>
+              </span>
+            </span>
+            <ChevronDown size={13} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
+          </button>
           {marketStatusMenu}
         </div>
-        <div className="flex min-w-0 items-center gap-3 text-(length:--term-text-2xs) tabular-nums text-text-muted">
-          <span className="flex min-w-0 items-center gap-1.5 font-semibold text-text">
-            <InstrumentIcon symbol={instrument.symbol} size={14} className="shrink-0" />
-            <span className="truncate">{instrument.symbol}</span>
-          </span>
-          <span className="shrink-0 text-text-faint">Last quote · {quoteLabel}</span>
-          <span className="shrink-0">Bid {instrument.bid > 0 ? fmtPrice(instrument.bid, instrument.digits) : "—"}</span>
-          <span className="shrink-0">Ask {instrument.ask > 0 ? fmtPrice(instrument.ask, instrument.digits) : "—"}</span>
+        <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+          <PriceTile label="Last update" value={quoteLabel} />
+          <PriceTile label="Data source" value={source} />
+          <PriceTile label="Bid" value={instrument.bid > 0 ? fmtPrice(instrument.bid, instrument.digits) : "—"} />
+          <PriceTile label="Ask" value={instrument.ask > 0 ? fmtPrice(instrument.ask, instrument.digits) : "—"} />
+        </dl>
+        <p className={cn(
+          "mt-3 rounded-lg bg-panel px-3 py-2 text-xs leading-relaxed text-text-muted",
+          (offline || stale || sessionClosed) && "text-text",
+        )}>
+          {statusDescription}
+        </p>
+      </section>
+    );
+  }
+
+  if (placement === "footer") {
+    return (
+      <footer className="hidden min-h-18 shrink-0 items-center justify-between gap-4 border-t border-border-soft bg-canvas px-3 py-2 md:flex">
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={onOpenInstrumentSwitcher ?? switchInstrument}
+            aria-label={`Switch instrument, ${instrument.symbol}`}
+            aria-haspopup="dialog"
+            className="group flex min-w-0 items-center gap-2 rounded-lg bg-panel-2 px-3 py-2 text-left transition-colors hover:bg-panel-3 focus-visible:outline-2 focus-visible:outline-brand"
+          >
+            <InstrumentIcon symbol={instrument.symbol} size={20} className="shrink-0" />
+            <span className="min-w-0">
+              <span className="block truncate text-xs font-semibold text-text">{instrument.symbol}</span>
+              <span className="flex items-center gap-1.5 text-(length:--term-text-2xs) text-text-faint">
+                <span className={cn("size-1.5 shrink-0 rounded-full", marketHours.isOpen ? "bg-up" : "bg-text-faint")} aria-hidden />
+                <span>{marketHours.isOpen ? "Session" : "Closed"}</span>
+                <time className="tabular-nums">{clock}</time>
+              </span>
+            </span>
+            <ChevronDown size={13} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
+          </button>
+          <div className="flex min-w-0 items-center gap-2">
+            {marketStatusMenu}
+            <span className="hidden truncate text-(length:--term-text-2xs) text-text-faint xl:block">{source}</span>
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
+          <AccountMetrics />
+          <div className="hidden min-w-0 items-center gap-3 text-(length:--term-text-2xs) tabular-nums text-text-muted xl:flex">
+            <span className="shrink-0 text-text-faint">Quote · {quoteLabel}</span>
+            <span className="shrink-0">Bid {instrument.bid > 0 ? fmtPrice(instrument.bid, instrument.digits) : "—"}</span>
+            <span className="shrink-0">Ask {instrument.ask > 0 ? fmtPrice(instrument.ask, instrument.digits) : "—"}</span>
+          </div>
         </div>
       </footer>
     );
@@ -235,7 +320,7 @@ export function InstrumentMarketStatus({
         <button
           type="button"
           onClick={onOpenInstrumentSwitcher}
-          aria-label={`Switch instrument. ${instrument.symbol}, ${marketHours.isOpen ? "session open" : "session closed"}, ${clock ?? "--:--:--"} local time`}
+          aria-label={`Switch instrument. ${instrument.symbol}, ${marketHours.isOpen ? "session open" : "session closed"}, ${clock} local time`}
           aria-haspopup="dialog"
           className="group flex h-10 min-w-0 shrink items-center rounded-lg text-left focus-visible:outline-2 focus-visible:outline-brand"
         >
@@ -253,9 +338,7 @@ export function InstrumentMarketStatus({
           </span>
         </button>
       )}
-      <div className="min-w-0 lg:hidden">
-        {marketStatusMenu}
-      </div>
+      <div className="min-w-0 lg:hidden">{marketStatusMenu}</div>
     </div>
   );
 }
@@ -293,6 +376,15 @@ function DetailRow({ label, value, valueClass }: { label: string; value: string;
     <div className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
       <dt className="shrink-0 text-text-faint">{label}</dt>
       <dd className={cn("min-w-0 truncate text-right font-medium text-text", valueClass)}>{value}</dd>
+    </div>
+  );
+}
+
+function PriceTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 rounded-lg bg-panel px-3 py-2">
+      <dt className="text-[9px] font-medium uppercase tracking-wide text-text-faint">{label}</dt>
+      <dd className="mt-1 truncate text-xs font-semibold tabular-nums text-text">{value}</dd>
     </div>
   );
 }

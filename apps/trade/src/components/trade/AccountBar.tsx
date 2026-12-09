@@ -1,13 +1,12 @@
 "use client";
 
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChartNoAxesCombined, ChevronDown, Ellipsis, LogOut, Menu, Settings, Shield, Sun, User } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChartNoAxesCombined, ChevronDown, LogOut, Menu, Settings, Shield, Sun, User } from "lucide-react";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { useForexStore } from "@/lib/store";
-import { fmtNum, getFormatLocale } from "@/lib/format";
 import { TradeSearchButton } from "@/components/GlobalSearchPalette";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { TerminalNotifications } from "./TerminalNotifications";
@@ -22,72 +21,35 @@ import { useTheme } from "@/components/ThemeProvider";
 import { Logo } from "./Logo";
 import { WalletModal } from "@/components/account/WalletModal";
 import { WorkspaceNavigation } from "@/components/WorkspaceNavigation";
-import type { SocketStatus } from "@/lib/ws/client";
 import type { WalletAddressEntry } from "@/server/userSettings";
-import type { InstrumentView } from "@/lib/types";
-import { InstrumentMarketStatus } from "./InstrumentMarketStatus";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 
 interface Props {
-  instrument: InstrumentView;
-  marketDataMode: string;
-  wsStatus: SocketStatus;
-  onOpenInstrumentSwitcher: () => void;
   depositUiEnabled?: boolean;
   disabledPaymentMethods?: string[];
   walletAddresses?: WalletAddressEntry[];
-  /** Equity/margin ratio that marks the margin warning (user settings → env default 125). */
-  marginWarningPercent?: number;
 }
 
-/** Responsive trading menubar with instrument status, key account metrics,
- *  and account actions; secondary metrics stay available in the overflow menu. */
+/** Compact workspace and account actions; market and account summaries live in the footer. */
 export function AccountBar({
-  instrument,
-  marketDataMode,
-  wsStatus,
-  onOpenInstrumentSwitcher,
   depositUiEnabled = true,
   disabledPaymentMethods = [],
   walletAddresses = [],
-  marginWarningPercent = 125,
 }: Props) {
   const account = useForexStore((s) => s.account);
-  const positions = useForexStore((s) => s.positions);
   const { data: session } = useSession();
   const { theme } = useTheme();
   const router = useRouter();
-  const [clock, setClock] = useState("");
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletMode, setWalletMode] = useState<"deposit" | "withdraw">("deposit");
 
-  useEffect(() => {
-    const tick = () => {
-      setClock(new Date().toLocaleTimeString(getFormatLocale(), {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-      }));
-    };
-    tick();
-    const t = setInterval(tick, 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  const floating = positions.reduce((total, position) => total + position.netProfit, 0);
-  const floatingUp = floating >= 0;
-  // Highlight margin metrics when margin level approaches call territory —
-  // the warning band comes from resolved user settings (default 125%); below
-  // 100% risks a margin call.
-  const marginTight = account?.marginLevel != null && account.marginLevel > 0 && account.marginLevel < marginWarningPercent;
   const userName = session?.user?.name ?? session?.user?.email ?? "Trader";
   const userIdentity = session?.user?.id ?? session?.user?.email ?? userName;
   const showAdmin = session?.user?.role === "admin";
 
   return (
-    <header className="relative z-40 grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[minmax(2.5rem,auto)_auto_auto] items-center gap-x-1 border-b border-border-soft bg-canvas px-2 py-1 shadow-panel md:grid-rows-[minmax(3rem,auto)_auto] lg:flex lg:min-h-12 lg:flex-nowrap lg:gap-2 lg:px-3">
-      <div className="col-start-1 row-start-1 flex shrink-0 items-center gap-1">
+    <header className="relative z-40 flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-border-soft bg-canvas px-2 py-1 shadow-panel lg:px-3">
+      <div className="flex min-w-0 shrink-0 items-center gap-1">
         <WorkspaceMenu showAdmin={showAdmin} />
         <div className="flex items-center gap-2">
           <Logo inverted={theme === "dim"} />
@@ -99,78 +61,7 @@ export function AccountBar({
         </div>
       </div>
 
-      <div className="col-span-3 row-start-2 min-w-0 min-[480px]:col-start-2 min-[480px]:col-span-1 min-[480px]:row-start-1 lg:col-auto lg:row-auto">
-        <InstrumentMarketStatus
-          instrument={instrument}
-          marketDataMode={marketDataMode}
-          wsStatus={wsStatus}
-          clock={clock || "--:--:--"}
-          onOpenInstrumentSwitcher={onOpenInstrumentSwitcher}
-        />
-      </div>
-
-      <div className="col-span-3 row-start-3 grid w-full min-w-0 grid-cols-[repeat(3,minmax(0,1fr))_auto] items-center gap-1.5 border-t border-border-soft bg-panel px-2 py-1.5 md:row-start-2 lg:col-auto lg:row-auto lg:w-auto lg:flex-none lg:gap-1.5 lg:border-0 lg:bg-transparent lg:p-0 mt-1 lg:m-0 rounded-lg">
-        <Metric label="BALANCE" value={fmtUsd(account?.balance)} className={metricCardClass} />
-        <Metric label="EQUITY" value={fmtUsd(account?.equity)} className={metricCardClass} />
-        <Metric
-          label="P/L"
-          value={`${floating >= 0 ? "+" : ""}${fmtNum(floating, 2)}`}
-          valueClass={floatingUp ? "text-up" : "text-down"}
-          className={metricCardClass}
-          title="Open-position net P/L includes commission and swap. Equity uses gross unrealized P/L because opening commission is already debited from balance."
-        />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="Show more account metrics"
-              title="More account metrics"
-              className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-canvas text-text-muted transition-colors hover:bg-panel-2 hover:text-text focus-visible:outline-2 focus-visible:outline-brand lg:bg-panel"
-            >
-              <Ellipsis size={18} strokeWidth={2} aria-hidden />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-72 p-3 text-xs">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <DropdownMenuLabel className="px-0 py-0 text-(length:--term-text-2xs) uppercase tracking-wide text-text-faint">
-                  Account details
-                </DropdownMenuLabel>
-                <p className="mt-1 text-sm font-semibold text-text">Additional metrics</p>
-              </div>
-              <span className="rounded-md bg-panel px-2 py-1 text-(length:--term-text-2xs) font-semibold tabular-nums text-text-muted">
-                #{account?.accountNo ?? "—"}
-              </span>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <Metric label="FREE" value={fmtUsd(account?.free)} className="rounded-lg bg-panel px-2.5 py-2" />
-              <Metric
-                label="MARGIN"
-                value={fmtUsd(account?.margin)}
-                valueClass={marginTight ? "text-down" : ""}
-                className="rounded-lg bg-panel px-2.5 py-2"
-              />
-              <Metric
-                label="MARGIN LEVEL"
-                value={account?.marginLevel != null ? `${fmtNum(account.marginLevel, 2)}%` : "—"}
-                valueClass={account?.marginLevel == null ? "text-text-faint" : marginTight ? "text-down" : ""}
-                className="rounded-lg bg-panel px-2.5 py-2"
-              />
-              <Metric
-                label="CREDIT"
-                value={fmtUsd(account?.credit)}
-                title="Outstanding repayable advance, already included in balance."
-                className="rounded-lg bg-panel px-2.5 py-2"
-              />
-            </div>
-            <p className="mt-3 text-(length:--term-text-2xs) leading-relaxed text-text-muted">
-              Balance, equity and P/L remain visible for quick decisions.
-            </p>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-
-      <div className="col-start-3 row-start-1 ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5 lg:col-auto lg:row-auto lg:ml-auto">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
         <TradeSearchButton className="bg-panel" size="md" />
         <TerminalNotifications />
         <span className="hidden sm:block">
@@ -279,27 +170,6 @@ export function AccountBar({
   );
 }
 
-function Metric({
-  label,
-  value,
-  title,
-  valueClass = "",
-  className = "",
-}: {
-  label: string;
-  value: string;
-  title?: string;
-  valueClass?: string;
-  className?: string;
-}) {
-  return (
-    <div title={title} className={`flex flex-col justify-center gap-0 shrink-0 leading-tight ${className}`}>
-      <span className="mb-0.5 text-[9px] font-medium uppercase leading-none tracking-wide text-text-faint">{label}</span>
-      <span className={`truncate text-[11px] font-semibold leading-none tnum sm:text-xs ${valueClass}`}>{value}</span>
-    </div>
-  );
-}
-
 function WorkspaceMenu({ showAdmin }: { showAdmin: boolean }) {
   return (
     <div className="hidden md:block xl:hidden">
@@ -324,13 +194,6 @@ function WorkspaceMenu({ showAdmin }: { showAdmin: boolean }) {
     </div>
   );
 }
-
-function fmtUsd(v: number | null | undefined): string {
-  if (v == null || !isFinite(v)) return "—";
-  return v.toLocaleString(getFormatLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-const metricCardClass = "glass-stat-surface h-10 min-w-0 shrink-0 rounded-lg bg-canvas px-2 py-1 lg:bg-panel-2";
 
 // ── Dropdown menu helpers (Radix items with the terminal look) ───────────────
 

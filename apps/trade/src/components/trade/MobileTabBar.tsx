@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeftRight, CandlestickChart, User } from "lucide-react";
+import { ArrowLeftRight, CandlestickChart, LayoutDashboard, User } from "lucide-react";
 import { useForexStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,7 @@ const LAST_SYMBOL_KEY = "blckforest:last-symbol";
 const OPEN_ORDER_KEY = "blckforest:open-order";
 /** Dashboard listens for this to raise the order sheet while on the chart. */
 export const OPEN_ORDER_EVENT = "blckforest:open-order";
+export const OPEN_OVERVIEW_EVENT = "blckforest:open-overview";
 
 /** Remember the last-traded symbol so the Trade tab can return to it from
  *  surfaces where the live store has no symbol yet (fresh /account load). */
@@ -76,6 +77,10 @@ function MobileTabBarInner() {
     router.push(tradeHref);
   };
 
+  const openOverview = () => {
+    window.dispatchEvent(new CustomEvent(OPEN_OVERVIEW_EVENT));
+  };
+
   const navItems = [
     { href: "/markets", label: "Markets", Icon: CandlestickChart, active: pathname === "/markets" },
     { href: "/account", label: "Account", Icon: User, active: onAccount },
@@ -102,7 +107,7 @@ function MobileTabBarInner() {
       aria-label="Primary"
       className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-40 rounded-3xl border border-border bg-canvas shadow-panel md:hidden"
     >
-      <ul className="grid grid-cols-3">
+      <ul className={cn("grid", onTrade ? "grid-cols-4" : "grid-cols-3")}>
         {navLink(navItems[0])}
         {/* Center Trade action — the in-flow middle button. Same job
             and brand styling as the web FAB (brand fill + arrow glyph), sized
@@ -122,16 +127,29 @@ function MobileTabBarInner() {
             Trade
           </button>
         </li>
+        {onTrade && (
+          <li className="px-1">
+            <button
+              type="button"
+              onClick={openOverview}
+              aria-label="Open market and account overview"
+              aria-haspopup="dialog"
+              className="flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-3xl px-1 text-(length:--term-text-2xs) font-medium text-text-muted transition-all duration-150 hover:text-text active:scale-95 focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <LayoutDashboard size={13} strokeWidth={2} aria-hidden />
+              Overview
+            </button>
+          </li>
+        )}
         {navLink(navItems[1])}
       </ul>
     </nav>
   );
 }
 
-/** Phone bottom navigation (<md): Markets, Trade (center action), Account.
- *  Trade opens the order ticket like the web FAB rather than linking to a
- *  route. Tablet and desktop keep their inline navigation. Fixed above the
- *  safe area; pages add matching bottom padding so content is never covered. */
+/** Phone bottom navigation (<md): Markets, Trade, Overview, Account on the
+ *  terminal; other surfaces keep the three primary destinations. Fixed above
+ *  the safe area; pages add matching bottom padding so content is never covered. */
 export function MobileTabBar() {
   return (
     <Suspense fallback={null}>

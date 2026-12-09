@@ -65,6 +65,18 @@ test("rolling 24-hour change uses a seeded provider candle baseline immediately"
   assert.equal(tracker.seed("ETHUSD", candles.slice(-60)), false);
 });
 
+test("rolling 24-hour change accepts a five-minute provider baseline", () => {
+  const tracker = new RollingChangeTracker();
+  const now = 1_800_000_000_000;
+  const candles: Candle[] = Array.from({ length: 305 }, (_, index) => {
+    const time = Math.floor((now - (305 - index) * 5 * 60_000) / 1_000);
+    return { time, open: 100, high: 100, low: 100, close: 100, volume: 1 };
+  });
+
+  assert.equal(tracker.seed("BTCUSD", candles), true);
+  assert.equal(tracker.update("BTCUSD", 110, now), 10);
+});
+
 test("Finnhub daily percent change can seed a previous-close reference", () => {
   assert.equal(previousCloseFromFinnhubQuote(110, 100, 10), 100);
   assert.ok(Math.abs((previousCloseFromFinnhubQuote(110, null, 10) ?? 0) - 100) < 1e-10);

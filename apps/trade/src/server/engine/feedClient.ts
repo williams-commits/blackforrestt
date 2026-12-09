@@ -41,8 +41,11 @@ const MAX_SNAPSHOT_AGE_MS = 5 * 60_000;
 const MAX_SNAPSHOT_FUTURE_SKEW_MS = 5_000;
 const CHANGE_PERIOD_MS = 24 * 60 * 60_000;
 const CHANGE_SAMPLE_INTERVAL_MS = 60_000;
-const CHANGE_BASELINE_TOLERANCE_MS = 2 * CHANGE_SAMPLE_INTERVAL_MS;
-const CHANGE_HISTORY_CANDLE_COUNT = 1_445;
+const CHANGE_BASELINE_TOLERANCE_MS = 6 * CHANGE_SAMPLE_INTERVAL_MS;
+const CHANGE_HISTORY_CANDLE_PLANS = [
+  { interval: "1m", count: 1_445 },
+  { interval: "5m", count: 305 },
+] as const;
 const CHANGE_HISTORY_RETRY_MS = 5 * 60_000;
 
 export function snapshotQuoteSymbolsFor(symbols: readonly string[]): string[] {
@@ -669,22 +672,26 @@ export class FeedClient {
         this.changeHistoryAttemptedAt.set(symbol, now);
 
         try {
-          const candles = await fetchCandles(symbol, "1m", CHANGE_HISTORY_CANDLE_COUNT);
-          if (!candles?.length) continue;
-          if (!this.rollingChange.seed(symbol, candles)) continue;
-          this.changeHistorySeeded.add(symbol);
+          for (const plan of CHANGE_HISTORY_CANDLE_PLANS) {
+            const candles = await fetchCandles(symbol, plan.interval, plan.count);
+            if (!candles?.length || !this.rollingChange.seed(symbol, candles)) continue;
+            this.changeHistorySeeded.add(symbol);
 
-          const latestQuote = freshestCandleQuote(candles, Date.now());
-          if (!latestQuote) continue;
-          const changePct = this.rollingChange.update(symbol, latestQuote.price, latestQuote.timestamp);
-          if (changePct == null) continue;
-          this.onPrice(symbol, latestQuote.price, undefined, latestQuote.timestamp, {
-            provider: "finnhub",
-            source: "rest_candle",
-            fetchedAt: Date.now(),
-            fallbackUsed: true,
-            changePct,
-          });
+            const latestQuote = freshestCandleQuote(candles, Date.now());
+            if (latestQuote) {
+              const changePct = this.rollingChange.update(symbol, latestQuote.price, latestQuote.timestamp);
+              if (changePct != null) {
+                this.onPrice(symbol, latestQuote.price, undefined, latestQuote.timestamp, {
+                  provider: "finnhub",
+                  source: "rest_candle",
+                  fetchedAt: Date.now(),
+                  fallbackUsed: true,
+                  changePct,
+                });
+              }
+            }
+            break;
+          }
         } catch (error) {
           console.warn(
             `📊 Unable to seed 24-hour change history for ${symbol}:`,

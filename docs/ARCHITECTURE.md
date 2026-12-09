@@ -134,9 +134,10 @@ The protected Trade service-health endpoint includes provider, cache, request,
 and per-symbol freshness diagnostics.
 
 In Finnhub mode, `FINNHUB_CANDLE_MODE=auto` enables best-effort REST candle
-snapshots and seeds rolling 24-hour percentage changes from up to 1,445
-one-minute candles for non-stock instruments; if candle history is unavailable,
-the percentage remains unknown until a valid rolling baseline is established.
+snapshots and seeds rolling 24-hour percentage changes from one-minute candles,
+falling back to five-minute candles for approved non-stock instruments when
+needed. If candle history is unavailable, the percentage remains unknown until
+a valid rolling baseline is established.
 Provider failures leave the last quote stale rather than substituting another
 asset's price. The Finnhub free-plan feed is limited to 50
 symbols: Trade subscribes only to the separate, admin-managed `Instrument`

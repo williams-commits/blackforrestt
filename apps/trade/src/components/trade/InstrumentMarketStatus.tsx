@@ -20,9 +20,9 @@ import {
 type TrafficState = "live" | "stale" | "offline";
 
 const TRAFFIC_COLORS: Record<TrafficState, string> = {
-  live: "bg-up",
-  stale: "bg-(--term-warning-fg)",
-  offline: "bg-down",
+  live: "bg-[linear-gradient(145deg,color-mix(in_srgb,var(--term-success-fg)_78%,white)_0%,var(--term-success-fg)_55%,color-mix(in_srgb,var(--term-success-fg)_72%,black)_100%)] shadow-[0_0_7px_color-mix(in_srgb,var(--term-success-fg)_60%,transparent),inset_0_1px_1px_rgba(255,255,255,.38)] ring-1 ring-(--term-success-fg)/30",
+  stale: "bg-[linear-gradient(145deg,color-mix(in_srgb,var(--term-warning-fg)_78%,white)_0%,var(--term-warning-fg)_55%,color-mix(in_srgb,var(--term-warning-fg)_72%,black)_100%)] shadow-[0_0_7px_color-mix(in_srgb,var(--term-warning-fg)_55%,transparent),inset_0_1px_1px_rgba(255,255,255,.38)] ring-1 ring-(--term-warning-fg)/30",
+  offline: "bg-[linear-gradient(145deg,color-mix(in_srgb,var(--term-danger-fg)_78%,white)_0%,var(--term-danger-fg)_55%,color-mix(in_srgb,var(--term-danger-fg)_72%,black)_100%)] shadow-[0_0_7px_color-mix(in_srgb,var(--term-danger-fg)_55%,transparent),inset_0_1px_1px_rgba(255,255,255,.38)] ring-1 ring-(--term-danger-fg)/30",
 };
 
 const TRAFFIC_TEXT_COLORS: Record<TrafficState, string> = {
@@ -112,7 +112,7 @@ export function InstrumentMarketStatus({
   const connected = wsStatus === "open";
   const stale = status === "STALE" || status === "DELAYED" || status === "UNKNOWN";
   const statusLabel = sessionClosed || status === "MARKET_CLOSED"
-    ? "Market closed"
+    ? "Closed"
     : status === "FRESH"
       ? "Live"
       : status === "DELAYED"
@@ -176,6 +176,7 @@ export function InstrumentMarketStatus({
             <span className={cn("max-w-32 truncate text-[10px] font-medium", TRAFFIC_TEXT_COLORS[state])}>
               {statusLabel}
             </span>
+            <span className="truncate text-[10px] shrink-0 text-text-faint">{quoteLabel}</span>
             <ChevronDown size={12} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
           </span>
         </button>
@@ -286,8 +287,8 @@ export function InstrumentMarketStatus({
           >
             <InstrumentIcon symbol={instrument.symbol} size={16} className="shrink-0" />
             <span className="truncate text-xs font-semibold text-text">{instrument.symbol}</span>
-            <span className={cn("size-1.5 shrink-0 rounded-full", marketHours.isOpen ? "bg-up" : "bg-text-faint")} aria-hidden />
-            <span className="text-(length:--term-text-2xs) text-text-faint">{marketHours.isOpen ? "Open" : "Closed"}</span>
+            {/* <span className={cn("size-1.5 shrink-0 rounded-full", marketHours.isOpen ? "bg-up" : "bg-text-faint")} aria-hidden /> */}
+            {/* <span className="text-(length:--term-text-2xs) text-text-faint">{marketHours.isOpen ? "Open" : "Closed"}</span> */}
             <time className="text-(length:--term-text-2xs) tabular-nums text-text-faint">{clock}</time>
             <ChevronDown size={12} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
           </button>
@@ -295,10 +296,10 @@ export function InstrumentMarketStatus({
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
           <div className="hidden min-w-0 items-center gap-3 text-(length:--term-text-2xs) tabular-nums text-text-muted xl:flex">
-            <span className="shrink-0 text-text-faint">Quote · {quoteLabel}</span>
+            {/* <span className="shrink-0 text-text-faint">{quoteLabel}</span> */}
             <span className="shrink-0">Bid {instrument.bid > 0 ? fmtPrice(instrument.bid, instrument.digits) : "—"}</span>
             <span className="shrink-0">Ask {instrument.ask > 0 ? fmtPrice(instrument.ask, instrument.digits) : "—"}</span>
-            <span className="shrink-0 text-text-faint">{source}</span>
+            {/* <span className="shrink-0 text-text-faint">{source}</span> */}
           </div>
           <AccountMetrics />
         </div>

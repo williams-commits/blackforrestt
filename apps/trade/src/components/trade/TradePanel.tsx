@@ -616,8 +616,8 @@ export function TradePanel({
               armed === "SELL" ? "ring-2 ring-down" : "hover:bg-down/15"
             }`}
           >
-            <span className="text-(length:--term-text-2xs) font-semibold uppercase text-down tracking-wide">Sell · Bid{armed === "SELL" ? " · armed" : ""}</span>
-            <span className="text-lg font-bold leading-tight tabular-nums text-down">
+            <span className="text-[9px] font-semibold uppercase text-down tracking-wide">Sell · Bid{armed === "SELL" ? " · armed" : ""}</span>
+            <span className="text-sm font-bold leading-tight tabular-nums text-down">
               {quotePriceAvailable ? fmtPrice(bid, instrument.digits) : "—"}
             </span>
           </button>
@@ -631,13 +631,13 @@ export function TradePanel({
               armed === "BUY" ? "ring-2 ring-up" : "hover:bg-up/15"
             }`}
           >
-            <span className="text-(length:--term-text-2xs) font-semibold uppercase text-up tracking-wide">Buy · Ask{armed === "BUY" ? " · armed" : ""}</span>
-            <span className="text-lg font-bold leading-tight tabular-nums text-up">
+            <span className="text-[9px] font-semibold uppercase text-up tracking-wide">Buy · Ask{armed === "BUY" ? " · armed" : ""}</span>
+            <span className="text-sm font-bold leading-tight tabular-nums text-up">
               {quotePriceAvailable ? fmtPrice(ask, instrument.digits) : "—"}
             </span>
           </button>
         </div>
-        <div className="mt-2 flex items-center justify-center gap-3 text-(length:--term-text-2xs) text-text-faint">
+        <div className="mt-2 flex items-center justify-center gap-3 text-[9px] text-text-faint">
           <span>Spread <span className="tnum text-text-muted font-medium">{quotePriceAvailable ? fmtPrice(spread, instrument.digits) : "—"}</span></span>
           <span className="w-px h-3 bg-panel-3" />
           <span>Pip <span className="tnum text-text-muted font-medium">{instrument.pipSize}</span></span>
@@ -1028,7 +1028,7 @@ export function TradePanel({
         <div className="grid grid-cols-2 gap-2.5">
           <Button variant="sell" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel="Submitting" onClick={() => submit("SELL")} className={`h-14 w-full min-w-0 rounded-lg px-2 ${armed === "SELL" ? "ring-2 ring-down ring-offset-2 ring-offset-canvas" : ""}`}>
             <span className="flex flex-col items-center gap-0.5 leading-tight">
-              <span className="flex items-center gap-1 text-sm font-bold uppercase tracking-wide">
+              <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide">
                 <ArrowDownRight size={14} strokeWidth={2.25} aria-hidden />
                 Sell · Bid
               </span>
@@ -1037,7 +1037,7 @@ export function TradePanel({
           </Button>
           <Button variant="buy" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel="Submitting" onClick={() => submit("BUY")} className={`h-14 w-full min-w-0 rounded-lg px-2 ${armed === "BUY" ? "ring-2 ring-up ring-offset-2 ring-offset-canvas" : ""}`}>
             <span className="flex flex-col items-center gap-0.5 leading-tight">
-              <span className="flex items-center gap-1 text-sm font-bold uppercase tracking-wide">
+              <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide">
                 <ArrowUpRight size={14} strokeWidth={2.25} aria-hidden />
                 Buy · Ask
               </span>

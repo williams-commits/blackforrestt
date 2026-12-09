@@ -15,7 +15,14 @@ import { TradingSideWorkspace } from "./TradingSideWorkspace";
 import { PositionsTable } from "./PositionsTable";
 import { InstrumentSelector } from "./InstrumentSelector";
 import { InstrumentSwitcherSheet } from "./InstrumentSwitcherSheet";
-import { MobileTabBar, OPEN_ORDER_EVENT, OPEN_OVERVIEW_EVENT, consumeOpenOrderFlag, rememberMobileSymbol } from "./MobileTabBar";
+import {
+  MobileTabBar,
+  OPEN_ORDER_EVENT,
+  OPEN_OVERVIEW_EVENT,
+  consumeOpenOrderFlag,
+  consumeOpenOverviewFlag,
+  rememberMobileSymbol,
+} from "./MobileTabBar";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { WalletAddressEntry } from "@/server/userSettings";
 
@@ -161,6 +168,7 @@ export function Dashboard({
   }, [openTrade]);
 
   useEffect(() => {
+    if (consumeOpenOverviewFlag()) setOverviewOpen(true);
     const onOpenOverview = () => setOverviewOpen(true);
     window.addEventListener(OPEN_OVERVIEW_EVENT, onOpenOverview);
     return () => window.removeEventListener(OPEN_OVERVIEW_EVENT, onOpenOverview);

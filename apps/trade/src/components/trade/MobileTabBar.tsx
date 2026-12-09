@@ -11,6 +11,7 @@ const LAST_SYMBOL_KEY = "blckforest:last-symbol";
 /** Set by the center Trade action off-terminal: the terminal opens the order
  *  sheet on mount so one tap anywhere reaches the ticket. */
 const OPEN_ORDER_KEY = "blckforest:open-order";
+const OPEN_OVERVIEW_KEY = "blckforest:open-overview";
 /** Dashboard listens for this to raise the order sheet while on the chart. */
 export const OPEN_ORDER_EVENT = "blckforest:open-order";
 export const OPEN_OVERVIEW_EVENT = "blckforest:open-overview";
@@ -38,6 +39,17 @@ export function consumeOpenOrderFlag(): boolean {
   try {
     const flag = sessionStorage.getItem(OPEN_ORDER_KEY) === "1";
     if (flag) sessionStorage.removeItem(OPEN_ORDER_KEY);
+    return flag;
+  } catch {
+    return false;
+  }
+}
+
+/** Consume the navigate-and-open flag when the terminal mounts from another tab. */
+export function consumeOpenOverviewFlag(): boolean {
+  try {
+    const flag = sessionStorage.getItem(OPEN_OVERVIEW_KEY) === "1";
+    if (flag) sessionStorage.removeItem(OPEN_OVERVIEW_KEY);
     return flag;
   } catch {
     return false;
@@ -78,7 +90,16 @@ function MobileTabBarInner() {
   };
 
   const openOverview = () => {
-    window.dispatchEvent(new CustomEvent(OPEN_OVERVIEW_EVENT));
+    if (onTrade) {
+      window.dispatchEvent(new CustomEvent(OPEN_OVERVIEW_EVENT));
+      return;
+    }
+    try {
+      sessionStorage.setItem(OPEN_OVERVIEW_KEY, "1");
+    } catch {
+      /* storage unavailable — navigation still opens the terminal */
+    }
+    router.push(tradeHref);
   };
 
   const navItems = [
@@ -107,7 +128,7 @@ function MobileTabBarInner() {
       aria-label="Primary"
       className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-40 rounded-3xl border border-border bg-canvas shadow-panel md:hidden"
     >
-      <ul className={cn("grid", onTrade ? "grid-cols-4" : "grid-cols-3")}>
+      <ul className="grid grid-cols-4">
         {navLink(navItems[0])}
         {/* Center Trade action — the in-flow middle button. Same job
             and brand styling as the web FAB (brand fill + arrow glyph), sized
@@ -127,29 +148,26 @@ function MobileTabBarInner() {
             Trade
           </button>
         </li>
-        {onTrade && (
-          <li className="px-1">
-            <button
-              type="button"
-              onClick={openOverview}
-              aria-label="Open market and account overview"
-              aria-haspopup="dialog"
-              className="flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-3xl px-1 text-(length:--term-text-2xs) font-medium text-text-muted transition-all duration-150 hover:text-text active:scale-95 focus-visible:outline-2 focus-visible:outline-brand"
-            >
-              <LayoutDashboard size={13} strokeWidth={2} aria-hidden />
-              Overview
-            </button>
-          </li>
-        )}
+        <li className="px-1">
+          <button
+            type="button"
+            onClick={openOverview}
+            aria-label="Open market and account overview"
+            aria-haspopup="dialog"
+            className="flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-3xl px-1 text-(length:--term-text-2xs) font-medium text-text-muted transition-all duration-150 hover:text-text active:scale-95 focus-visible:outline-2 focus-visible:outline-brand"
+          >
+            <LayoutDashboard size={13} strokeWidth={2} aria-hidden />
+            Overview
+          </button>
+        </li>
         {navLink(navItems[1])}
       </ul>
     </nav>
   );
 }
 
-/** Phone bottom navigation (<md): Markets, Trade, Overview, Account on the
- *  terminal; other surfaces keep the three primary destinations. Fixed above
- *  the safe area; pages add matching bottom padding so content is never covered. */
+/** Phone bottom navigation (<md): Markets, Trade, Overview, Account. Overview
+ *  opens in place on the terminal and routes there from other mobile surfaces. */
 export function MobileTabBar() {
   return (
     <Suspense fallback={null}>

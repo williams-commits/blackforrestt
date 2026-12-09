@@ -113,11 +113,11 @@ export function TerminalNotifications() {
         <button
           type="button"
           aria-label={`Notifications${unread > 0 ? `, ${unread} unread` : ""}`}
-          className="relative flex size-10 items-center justify-center rounded-lg bg-panel text-text-muted transition-colors hover:bg-panel-2 hover:text-text focus-visible:outline-2 focus-visible:outline-brand"
+          className="relative flex size-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-panel-2 hover:text-text focus-visible:outline-2 focus-visible:outline-brand"
         >
           <Bell size={15} strokeWidth={2} aria-hidden />
           {unread > 0 && (
-            <Badge className="absolute -right-1 -top-1 h-4 min-w-4 px-1 text-[9px] font-bold leading-none">
+            <Badge className="absolute -right-0.5 -top-0.5 h-3.5 min-w-3.5 border border-canvas px-0.5 text-[8px] font-semibold leading-none">
               {unread > 99 ? "99+" : unread}
             </Badge>
           )}

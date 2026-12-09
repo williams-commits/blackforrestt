@@ -112,9 +112,9 @@ export function InstrumentMarketStatus({
   const connected = wsStatus === "open";
   const stale = status === "STALE" || status === "DELAYED" || status === "UNKNOWN";
   const statusLabel = sessionClosed || status === "MARKET_CLOSED"
-    ? "Market closed · last price"
+    ? "Market closed"
     : status === "FRESH"
-      ? "Current"
+      ? "Live"
       : status === "DELAYED"
         ? "Delayed"
         : status === "STALE"
@@ -168,15 +168,13 @@ export function InstrumentMarketStatus({
           type="button"
           aria-label={`Market status: ${statusLabel}`}
           title={`Market status: ${statusLabel}`}
-          className="group flex h-10 min-w-0 shrink-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand"
+          className="group flex h-8 min-w-0 shrink-0 items-center rounded-md px-1.5 transition-colors hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-brand"
         >
-          <span className="flex h-10 min-w-0 items-center gap-1.5 rounded-lg bg-panel-2 px-2 transition-colors group-hover:bg-panel group-focus-visible:bg-panel">
+          <span className="flex min-w-0 items-center gap-1.5">
             <TrafficLights state={state} />
-            <span className="flex min-w-0 flex-col text-left leading-tight">
-              <span className="text-[9px] font-semibold uppercase tracking-wide text-text-faint">Market</span>
-              <span className={cn("max-w-28 truncate text-[10px] font-medium", TRAFFIC_TEXT_COLORS[state])}>
-                {statusLabel}
-              </span>
+            <span className="text-[9px] font-semibold uppercase tracking-wide text-text-faint">Market</span>
+            <span className={cn("max-w-32 truncate text-[10px] font-medium", TRAFFIC_TEXT_COLORS[state])}>
+              {statusLabel}
             </span>
             <ChevronDown size={12} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
           </span>
@@ -248,7 +246,7 @@ export function InstrumentMarketStatus({
           >
             <InstrumentIcon symbol={instrument.symbol} size={22} className="shrink-0" />
             <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-text">{instrument.symbol}</span>
+              <span className="block truncate text-[11px] font-semibold text-text">{instrument.symbol}</span>
               <span className="flex items-center gap-1.5 text-(length:--term-text-2xs) text-text-faint">
                 <span className={cn("size-1.5 shrink-0 rounded-full", marketHours.isOpen ? "bg-up" : "bg-text-faint")} aria-hidden />
                 <span>{marketHours.isOpen ? "Session" : "Closed"}</span>
@@ -277,38 +275,32 @@ export function InstrumentMarketStatus({
 
   if (placement === "footer") {
     return (
-      <footer className="hidden min-h-18 shrink-0 items-center justify-between gap-4 border-t border-border-soft bg-canvas px-3 py-2 md:flex">
-        <div className="flex min-w-0 items-center gap-3">
+      <footer className="hidden h-10 shrink-0 items-center gap-3 border-t border-border-soft bg-canvas px-3 md:flex">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={onOpenInstrumentSwitcher ?? switchInstrument}
             aria-label={`Switch instrument, ${instrument.symbol}`}
             aria-haspopup="dialog"
-            className="group flex min-w-0 items-center gap-2 rounded-lg bg-panel-2 px-3 py-2 text-left transition-colors hover:bg-panel-3 focus-visible:outline-2 focus-visible:outline-brand"
+            className="group flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 text-left transition-colors hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-brand"
           >
-            <InstrumentIcon symbol={instrument.symbol} size={20} className="shrink-0" />
-            <span className="min-w-0">
-              <span className="block truncate text-xs font-semibold text-text">{instrument.symbol}</span>
-              <span className="flex items-center gap-1.5 text-(length:--term-text-2xs) text-text-faint">
-                <span className={cn("size-1.5 shrink-0 rounded-full", marketHours.isOpen ? "bg-up" : "bg-text-faint")} aria-hidden />
-                <span>{marketHours.isOpen ? "Session" : "Closed"}</span>
-                <time className="tabular-nums">{clock}</time>
-              </span>
-            </span>
-            <ChevronDown size={13} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
+            <InstrumentIcon symbol={instrument.symbol} size={16} className="shrink-0" />
+            <span className="truncate text-xs font-semibold text-text">{instrument.symbol}</span>
+            <span className={cn("size-1.5 shrink-0 rounded-full", marketHours.isOpen ? "bg-up" : "bg-text-faint")} aria-hidden />
+            <span className="text-(length:--term-text-2xs) text-text-faint">{marketHours.isOpen ? "Open" : "Closed"}</span>
+            <time className="text-(length:--term-text-2xs) tabular-nums text-text-faint">{clock}</time>
+            <ChevronDown size={12} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
           </button>
-          <div className="flex min-w-0 items-center gap-2">
-            {marketStatusMenu}
-            <span className="hidden truncate text-(length:--term-text-2xs) text-text-faint xl:block">{source}</span>
-          </div>
+          {marketStatusMenu}
         </div>
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
-          <AccountMetrics />
+        <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
           <div className="hidden min-w-0 items-center gap-3 text-(length:--term-text-2xs) tabular-nums text-text-muted xl:flex">
             <span className="shrink-0 text-text-faint">Quote · {quoteLabel}</span>
             <span className="shrink-0">Bid {instrument.bid > 0 ? fmtPrice(instrument.bid, instrument.digits) : "—"}</span>
             <span className="shrink-0">Ask {instrument.ask > 0 ? fmtPrice(instrument.ask, instrument.digits) : "—"}</span>
+            <span className="shrink-0 text-text-faint">{source}</span>
           </div>
+          <AccountMetrics />
         </div>
       </footer>
     );

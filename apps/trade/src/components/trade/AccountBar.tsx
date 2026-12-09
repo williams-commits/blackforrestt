@@ -48,7 +48,7 @@ export function AccountBar({
   const showAdmin = session?.user?.role === "admin";
 
   return (
-    <header className="relative z-40 flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-border-soft bg-canvas px-2 py-1 shadow-panel lg:px-3">
+    <header className="relative z-40 flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-border-soft bg-canvas px-2 py-1 lg:px-3">
       <div className="flex min-w-0 shrink-0 items-center gap-1">
         <WorkspaceMenu showAdmin={showAdmin} />
         <div className="flex items-center gap-2">
@@ -61,34 +61,29 @@ export function AccountBar({
         </div>
       </div>
 
-      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
-        <TradeSearchButton className="bg-panel" size="md" />
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+        <TradeSearchButton className="rounded-md bg-transparent hover:bg-panel-2" size="sm" />
         <TerminalNotifications />
         <span className="hidden sm:block">
-          <ThemeToggle className="size-10 rounded-lg bg-panel" />
+          <ThemeToggle className="rounded-md bg-transparent hover:bg-panel-2" />
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               aria-label="Open account menu"
-              className="flex h-10 items-center gap-2 rounded-lg bg-panel-2 px-1.5 transition-colors duration-150 hover:bg-panel focus-visible:outline-2 focus-visible:outline-brand sm:px-2"
+              className="flex h-9 items-center gap-2 rounded-md px-1.5 transition-colors duration-150 hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-brand sm:px-2"
             >
-              <UserAvatar
-                identity={userIdentity}
-                name={userName}
-                size="md"
-                className="transition-transform duration-150 in-data-[state=open]:scale-105"
-              />
+              <UserAvatar identity={userIdentity} name={userName} size="md" />
               <span className="hidden min-w-0 text-left xl:block">
-                <span className="block max-w-28 truncate text-xs font-semibold leading-tight">{userName}</span>
-                <span className="block text-(length:--term-text-2xs) tnum leading-tight text-text-faint">{account?.accountNo ?? "—"}</span>
+                <span className="block max-w-40 truncate text-xs font-medium leading-tight">{userName}</span>
+                <span className="block text-(length:--term-text-2xs) tabular-nums leading-tight text-text-faint">{account?.accountNo ?? "—"}</span>
               </span>
               <span className="hidden sm:block"><ChevronMenuIcon /></span>
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64 rounded-xl p-0 text-xs shadow-xl sm:w-72">
-            <div className="bg-panel-2/50 px-3 py-2.5 sm:px-4 sm:py-3.5">
+          <DropdownMenuContent align="end" className="w-64 rounded-lg border border-border-soft p-0 text-xs shadow-lg sm:w-72">
+            <div className="px-3 py-2.5 sm:px-4 sm:py-3">
               <div className="flex items-center gap-2.5 sm:gap-3">
                 <UserAvatar identity={userIdentity} name={userName} size="lg" />
                 <div className="min-w-0 flex-1">
@@ -178,7 +173,7 @@ function WorkspaceMenu({ showAdmin }: { showAdmin: boolean }) {
           <button
             type="button"
             aria-label="Open workspace navigation"
-            className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-panel text-text-muted transition-colors hover:bg-panel-2 hover:text-text focus-visible:outline-2 focus-visible:outline-brand"
+            className="flex size-8 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-panel-2 hover:text-text focus-visible:outline-2 focus-visible:outline-brand"
           >
             <Menu size={16} strokeWidth={2} aria-hidden />
           </button>

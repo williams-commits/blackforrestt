@@ -42,10 +42,14 @@ const DOCK_STORAGE_KEY = "blckforest:dock";
 const DOCK_HEIGHT_STORAGE_KEY = "blckforest:dock-height";
 const MOBILE_DOCK_STORAGE_KEY = "blckforest:mobile-dock";
 const MOBILE_DOCK_HEIGHT_STORAGE_KEY = "blckforest:mobile-dock-height";
-const MIN_DOCK_HEIGHT = 144;
-const DEFAULT_DOCK_HEIGHT = 280;
+const MIN_DOCK_HEIGHT = 200;
+const DEFAULT_DOCK_HEIGHT = 224;
+const MAX_DOCK_HEIGHT_RATIO = 0.35;
 const MIN_MOBILE_DOCK_HEIGHT = 144;
 const DEFAULT_MOBILE_DOCK_HEIGHT = 260;
+
+const maxDockHeightForViewport = (height: number) =>
+  Math.max(MIN_DOCK_HEIGHT, Math.floor(height * MAX_DOCK_HEIGHT_RATIO));
 
 /** Responsive trading workspace with a persistent desktop order ticket and a
  *  right-side mobile ticket, sharing one submission controller. */
@@ -110,6 +114,8 @@ export function Dashboard({
   const mobileDockHeightRef = useRef(DEFAULT_MOBILE_DOCK_HEIGHT);
   const dockResizeRef = useRef<{ startY: number; startHeight: number; isPhone: boolean } | null>(null);
   const dockExpanded = isPhone ? mobileDockOpen : dockOpen;
+  const maxDockHeight = maxDockHeightForViewport(viewportHeight);
+  const displayedDockHeight = Math.min(dockHeight, maxDockHeight);
   const mobileDockMaxHeight = Math.max(MIN_MOBILE_DOCK_HEIGHT, Math.floor(viewportHeight * 0.52));
   const displayedMobileDockHeight = Math.min(mobileDockHeight, mobileDockMaxHeight);
 
@@ -183,8 +189,9 @@ export function Dashboard({
     if (storedDock != null) setDockOpen(storedDock !== "collapsed");
     const storedHeight = Number(window.localStorage.getItem(DOCK_HEIGHT_STORAGE_KEY));
     if (Number.isFinite(storedHeight) && storedHeight >= MIN_DOCK_HEIGHT) {
-      dockHeightRef.current = storedHeight;
-      setDockHeight(storedHeight);
+      const restoredHeight = Math.min(storedHeight, maxDockHeightForViewport(window.innerHeight));
+      dockHeightRef.current = restoredHeight;
+      setDockHeight(restoredHeight);
     }
     const storedMobileDock = window.localStorage.getItem(MOBILE_DOCK_STORAGE_KEY);
     if (storedMobileDock != null) setMobileDockOpen(storedMobileDock === "open");
@@ -210,7 +217,7 @@ export function Dashboard({
       setMobileDockHeight(nextHeight);
       return;
     }
-    const maxHeight = Math.max(MIN_DOCK_HEIGHT, Math.floor(window.innerHeight * 0.55));
+    const maxHeight = maxDockHeightForViewport(window.innerHeight);
     const nextHeight = Math.min(maxHeight, Math.max(MIN_DOCK_HEIGHT, drag.startHeight + drag.startY - clientY));
     dockHeightRef.current = nextHeight;
     setDockHeight(nextHeight);
@@ -351,7 +358,7 @@ export function Dashboard({
             : "h-11.5 md:h-10.5",
         )}
         style={{
-          "--dock-height": `${dockHeight}px`,
+          "--dock-height": `${displayedDockHeight}px`,
           "--mobile-dock-height": `${mobileDockHeight}px`,
         } as React.CSSProperties}
       >
@@ -363,14 +370,14 @@ export function Dashboard({
             aria-valuemin={isPhone ? 56 : MIN_DOCK_HEIGHT}
             aria-valuemax={Math.max(
               isPhone ? MIN_MOBILE_DOCK_HEIGHT : MIN_DOCK_HEIGHT,
-              Math.floor(viewportHeight * (isPhone ? 0.52 : 0.55)),
+              isPhone ? Math.floor(viewportHeight * 0.52) : maxDockHeight,
             )}
-            aria-valuenow={isPhone ? displayedMobileDockHeight : dockHeight}
+            aria-valuenow={isPhone ? displayedMobileDockHeight : displayedDockHeight}
             tabIndex={0}
             onPointerDown={(event) => {
               dockResizeRef.current = {
                 startY: event.clientY,
-                startHeight: isPhone ? displayedMobileDockHeight : dockHeight,
+                startHeight: isPhone ? displayedMobileDockHeight : displayedDockHeight,
                 isPhone,
               };
               event.currentTarget.setPointerCapture(event.pointerId);
@@ -393,7 +400,7 @@ export function Dashboard({
                 return;
               }
               setDockHeight((current) => {
-                const maxHeight = Math.max(MIN_DOCK_HEIGHT, Math.floor(window.innerHeight * 0.55));
+                const maxHeight = maxDockHeightForViewport(window.innerHeight);
                 const next = Math.min(maxHeight, Math.max(MIN_DOCK_HEIGHT, current + delta));
                 dockHeightRef.current = next;
                 window.localStorage.setItem(DOCK_HEIGHT_STORAGE_KEY, String(next));

@@ -42,6 +42,8 @@ const MAX_SNAPSHOT_FUTURE_SKEW_MS = 5_000;
 const CHANGE_PERIOD_MS = 24 * 60 * 60_000;
 const CHANGE_SAMPLE_INTERVAL_MS = 60_000;
 const CHANGE_BASELINE_TOLERANCE_MS = 2 * CHANGE_SAMPLE_INTERVAL_MS;
+const CHANGE_HISTORY_CANDLE_COUNT = 1_445;
+const CHANGE_HISTORY_RETRY_MS = 5 * 60_000;
 
 export function snapshotQuoteSymbolsFor(symbols: readonly string[]): string[] {
   return symbols.filter((symbol) => {
@@ -153,6 +155,40 @@ interface PreviousCloseReference {
 export class RollingChangeTracker {
   private readonly samplesBySymbol = new Map<string, PriceSample[]>();
 
+  seed(symbol: string, candles: readonly Candle[]): boolean {
+    const samples = new Map<number, PriceSample>();
+    for (const sample of [
+      ...(this.samplesBySymbol.get(symbol) ?? []),
+      ...candles.map((candle) => ({ timestamp: candle.time * 1_000, price: candle.close })),
+    ]) {
+      if (
+        !Number.isFinite(sample.timestamp) ||
+        sample.timestamp <= 0 ||
+        !Number.isFinite(sample.price) ||
+        sample.price <= 0
+      ) continue;
+
+      const minute = Math.floor(sample.timestamp / CHANGE_SAMPLE_INTERVAL_MS);
+      const current = samples.get(minute);
+      if (!current || sample.timestamp > current.timestamp) samples.set(minute, sample);
+    }
+
+    const merged = [...samples.values()].sort((left, right) => left.timestamp - right.timestamp);
+    const latest = merged.at(-1);
+    if (latest) {
+      const firstRetained = merged.findIndex(
+        (sample) => sample.timestamp >= latest.timestamp - CHANGE_PERIOD_MS - CHANGE_BASELINE_TOLERANCE_MS,
+      );
+      if (firstRetained > 0) merged.splice(0, firstRetained);
+    }
+    this.samplesBySymbol.set(symbol, merged);
+
+    if (!latest) return false;
+    const cutoff = latest.timestamp - CHANGE_PERIOD_MS;
+    const baseline = merged.filter((sample) => sample.timestamp <= cutoff).at(-1);
+    return baseline != null && cutoff - baseline.timestamp <= CHANGE_BASELINE_TOLERANCE_MS;
+  }
+
   update(symbol: string, price: number, timestamp: number): number | null {
     if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(timestamp) || timestamp <= 0) {
       return null;
@@ -240,11 +276,14 @@ export class FeedClient {
   private readonly previousCloseBySymbol = new Map<string, PreviousCloseReference>();
   private readonly symbolHealth = new Map<string, FeedSymbolHealth>();
   private readonly rollingChange = new RollingChangeTracker();
+  private readonly changeHistorySeeded = new Set<string>();
+  private readonly changeHistoryAttemptedAt = new Map<string, number>();
   private snapshotSymbols: string[] = [];
   private snapshotCandleSymbols: string[] = [];
   private snapshotTimer: NodeJS.Timeout | null = null;
   private snapshotQuotePollRunning = false;
   private snapshotCandlePollRunning = false;
+  private changeHistorySeedRunning = false;
   private candleSnapshotsEnabled = true;
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private heartbeatTimeout: NodeJS.Timeout | null = null;
@@ -270,19 +309,23 @@ export class FeedClient {
     }
     requireFinnhubKey();
     this.updateSymbols(symbols);
+    this.candleSnapshotsEnabled = getFinnhubCandleMode() !== "disabled";
+    this.intentionallyClosed = false;
+    if (this.candleSnapshotsEnabled) void this.seedRollingChangeHistory();
     if (this.isStarting || (this.ws && this.ws.readyState <= WebSocket.OPEN)) return;
     if (this.symbols.length === 0) {
       this.connectionState = "STOPPED";
       console.warn("📡 Finnhub allowlist is empty; no external market-data subscriptions are active.");
       return;
     }
-    this.candleSnapshotsEnabled = getFinnhubCandleMode() !== "disabled";
-    this.intentionallyClosed = false;
     this.isStarting = true;
     this.connectionState = "CONNECTING";
     this.connect();
     void this.pollSnapshots();
-    this.snapshotTimer = setInterval(() => void this.pollSnapshots(), SNAPSHOT_INTERVAL_MS);
+    this.snapshotTimer = setInterval(() => {
+      void this.pollSnapshots();
+      if (this.candleSnapshotsEnabled) void this.seedRollingChangeHistory();
+    }, SNAPSHOT_INTERVAL_MS);
   }
 
   updateSymbols(symbols: readonly string[]): void {
@@ -609,6 +652,49 @@ export class FeedClient {
   private async pollSnapshots(): Promise<void> {
     await this.pollSnapshotQuotes();
     await this.pollSnapshotCandles();
+  }
+
+  private async seedRollingChangeHistory(): Promise<void> {
+    if (this.changeHistorySeedRunning || this.intentionallyClosed) return;
+    this.changeHistorySeedRunning = true;
+    try {
+      for (const symbol of this.snapshotCandleSymbols) {
+        if (this.intentionallyClosed) break;
+        if (!this.symbols.includes(symbol)) continue;
+        if (this.changeHistorySeeded.has(symbol)) continue;
+
+        const now = Date.now();
+        const lastAttemptAt = this.changeHistoryAttemptedAt.get(symbol) ?? 0;
+        if (now - lastAttemptAt < CHANGE_HISTORY_RETRY_MS) continue;
+        this.changeHistoryAttemptedAt.set(symbol, now);
+
+        try {
+          const candles = await fetchCandles(symbol, "1m", CHANGE_HISTORY_CANDLE_COUNT);
+          if (!candles?.length) continue;
+          if (!this.rollingChange.seed(symbol, candles)) continue;
+          this.changeHistorySeeded.add(symbol);
+
+          const latestQuote = freshestCandleQuote(candles, Date.now());
+          if (!latestQuote) continue;
+          const changePct = this.rollingChange.update(symbol, latestQuote.price, latestQuote.timestamp);
+          if (changePct == null) continue;
+          this.onPrice(symbol, latestQuote.price, undefined, latestQuote.timestamp, {
+            provider: "finnhub",
+            source: "rest_candle",
+            fetchedAt: Date.now(),
+            fallbackUsed: true,
+            changePct,
+          });
+        } catch (error) {
+          console.warn(
+            `📊 Unable to seed 24-hour change history for ${symbol}:`,
+            error instanceof Error ? error.message : error,
+          );
+        }
+      }
+    } finally {
+      this.changeHistorySeedRunning = false;
+    }
   }
 
   private async pollSnapshotCandles(): Promise<void> {

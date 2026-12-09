@@ -179,7 +179,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
           )}
         </Button>
       )}
-      <div className={`grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 bg-panel-2 px-2 md:flex md:gap-3 md:px-3 md:py-1 mb-0.5 ${collapsed ? "hidden py-0 md:flex" : "gap-y-1.5 py-1.5"}`}>
+      <div className={`grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 bg-panel-2 px-2 md:flex md:gap-3 md:px-3 md:py-1 mb-0.5 ${collapsed ? "hidden py-0 md:flex" : "gap-y-1.5 py-2"}`}>
         <div className="col-start-1 row-start-1 min-w-0 md:flex-none">
           <Tabs
             variant="segmented"

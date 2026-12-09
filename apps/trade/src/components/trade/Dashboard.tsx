@@ -348,7 +348,7 @@ export function Dashboard({
           "min-w-0 shrink-0 bg-panel transition-[height] duration-200",
           dockExpanded
             ? "h-[min(var(--mobile-dock-height),52dvh)] md:min-h-50 md:h-(--dock-height)"
-            : "h-14 md:h-9",
+            : "h-11.5 md:h-10.5",
         )}
         style={{
           "--dock-height": `${dockHeight}px`,

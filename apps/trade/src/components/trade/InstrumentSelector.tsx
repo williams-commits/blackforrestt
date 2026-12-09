@@ -112,26 +112,30 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
   const row = (i: InstrumentView) => {
     const hasPrice = hasUsableMarketPrice(i.marketData);
     const unavailable = isMarketDataUnavailable(i.marketData.data_status);
-    const changePct = i.changePct;
+    const changePct = i.changePct ?? i.marketData.change_pct;
     const hasChange = hasPrice && changePct != null;
     const up = hasChange && changePct >= 0;
     const active = i.symbol === activeSymbol;
     const isFavorite = favorites.includes(i.symbol);
     const nextOpenLabel = formatNextMarketOpen(i.marketHours);
     const marketDataLabel = {
-      FRESH: "Current",
-      DELAYED: "Delayed",
-      STALE: "Stale",
+      FRESH: null,
+      DELAYED: null,
+      STALE: null,
       UNAVAILABLE: "Unavailable",
-      MARKET_CLOSED: "Last market close",
-      UNKNOWN: "Time unknown",
-      SIMULATED: "Simulated",
+      MARKET_CLOSED: "Market closed",
+      UNKNOWN: null,
+      SIMULATED: null,
     }[i.marketData.data_status];
-    const marketStatusTitle = i.marketHours.isOpen
-      ? `${marketDataLabel} market data`
-      : nextOpenLabel
-        ? `Market closed · opens ${nextOpenLabel} · ${marketDataLabel.toLowerCase()} data`
-        : `Market closed · next opening time unavailable · ${marketDataLabel.toLowerCase()} data`;
+    const marketStatusTitle = marketDataLabel == null
+      ? undefined
+      : i.marketData.data_status === "MARKET_CLOSED"
+        ? nextOpenLabel
+          ? `Market closed · opens ${nextOpenLabel}`
+          : "Market closed · next opening time unavailable"
+        : i.marketData.data_status === "UNAVAILABLE"
+          ? "Market data unavailable"
+          : `${marketDataLabel} market data`;
     return (
       <div key={i.symbol} className="group/row">
         <div
@@ -157,18 +161,14 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
                 <div className="text-(length:--term-text-2xs) text-text-faint truncate leading-tight">
                   {i.name}
                 </div>
-                <div
-                  title={marketStatusTitle}
-                  className={`truncate text-(length:--term-text-2xs) font-medium leading-tight ${
-                    i.marketData.data_status === "FRESH"
-                      ? "text-up"
-                      : i.marketData.data_status === "DELAYED" || i.marketData.data_status === "STALE"
-                        ? "text-(--term-warning-fg)"
-                        : "text-text-faint"
-                  }`}
-                >
-                  {marketDataLabel}
-                </div>
+                {marketDataLabel != null && (
+                  <div
+                    title={marketStatusTitle}
+                    className="truncate text-(length:--term-text-2xs) font-medium leading-tight text-text-faint"
+                  >
+                    {marketDataLabel}
+                  </div>
+                )}
               </div>
             </div>
             <div className="flex shrink-0 flex-col items-end leading-tight">

@@ -117,7 +117,7 @@ See `EMAIL_SETUP.md` for provider activation, template previews, branding, and d
 | `MARKET_DATA_MODE` | Yes | One of `simulation`, `finnhub`, `alphavantage`, `tickerlayer`, `sifting`, or `lse`. Controls the live price feed and candle history source. Default: `simulation` (no external feed). |
 | `FINNHUB_API_KEY` | Finnhub mode | **Secret.** Finnhub token used by the live WebSocket and optional REST history. |
 | `ALPHAVANTAGE_API_KEY` | Alpha Vantage mode | **Secret.** Alpha Vantage token used for REST-polling prices and candle history when `MARKET_DATA_MODE=alphavantage`. |
-| `FINNHUB_CANDLE_MODE` | Finnhub mode | `auto` (default): best-effort provider candles, with simulated history when unavailable; `disabled`: always use simulated history; `required`: fail when entitled candles are unavailable. `enabled` is a compatibility alias for `auto`. |
+| `FINNHUB_CANDLE_MODE` | Finnhub mode | `auto` (default): best-effort provider candles and 24-hour change baselines, with simulated history when unavailable; `disabled`: always use simulated history; `required`: fail when entitled candles are unavailable. `enabled` is a compatibility alias for `auto`. |
 | `FINNHUB_CANDLE_CACHE_TTL_SECONDS` | No | Shared/local Finnhub candle cache lifetime. Default: `60`. |
 | `FINNHUB_REST_MIN_INTERVAL_MS` | No | Minimum spacing between Finnhub REST requests across Trade and Web processes when Redis is available. Default: `1100` ms; values are clamped to at least `1000` ms. |
 | `MARKET_DATA_SHARED_TTL_SECONDS` | No | Redis quote-record hash lifetime. Default: `604800` seconds (7 days). |

@@ -729,13 +729,13 @@ export function TradePanel({
               </span>
             ))}
           </div>
-          <p id={volumeHintId} className="text-[10px] leading-relaxed text-text-faint">
+          <p id={volumeHintId} className="text-[9px] leading-relaxed text-text-faint">
             Default {volumeDefaultLabel} lots · step 0.01 below 0.1, 0.1 below 10, then 1
           </p>
           <ChipGroup
             ariaLabel="Quick volume select"
             className="flex gap-1.5 overflow-x-auto pb-1"
-            chipClassName="h-9 min-w-[3.75rem] shrink-0 px-2 text-[11px] tabular-nums"
+            chipClassName="h-7 min-w-[3.75rem] shrink-0 px-2 text-[11px] tabular-nums"
             size="sm"
             value={selectedVolume}
             onChange={updateVolumeFromInput}

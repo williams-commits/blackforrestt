@@ -1,9 +1,9 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { InstrumentView } from "@/lib/types";
+import type { InstrumentView, MarketDataStatus } from "@/lib/types";
 import type { SocketStatus } from "@/lib/ws/client";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { cn } from "@/lib/utils";
@@ -17,24 +17,32 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-type TrafficState = "live" | "stale" | "offline";
+type StatusTone = "live" | "warning" | "closed" | "simulated" | "offline";
 
-const TRAFFIC_COLORS: Record<TrafficState, string> = {
-  live: "bg-[linear-gradient(145deg,color-mix(in_srgb,var(--term-success-fg)_78%,white)_0%,var(--term-success-fg)_55%,color-mix(in_srgb,var(--term-success-fg)_72%,black)_100%)] shadow-[0_0_7px_color-mix(in_srgb,var(--term-success-fg)_60%,transparent),inset_0_1px_1px_rgba(255,255,255,.38)] ring-1 ring-(--term-success-fg)/30",
-  stale: "bg-[linear-gradient(145deg,color-mix(in_srgb,var(--term-warning-fg)_78%,white)_0%,var(--term-warning-fg)_55%,color-mix(in_srgb,var(--term-warning-fg)_72%,black)_100%)] shadow-[0_0_7px_color-mix(in_srgb,var(--term-warning-fg)_55%,transparent),inset_0_1px_1px_rgba(255,255,255,.38)] ring-1 ring-(--term-warning-fg)/30",
-  offline: "bg-[linear-gradient(145deg,color-mix(in_srgb,var(--term-danger-fg)_78%,white)_0%,var(--term-danger-fg)_55%,color-mix(in_srgb,var(--term-danger-fg)_72%,black)_100%)] shadow-[0_0_7px_color-mix(in_srgb,var(--term-danger-fg)_55%,transparent),inset_0_1px_1px_rgba(255,255,255,.38)] ring-1 ring-(--term-danger-fg)/30",
+const STATUS_PRESENTATION: Record<MarketDataStatus, { label: string; tone: StatusTone }> = {
+  FRESH: { label: "Live", tone: "live" },
+  DELAYED: { label: "Delayed", tone: "warning" },
+  STALE: { label: "Stale", tone: "warning" },
+  MARKET_CLOSED: { label: "Closed", tone: "closed" },
+  SIMULATED: { label: "Simulated", tone: "simulated" },
+  UNAVAILABLE: { label: "Unavailable", tone: "offline" },
+  UNKNOWN: { label: "Timestamp unknown", tone: "warning" },
 };
 
-const TRAFFIC_TEXT_COLORS: Record<TrafficState, string> = {
-  live: "text-up",
-  stale: "text-(--term-warning-fg)",
-  offline: "text-down",
+const STATUS_DOT_COLORS: Record<StatusTone, string> = {
+  live: "bg-(--term-success-fg)",
+  warning: "bg-(--term-warning-fg)",
+  closed: "bg-text-faint",
+  simulated: "bg-brand",
+  offline: "bg-(--term-danger-fg)",
 };
 
-const TRAFFIC_SURFACE_COLORS: Record<TrafficState, string> = {
-  live: "bg-(--term-success-bg) text-(--term-success-fg)",
-  stale: "bg-(--term-warning-bg) text-(--term-warning-fg)",
-  offline: "bg-(--term-danger-bg) text-(--term-danger-fg)",
+const STATUS_TEXT_COLORS: Record<StatusTone, string> = {
+  live: "text-(--term-success-fg)",
+  warning: "text-(--term-warning-fg)",
+  closed: "text-text-muted",
+  simulated: "text-brand",
+  offline: "text-(--term-danger-fg)",
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -61,27 +69,20 @@ export function InstrumentMarketStatus({
 }) {
   const router = useRouter();
   const [now, setNow] = useState(() => Date.now());
-  const [clock, setClock] = useState("--:--:--");
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    const updateClock = () => {
-      setClock(new Intl.DateTimeFormat(undefined, {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-        timeZone: marketHoursForSymbol(instrument.symbol).timezone,
-      }).format(new Date()));
-    };
-    updateClock();
-    const timer = window.setInterval(updateClock, 1_000);
-    return () => window.clearInterval(timer);
-  }, [instrument.symbol]);
+  const clockFormatter = useMemo(() => new Intl.DateTimeFormat(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+    timeZone: marketHoursForSymbol(instrument.symbol).timezone,
+  }), [instrument.symbol]);
+  const clock = clockFormatter.format(new Date(now));
 
   const providerTimestamp = instrument.marketData.provider_timestamp;
   const ageMs = providerTimestamp == null
@@ -104,26 +105,11 @@ export function InstrumentMarketStatus({
             : record.data_status;
   const sessionClosed = !marketHours.isOpen;
   const offline = status === "UNAVAILABLE";
-  const state: TrafficState = status === "FRESH"
-    ? "live"
-    : offline
-      ? "offline"
-      : "stale";
+  const presentation = STATUS_PRESENTATION[status];
+  const state = presentation.tone;
   const connected = wsStatus === "open";
   const stale = status === "STALE" || status === "DELAYED" || status === "UNKNOWN";
-  const statusLabel = sessionClosed || status === "MARKET_CLOSED"
-    ? "Closed"
-    : status === "FRESH"
-      ? "Live"
-      : status === "DELAYED"
-        ? "Delayed"
-        : status === "STALE"
-          ? "Stale"
-          : status === "SIMULATED"
-            ? "Simulated"
-            : offline
-              ? "Unavailable"
-              : "Timestamp unknown";
+  const statusLabel = presentation.label;
   const connectionLabel = instrument.marketData.provider === "finnhub"
     ? wsStatus === "open"
       ? "WebSocket connected"
@@ -133,9 +119,12 @@ export function InstrumentMarketStatus({
           ? "WebSocket sign-in required"
           : "WebSocket offline"
     : "Provider status shown by quote";
-  const quoteLabel = ageMs == null
-    ? "Provider timestamp unknown"
-    : `${formatQuoteAge(ageMs)} ago`;
+  const quoteAgeLabel = ageMs == null || status === "UNKNOWN"
+    ? null
+    : ageMs < 1_000
+      ? "Now"
+      : `${formatQuoteAge(ageMs)} ago`;
+  const quoteLabel = quoteAgeLabel ?? "Provider timestamp unknown";
   const sourceName = record.provider ?? marketDataMode;
   const source = SOURCE_LABELS[sourceName] ?? `${sourceName} market data`;
   const statusDescription = status === "FRESH"
@@ -144,7 +133,7 @@ export function InstrumentMarketStatus({
       ? "Price is delayed. Orders may use the last valid quote while the market is open; execution can differ from a fresh quote."
       : status === "STALE"
         ? "Price is stale. Orders may use the last valid quote while the market is open; execution can differ from a fresh quote."
-        : status === "MARKET_CLOSED" || sessionClosed
+        : status === "MARKET_CLOSED"
           ? `Market closed. Showing the last known price; orders resume when ${marketHours.venue} opens.`
           : status === "SIMULATED"
             ? "This price is simulated and is not an external market quote."
@@ -166,40 +155,33 @@ export function InstrumentMarketStatus({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Market status: ${statusLabel}`}
-          title={`Market status: ${statusLabel}`}
+          aria-label={`Market data: ${statusLabel}${quoteAgeLabel ? `, updated ${quoteAgeLabel.toLowerCase()}` : ""}`}
+          title={`Market data: ${statusLabel}${quoteAgeLabel ? `, updated ${quoteAgeLabel.toLowerCase()}` : ""}`}
           className="group flex h-8 min-w-0 shrink-0 items-center rounded-md px-1.5 transition-colors hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-brand"
         >
           <span className="flex min-w-0 items-center gap-1.5">
-            <TrafficLights state={state} />
-            <span className="text-[9px] font-semibold uppercase tracking-wide text-text-faint">Market</span>
-            <span className={cn("max-w-32 truncate text-[10px] font-medium", TRAFFIC_TEXT_COLORS[state])}>
+            <StatusDot tone={state} />
+            <span className={cn("max-w-32 truncate text-[10px] font-medium", STATUS_TEXT_COLORS[state])}>
               {statusLabel}
             </span>
-            <span className="truncate text-[10px] shrink-0 text-text-faint">{quoteLabel}</span>
+            {quoteAgeLabel && (
+              <>
+                <span aria-hidden="true" className="text-text-faint">·</span>
+                <span className="shrink-0 text-[10px] text-text-faint">{quoteAgeLabel}</span>
+              </>
+            )}
             <ChevronDown size={12} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
           </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="terminal-ui w-[min(22rem,calc(100vw-1rem))] p-0 text-xs">
         <div className="p-3">
-          <div className="flex items-start justify-between gap-3 rounded-lg bg-panel p-3">
-            <div className="flex min-w-0 items-start gap-2.5">
-              <TrafficLights state={state} className="mt-1" />
-              <div className="min-w-0">
-                <p className="font-semibold">{statusLabel}</p>
-                <p className="mt-0.5 text-text-muted">{instrument.symbol} · {marketHours.venue}</p>
-              </div>
+          <div className="flex items-center gap-2.5 rounded-lg bg-panel p-3">
+            <StatusDot tone={state} className="size-2" />
+            <div className="min-w-0">
+              <p className={cn("font-semibold", STATUS_TEXT_COLORS[state])}>{statusLabel}</p>
+              <p className="mt-0.5 text-text-muted">{instrument.symbol} · {marketHours.venue}</p>
             </div>
-            <span className={cn("shrink-0 rounded-md px-2 py-1 text-(length:--term-text-2xs) font-semibold uppercase tracking-wide", TRAFFIC_SURFACE_COLORS[state])}>
-              {state}
-            </span>
-          </div>
-
-          <div className="mt-3 grid grid-cols-3 gap-1.5" aria-label="Market status states">
-            <StateChip label="Live" state="live" current={state === "live"} />
-            <StateChip label="Delayed" state="stale" current={state === "stale"} />
-            <StateChip label="Offline" state="offline" current={state === "offline"} />
           </div>
 
           <dl className="mt-3 divide-y divide-border-soft">
@@ -216,8 +198,8 @@ export function InstrumentMarketStatus({
             />
             <DetailRow
               label="Last quote"
-              value={`${statusLabel} · ${quoteLabel}`}
-              valueClass={status === "FRESH" ? "text-up" : offline ? "text-down" : "text-(--term-warning-fg)"}
+              value={quoteAgeLabel ? `${statusLabel} · ${quoteAgeLabel.toLowerCase()}` : statusLabel}
+              valueClass={STATUS_TEXT_COLORS[state]}
             />
             <DetailRow label="Last bid" value={instrument.bid > 0 ? fmtPrice(instrument.bid, instrument.digits) : "—"} />
             <DetailRow label="Last ask" value={instrument.ask > 0 ? fmtPrice(instrument.ask, instrument.digits) : "—"} />
@@ -287,20 +269,16 @@ export function InstrumentMarketStatus({
           >
             <InstrumentIcon symbol={instrument.symbol} size={16} className="shrink-0" />
             <span className="truncate text-xs font-semibold text-text">{instrument.symbol}</span>
-            {/* <span className={cn("size-1.5 shrink-0 rounded-full", marketHours.isOpen ? "bg-up" : "bg-text-faint")} aria-hidden /> */}
-            {/* <span className="text-(length:--term-text-2xs) text-text-faint">{marketHours.isOpen ? "Open" : "Closed"}</span> */}
             <time className="text-(length:--term-text-2xs) tabular-nums text-text-faint">{clock}</time>
             <ChevronDown size={12} strokeWidth={2} aria-hidden className="shrink-0 text-text-faint" />
           </button>
           {marketStatusMenu}
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
-          <div className="hidden min-w-0 items-center gap-3 text-(length:--term-text-2xs) tabular-nums text-text-muted xl:flex">
-            {/* <span className="shrink-0 text-text-faint">{quoteLabel}</span> */}
-            <span className="shrink-0">Bid {instrument.bid > 0 ? fmtPrice(instrument.bid, instrument.digits) : "—"}</span>
-            <span className="shrink-0">Ask {instrument.ask > 0 ? fmtPrice(instrument.ask, instrument.digits) : "—"}</span>
-            {/* <span className="shrink-0 text-text-faint">{source}</span> */}
-          </div>
+          <dl className="hidden min-w-0 items-center gap-3 border-l border-border-soft pl-3 xl:flex">
+            <FooterPrice label="Bid" value={instrument.bid > 0 ? fmtPrice(instrument.bid, instrument.digits) : "—"} />
+            <FooterPrice label="Ask" value={instrument.ask > 0 ? fmtPrice(instrument.ask, instrument.digits) : "—"} />
+          </dl>
           <AccountMetrics />
         </div>
       </footer>
@@ -324,7 +302,7 @@ export function InstrumentMarketStatus({
               <span className="flex items-center gap-1 text-(length:--term-text-2xs) text-text-faint">
                 <span className={cn("size-1.5 shrink-0 rounded-full", marketHours.isOpen ? "bg-up" : "bg-text-faint")} aria-hidden />
                 <span className="hidden min-[360px]:inline">{marketHours.isOpen ? "Session" : "Closed"}</span>
-                <time className="tnum">{clock ?? "--:--:--"}</time>
+                <time className="tnum">{clock}</time>
               </span>
             </span>
             <ChevronDown size={12} strokeWidth={2} aria-hidden className="hidden shrink-0 text-text-faint sm:block" />
@@ -336,32 +314,8 @@ export function InstrumentMarketStatus({
   );
 }
 
-function TrafficLights({ state, className }: { state: TrafficState; className?: string }) {
-  return (
-    <span className={cn("flex shrink-0 items-center gap-1", className)} aria-hidden="true">
-      {(["live", "stale", "offline"] as const).map((light) => (
-        <span
-          key={light}
-          className={cn(
-            "size-2 rounded-full transition-colors",
-            state === light ? TRAFFIC_COLORS[light] : "bg-text-faint/30",
-          )}
-        />
-      ))}
-    </span>
-  );
-}
-
-function StateChip({ label, state, current }: { label: string; state: TrafficState; current: boolean }) {
-  return (
-    <span className={cn(
-      "flex min-w-0 items-center justify-center gap-1.5 rounded-md px-1.5 py-1.5 text-(length:--term-text-2xs)",
-      current ? cn("font-semibold", TRAFFIC_SURFACE_COLORS[state]) : "bg-panel text-text-muted",
-    )}>
-      <span className={cn("size-1.5 shrink-0 rounded-full", TRAFFIC_COLORS[state])} aria-hidden />
-      <span className="truncate">{label}</span>
-    </span>
-  );
+function StatusDot({ tone, className }: { tone: StatusTone; className?: string }) {
+  return <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT_COLORS[tone], className)} />;
 }
 
 function DetailRow({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
@@ -369,6 +323,15 @@ function DetailRow({ label, value, valueClass }: { label: string; value: string;
     <div className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
       <dt className="shrink-0 text-text-faint">{label}</dt>
       <dd className={cn("min-w-0 truncate text-right font-medium text-text", valueClass)}>{value}</dd>
+    </div>
+  );
+}
+
+function FooterPrice({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
+      <dt className="text-[9px] font-medium uppercase tracking-wide text-text-faint">{label}</dt>
+      <dd className="text-[10px] font-medium text-text">{value}</dd>
     </div>
   );
 }

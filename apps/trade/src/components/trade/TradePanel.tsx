@@ -252,7 +252,7 @@ export function TradePanel({
   const volumeMaximum = leverage?.lots.maximumLots ?? LOT_VOLUME_MAX;
   const volumeDefault = leverage ? leverage.lots.defaultLots : LOT_VOLUME_DEFAULT;
   const volumeDefaultValue = volumeDefault ?? LOT_VOLUME_DEFAULT;
-  const volumeDefaultLabel = volumeDefault == null ? "—" : fmtAmount(volumeDefault);
+  // const volumeDefaultLabel = volumeDefault == null ? "—" : fmtAmount(volumeDefault);
   const volumeRangeAvailable = leverage?.lots.available === true;
   const volumeSliderMaximum = Math.max(volumeMinimum, volumeMaximum);
   const volumeMarkers = lotVolumeSliderMarkers(volumeMinimum, volumeSliderMaximum);
@@ -653,7 +653,7 @@ export function TradePanel({
         )}
         <div className="flex items-center justify-between gap-3">
           <label htmlFor={volumeId} className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Volume (lots)</label>
-          <span className="text-[10px] font-medium tabular-nums text-text-faint">
+          <span className="text-[8px] font-medium tabular-nums text-text-faint">
             Range {volumeMinimum}–{volumeMaximum} lots
           </span>
         </div>
@@ -716,7 +716,7 @@ export function TradePanel({
               ).toFixed(2));
             }}
           />
-          <div aria-hidden className="relative mx-2 h-4 text-[10px] font-medium tabular-nums text-text-faint">
+          {/* <div aria-hidden className="relative mx-2 h-4 text-[10px] font-medium tabular-nums text-text-faint">
             {volumeMarkers.map(({ label, position }, index) => (
               <span
                 key={label}
@@ -728,10 +728,10 @@ export function TradePanel({
                 {label}
               </span>
             ))}
-          </div>
-          <p id={volumeHintId} className="text-[9px] leading-relaxed text-text-faint">
+          </div> */}
+          {/* <p id={volumeHintId} className="text-[9px] leading-relaxed text-text-faint">
             Default {volumeDefaultLabel} lots · step 0.01 below 0.1, 0.1 below 10, then 1
-          </p>
+          </p> */}
           <ChipGroup
             ariaLabel="Quick volume select"
             className="flex gap-1.5 overflow-x-auto pb-1"
@@ -748,12 +748,13 @@ export function TradePanel({
       </div>
 
       {/* ── CFD leverage ──────────────────────────────────────────────────── */}
+      {/* Changed pb-4 to pb-0 for future consistent spacing */}
       {type === "CFD" && (
-        <div className="space-y-2 px-4 pb-4" aria-label="Leverage">
+        <div className="space-y-2 px-4 pb-0" aria-label="Leverage">
           <div className="flex items-center justify-between gap-3 rounded-md bg-panel-2/60 px-3 py-2">
             <div>
               <p className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Order leverage</p>
-              <p className="text-(length:--term-text-2xs) text-text-faint">{instrument.symbol} · This order only</p>
+              <p className="text-[9px] text-text-faint">{instrument.symbol} · This order only</p>
             </div>
             {leverageStatus === "ready" && leverage?.enabled && leverage.conversionAvailable && (
               <div className="flex items-center gap-2">
@@ -809,13 +810,13 @@ export function TradePanel({
                   }
                 }}
               />
-              <div className="flex justify-between text-(length:--term-text-2xs) tabular-nums text-text-faint">
+              {/* <div className="flex justify-between text-(length:--term-text-2xs) tabular-nums text-text-faint">
                 {leverageTicks.map((tick) => <span key={tick}>{Number(tick.toFixed(2))}x</span>)}
               </div>
               <div className="flex items-center justify-between gap-3 text-(length:--term-text-2xs) text-text-faint">
                 <span><span className="text-text-muted">Default</span> <strong className="font-semibold tabular-nums text-text">{leverage.default ?? 1}x</strong></span>
                 <span><span className="text-text-muted">Maximum</span> <strong className="font-semibold tabular-nums text-text">{leverageMaximum}x</strong></span>
-              </div>
+              </div> */}
               {leverageError && <Alert tone="err">{leverageError}</Alert>}
             </>
           )}

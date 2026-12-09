@@ -258,7 +258,7 @@ export function InstrumentMarketStatus({
 
   if (placement === "footer") {
     return (
-      <footer className="hidden h-8 shrink-0 items-center gap-3 border-t border-border-soft bg-canvas px-3 md:flex">
+      <footer className="hidden h-10 shrink-0 items-center gap-3 border-t border-border-soft bg-canvas px-3 md:flex">
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"

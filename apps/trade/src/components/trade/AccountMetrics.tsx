@@ -82,6 +82,13 @@ export function AccountMetrics({
           />
           <Metric
             layout="inline"
+            label="Margin level"
+            value={account?.marginLevel != null ? `${fmtNum(account.marginLevel, 2)}%` : "—"}
+            valueClass={account?.marginLevel == null ? "text-text-faint" : marginTight ? "text-down" : ""}
+            className="px-3"
+          />
+          <Metric
+            layout="inline"
             label="P/L"
             value={`${floating >= 0 ? "+" : ""}${fmtNum(floating, 2)}`}
             valueClass={floatingUp ? "text-up" : "text-down"}
@@ -100,9 +107,14 @@ export function AccountMetrics({
         <h2 className="text-xs font-semibold text-text">Account</h2>
         {additionalMetrics}
       </div>
-      <dl className="mt-2 grid grid-cols-3 gap-3 border-y border-border-soft py-2">
+      <dl className="mt-2 grid grid-cols-4 gap-3 border-y border-border-soft py-2">
         <Metric label="Balance" value={fmtUsd(account?.balance)} />
         <Metric label="Equity" value={fmtUsd(account?.equity)} />
+        <Metric
+          label="Margin level"
+          value={account?.marginLevel != null ? `${fmtNum(account.marginLevel, 2)}%` : "—"}
+          valueClass={account?.marginLevel == null ? "text-text-faint" : marginTight ? "text-down" : ""}
+        />
         <Metric
           label="P/L"
           value={`${floating >= 0 ? "+" : ""}${fmtNum(floating, 2)}`}

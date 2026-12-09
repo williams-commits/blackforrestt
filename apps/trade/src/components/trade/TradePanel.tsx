@@ -852,9 +852,9 @@ export function TradePanel({
             <label className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Expiry</label>
             <ChipGroup
               ariaLabel="Strike expiry"
-              className="grid grid-cols-4"
-              chipClassName="w-full"
-              size="md"
+              className="mt-1.5 grid grid-cols-4"
+              chipClassName="w-full h-7 min-w-[3.75rem] shrink-0 px-2 text-[11px] tabular-nums"
+              size="sm"
               value={expiryMinutes}
               onChange={(m) => { setExpiryMinutes(String(m)); clearMessages(); }}
               options={[1, 5, 15, 30].map((m) => ({ value: String(m), label: `${m}m` }))}

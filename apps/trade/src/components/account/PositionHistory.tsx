@@ -182,7 +182,7 @@ export function PositionHistory({ open, closed, instruments, fetchCap }: Props) 
         { label: t("phStatus"), value: <RecordStatusChip tone={r.status === "OPEN" ? "warn" : "muted"}>{r.status === "OPEN" ? t("phOpen") : t("phClosed")}</RecordStatusChip> },
         { label: t("ptColVolume"), value: `${fmtAmount(r.volume)} ${t("phLots")}` },
         { label: t("ptColOpenRate"), value: fmt(r.openRate, r.symbol) },
-        // { label: r.status === "OPEN" ? "Current rate" : "Close rate", value: fmt(r.currentRate, r.symbol) },
+        { label: r.status === "OPEN" ? "Current rate" : "Close rate", value: fmt(r.currentRate, r.symbol) },
         { label: t("ptColSwap"), value: fmtAmount(r.swap) },
         { label: t("ptColCommission"), value: fmtAmount(r.commission + r.tradingCommission) },
         { label: t("phOpened"), value: fmtDateTime(r.openedAt) },

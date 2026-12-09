@@ -11,10 +11,10 @@
  * is active (handled in layout.tsx via the LOCALE_RTL map).
  */
 
-export const locales = ["en", "fr", "de", "es", "ja", "zh", "ru", "ar", "ko"] as const;
+export const locales = ["en", "fr", "de", "es", "nl", "de-CH", "sv", "pl", "ja", "zh", "ru", "ar", "ko"] as const;
 export type Locale = (typeof locales)[number];
 
-export const TRADE_UI_LOCALES = ["en", "fr", "de", "es"] as const satisfies readonly Locale[];
+export const TRADE_UI_LOCALES = ["en", "fr", "de", "es", "nl", "de-CH", "sv", "pl"] as const satisfies readonly Locale[];
 export type TradeUiLocale = (typeof TRADE_UI_LOCALES)[number];
 
 export const defaultLocale: Locale = "en";
@@ -27,7 +27,11 @@ export const LOCALE_BCP47: Record<Locale, string> = {
   en: "en",
   fr: "fr",
   de: "de",
+  "de-CH": "de-CH",
   es: "es",
+  nl: "nl",
+  sv: "sv",
+  pl: "pl",
   ja: "ja",
   zh: "zh-CN",
   ru: "ru",
@@ -40,7 +44,11 @@ export const LOCALE_OG: Record<Locale, string> = {
   en: "en_US",
   fr: "fr_FR",
   de: "de_DE",
+  "de-CH": "de_CH",
   es: "es_ES",
+  nl: "nl_NL",
+  sv: "sv_SE",
+  pl: "pl_PL",
   ja: "ja_JP",
   zh: "zh_CN",
   ru: "ru_RU",
@@ -56,7 +64,11 @@ export const LOCALE_DISPLAY: Record<Locale, { label: string; native: string; fla
   en: { label: "English", native: "English", flag: "🇬🇧" },
   fr: { label: "French", native: "Français", flag: "🇫🇷" },
   de: { label: "German", native: "Deutsch", flag: "🇩🇪" },
+  "de-CH": { label: "German (Switzerland)", native: "Deutsch (Schweiz)", flag: "🇨🇭" },
   es: { label: "Spanish", native: "Español", flag: "🇪🇸" },
+  nl: { label: "Dutch", native: "Nederlands", flag: "🇳🇱" },
+  sv: { label: "Swedish", native: "Svenska", flag: "🇸🇪" },
+  pl: { label: "Polish", native: "Polski", flag: "🇵🇱" },
   ja: { label: "Japanese", native: "日本語", flag: "🇯🇵" },
   zh: { label: "Chinese", native: "中文", flag: "🇨🇳" },
   ru: { label: "Russian", native: "Русский", flag: "🇷🇺" },
@@ -68,8 +80,10 @@ export const LOCALE_DISPLAY: Record<Locale, { label: string; native: string; fla
 export function normalizeLocale(value: string | null | undefined): Locale {
   if (!value) return defaultLocale;
   const lower = value.toLowerCase();
-  // Exact match
-  if ((locales as readonly string[]).includes(lower)) return lower as Locale;
+  const exact = locales.find((locale) => locale.toLowerCase() === lower);
+  if (exact) return exact;
+  // Preserve the Swiss German region before applying the generic language-prefix fallback.
+  if (lower === "de_ch" || lower.startsWith("de-ch-") || lower.startsWith("de_ch_")) return "de-CH";
   // Prefix match (e.g. "en-US" → "en", "de-AT" → "de", "zh-TW" → "zh")
   const prefix = lower.split(/[-_]/)[0];
   if ((locales as readonly string[]).includes(prefix)) return prefix as Locale;

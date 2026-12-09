@@ -5,6 +5,7 @@ import {
   chunkByCharacterLimit,
   splitInterpolatedText,
 } from "../src/i18n/catalogTranslation";
+import { LOCALE_DISPLAY, normalizeLocale, TRADE_UI_LOCALES } from "../src/i18n/config";
 
 test("interpolation placeholders are isolated from translated catalog text", () => {
   const parts = splitInterpolatedText("Market: {price}, expires in {minutes} min");
@@ -33,4 +34,17 @@ test("translation batches respect the character limit", () => {
     5,
   );
   assert.deepEqual(batches.map((batch) => batch.map((entry) => entry.text)), [["abc", "de"], ["fgh"]]);
+});
+
+test("locale normalization preserves Swiss German and maps regional German variants", () => {
+  assert.deepEqual(TRADE_UI_LOCALES, ["en", "fr", "de", "es", "nl", "de-CH", "sv", "pl"]);
+  assert.equal(LOCALE_DISPLAY["de-CH"].native, "Deutsch (Schweiz)");
+  assert.equal(normalizeLocale("de-CH"), "de-CH");
+  assert.equal(normalizeLocale("de-ch"), "de-CH");
+  assert.equal(normalizeLocale("de_CH"), "de-CH");
+  assert.equal(normalizeLocale("de-CH-1996"), "de-CH");
+  assert.equal(normalizeLocale("de-AT"), "de");
+  assert.equal(normalizeLocale("nl-NL"), "nl");
+  assert.equal(normalizeLocale("sv-SE"), "sv");
+  assert.equal(normalizeLocale("pl-PL"), "pl");
 });

@@ -20,6 +20,10 @@ const LIBRETRANSLATE_TARGET: Record<TradeUiLocale, string> = {
   fr: "fr",
   de: "de",
   es: "es",
+  nl: "nl",
+  "de-CH": "de",
+  sv: "sv",
+  pl: "pl",
 };
 
 async function translateTradeCatalog(): Promise<void> {
@@ -157,7 +161,7 @@ async function translateBatch(
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.includes("--help")) {
-    console.log("Translate static English Trade UI strings to French, German, and Spanish.");
+    console.log("Translate static English Trade UI strings to French, German, Spanish, Dutch, Swiss German, Swedish, and Polish.");
     console.log("Set LIBRETRANSLATE_URL and optionally LIBRETRANSLATE_API_KEY for your LibreTranslate endpoint.");
     console.log("Preview is the default; add -- --write to save catalog changes. Account data is never sent.");
   } else {

@@ -9,6 +9,19 @@ import {
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
+type TerminalColumnMeta = {
+  cellClass?: string;
+  headerClass?: string;
+};
+
+function getHeaderAlignment(meta: TerminalColumnMeta | undefined): string {
+  const headerClasses = meta?.headerClass?.split(/\s+/) ?? [];
+  if (headerClasses.some((className) => /^!?text-(left|center|right)$/.test(className))) {
+    return "";
+  }
+  return meta?.cellClass?.split(/\s+/).includes("text-right") ? "text-right" : "text-left";
+}
+
 /**
  * TerminalTable — the Phase 3 data-grid primitive for the trading app.
  *
@@ -77,7 +90,7 @@ export function TerminalTable<T extends object>({
                 {headerGroup.headers.map((header) => (
                   <th
                     key={header.id}
-                    className={`whitespace-nowrap border-b border-border-soft px-3 py-2.5 text-left text-(length:--term-text-xs) font-semibold normal-case tracking-normal text-text align-middle ${String((header.column.columnDef.meta as { headerClass?: string } | undefined)?.headerClass ?? "")}`}
+                    className={`whitespace-nowrap border-b border-border-soft px-3 py-2.5 ${getHeaderAlignment(header.column.columnDef.meta as TerminalColumnMeta | undefined)} text-(length:--term-text-xs) font-semibold normal-case tracking-normal text-text align-middle ${String((header.column.columnDef.meta as TerminalColumnMeta | undefined)?.headerClass ?? "")}`}
                   >
                     {header.isPlaceholder
                       ? null

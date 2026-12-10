@@ -277,13 +277,26 @@ function EmptyState({ titleKey, hintKey }: { titleKey: "ptEmptyOpen"; hintKey?: 
   );
 }
 
-function SideBadge({ side, type }: { side: "BUY" | "SELL"; type: "CFD" | "STRIKE" }) {
+function SideBadge({
+  side,
+  type,
+  appliedLeverage,
+}: {
+  side: "BUY" | "SELL";
+  type: "CFD" | "STRIKE";
+  appliedLeverage: number | null;
+}) {
   const t = useTranslations("trade");
   return (
     <span className={`inline-flex items-center gap-1 text-(length:--term-text-2xs) font-semibold px-1.5 py-0.5 rounded ${
       side === "BUY" ? "bg-up/10 text-up" : "bg-down/10 text-down"
     }`}>
-      {side === "BUY" ? "▲" : "▼"} {type === "STRIKE" ? t("tpStrike") : "CFD"} {side === "BUY" ? t("tpBuy") : t("tpSell")}
+      <span>{side === "BUY" ? "▲" : "▼"}</span>
+      <span>{type === "STRIKE" ? t("tpStrike") : "CFD"}</span>
+      {type === "CFD" && appliedLeverage != null && (
+        <span className="font-medium tabular-nums">{fmtNum(appliedLeverage, 2)}x</span>
+      )}
+      <span>{side === "BUY" ? t("tpBuy") : t("tpSell")}</span>
     </span>
   );
 }
@@ -335,7 +348,7 @@ function OpenPositionCards({
           >
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <SideBadge side={p.side} type={p.type} />
+                <SideBadge side={p.side} type={p.type} appliedLeverage={p.appliedLeverage} />
                 <span className="text-sm font-bold"><SymbolLink symbol={p.symbol} showIcon={false} /></span>
                 <span className="text-(length:--term-text-xs) text-text-faint tnum">{fmtNum(p.volume, 2)}</span>
               </div>
@@ -423,16 +436,16 @@ function OpenPositionsTable({
   const columns = useMemo<ColumnDef<PositionView, unknown>[]>(
     () => [
       { accessorKey: "openedAt", header: t("ptColTime"), meta: { cellClass: "hidden sm:table-cell max-[1365px]:!hidden", headerClass: "hidden sm:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtTime(info.getValue() as number)}</span> },
-      { id: "type", header: t("ptColType"), cell: (info) => { const p = info.row.original; return <SideBadge side={p.side} type={p.type} />; } },
-      { accessorKey: "symbol", header: t("ptColAsset"), cell: (info) => <SymbolLink symbol={info.getValue() as string} /> },
-      { accessorKey: "volume", header: t("ptColVolume"), meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtNum(info.getValue() as number, 2)}</span> },
-      { accessorKey: "openRate", header: t("ptColOpenRate"), meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
-      { id: "stopLoss", header: t("ptColSL"), meta: { cellClass: "text-right hidden md:table-cell", headerClass: "text-right hidden md:table-cell" }, cell: (info) => { const p = info.row.original; return <span className="tnum text-text-muted">{p.stopLoss != null ? fmtPrice(p.stopLoss, digitsFor(p.symbol)) : "—"}</span>; } },
-      { id: "takeProfit", header: t("ptColTP"), meta: { cellClass: "text-right hidden md:table-cell", headerClass: "text-right hidden md:table-cell" }, cell: (info) => { const p = info.row.original; return <span className="tnum text-text-muted">{p.takeProfit != null ? fmtPrice(p.takeProfit, digitsFor(p.symbol)) : "—"}</span>; } },
-      { accessorKey: "swap", header: t("ptColSwap"), meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "text-right hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum(info.getValue() as number, 2)}</span> },
-      { id: "commission", header: t("ptColCommission"), meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "text-right hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum((info.row.original as PositionView).commission + (info.row.original as PositionView).tradingCommission, 2)}</span> },
-      { accessorKey: "currentRate", header: t("ptColCurrent"), meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
-      { id: "stopOutPrice", header: t("ptEstimatedStopOut"), meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "text-right hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => {
+      { id: "type", header: t("ptColType"), cell: (info) => { const p = info.row.original; return <SideBadge side={p.side} type={p.type} appliedLeverage={p.appliedLeverage} />; } },
+      { accessorKey: "symbol", header: t("ptColAsset"), meta: { cellClass: "align-middle" }, cell: (info) => <div className="flex items-center"><SymbolLink symbol={info.getValue() as string} /></div> },
+      { accessorKey: "volume", header: t("ptColVolume"), meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum">{fmtNum(info.getValue() as number, 2)}</span> },
+      { accessorKey: "openRate", header: t("ptColOpenRate"), meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
+      { id: "stopLoss", header: t("ptColSL"), meta: { cellClass: "text-right hidden md:table-cell", headerClass: "hidden md:table-cell" }, cell: (info) => { const p = info.row.original; return <span className="tnum text-text-muted">{p.stopLoss != null ? fmtPrice(p.stopLoss, digitsFor(p.symbol)) : "—"}</span>; } },
+      { id: "takeProfit", header: t("ptColTP"), meta: { cellClass: "text-right hidden md:table-cell", headerClass: "hidden md:table-cell" }, cell: (info) => { const p = info.row.original; return <span className="tnum text-text-muted">{p.takeProfit != null ? fmtPrice(p.takeProfit, digitsFor(p.symbol)) : "—"}</span>; } },
+      { accessorKey: "swap", header: t("ptColSwap"), meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum(info.getValue() as number, 2)}</span> },
+      { id: "commission", header: t("ptColCommission"), meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum((info.row.original as PositionView).commission + (info.row.original as PositionView).tradingCommission, 2)}</span> },
+      { accessorKey: "currentRate", header: t("ptColCurrent"), meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
+      { id: "stopOutPrice", header: t("ptEstimatedStopOut"), meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => {
         const p = info.row.original;
         const price = stopOutPriceFor(p);
         return (
@@ -444,7 +457,7 @@ function OpenPositionsTable({
           </span>
         );
       } },
-      { id: "netProfit", header: t("ptFloatingPl"), meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => { const p = info.row.original; const up = p.netProfit >= 0; return <span className={`tnum font-bold ${up ? "text-up" : "text-down"}`}>{up ? "+" : ""}{fmtNum(p.netProfit, 2)}</span>; } },
+      { id: "netProfit", header: t("ptFloatingPl"), meta: { cellClass: "text-right" }, cell: (info) => { const p = info.row.original; const up = p.netProfit >= 0; return <span className={`tnum font-bold ${up ? "text-up" : "text-down"}`}>{up ? "+" : ""}{fmtNum(p.netProfit, 2)}</span>; } },
       { id: "editProtection", header: "", cell: (info) => { const p = info.row.original; return p.type === "CFD" ? (
         <Button
           type="button"
@@ -572,7 +585,13 @@ function ProtectionDialog({
         <div className="rounded-lg bg-panel-2 px-3 py-2.5 text-xs">
           <div className="flex items-center justify-between gap-3">
             <span className="text-text-faint">Position</span>
-            <span className="font-medium text-text"><SideBadge side={position.side} type={position.type} /></span>
+            <span className="font-medium text-text">
+              <SideBadge
+                side={position.side}
+                type={position.type}
+                appliedLeverage={position.appliedLeverage}
+              />
+            </span>
           </div>
           <div className="mt-1 flex items-center justify-between gap-3">
             <span className="text-text-faint">Entry price — unchanged</span>
@@ -744,7 +763,7 @@ function HistoryCards({ digitsFor }: { digitsFor: (s: string) => number }) {
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <SideBadge side={p.side} type={p.type} />
+                  <SideBadge side={p.side} type={p.type} appliedLeverage={p.appliedLeverage} />
                   <span className="text-sm font-bold"><SymbolLink symbol={p.symbol} showIcon={false} /></span>
                   <span className="text-(length:--term-text-xs) text-text-faint tnum">{fmtNum(p.volume, 2)}</span>
                 </div>
@@ -787,7 +806,7 @@ function HistoryTable({ digitsFor }: { digitsFor: (s: string) => number }) {
   const columns = useMemo<ColumnDef<PositionView, unknown>[]>(
     () => [
       { accessorKey: "closedAt", header: t("ptColClosedTime"), cell: (info) => <span className="tnum text-text-muted">{fmtTime((info.row.original as PositionView).closedAt ?? (info.row.original as PositionView).openedAt)}</span> },
-      { id: "type", header: t("ptColType"), cell: (info) => { const p = info.row.original; return <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-(length:--term-text-2xs) font-semibold ${p.side === "BUY" ? "bg-up/10 text-up" : "bg-down/10 text-down"}`}>{p.side === "BUY" ? "▲" : "▼"} {p.side === "BUY" ? t("tpBuy") : t("tpSell")}</span>; } },
+      { id: "type", header: t("ptColType"), cell: (info) => { const p = info.row.original; return <SideBadge side={p.side} type={p.type} appliedLeverage={p.appliedLeverage} />; } },
       { accessorKey: "symbol", header: t("ptColAsset"), cell: (info) => <SymbolLink symbol={info.getValue() as string} /> },
       { accessorKey: "volume", header: t("ptColVolume"), meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum">{fmtNum(info.getValue() as number, 2)}</span> },
       { accessorKey: "openRate", header: t("ptColOpenRate"), meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },

@@ -324,13 +324,13 @@ function SideBadge({
         <span
           role="timer"
           aria-label={`${t("tpExpiry")}: ${countdown}`}
-          className="ml-0.5 inline-flex items-center rounded bg-surface/70 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums transition-colors duration-300 opacity-80 truncate"
+          className="ml-0.5 inline-flex items-center rounded-md bg-panel-2 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums transition-colors duration-300 opacity-80 truncate"
         >
           {countdown}
         </span>
       )}
       {type === "CFD" && appliedLeverage != null && (
-        <span className="ml-0.5 inline-flex items-center rounded bg-surface/70 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums opacity-80 truncate">{fmtNum(appliedLeverage, 2)}x</span>
+        <span className="ml-0.5 inline-flex items-center rounded-md bg-panel-2 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums opacity-80 truncate">{fmtNum(appliedLeverage, 2)}x</span>
       )}
     </span>
   );
@@ -403,7 +403,7 @@ function OpenPositionCards({
                 <span className="text-sm font-bold"><SymbolLink symbol={p.symbol} showIcon={false} /></span>
                 <span className="inline-flex items-center whitespace-nowrap leading-tight tnum">
                   <span className="text-(length:--term-text-xs) text-text-faint">{fmtNum(p.volume, 2)}</span>
-                  <span className="ml-0.5 inline-flex items-center rounded bg-surface/70 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums transition-colors duration-300 opacity-80 truncate">
+                  <span className="ml-1 inline-flex items-center rounded-md bg-panel-2 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums transition-colors duration-300 opacity-80 truncate">
                     {fmtAmount(positionRequiredToOpen(p), 2)} USD
                   </span>
                 </span>
@@ -501,7 +501,7 @@ function OpenPositionsTable({
         return (
           <div className="flex items-center justify-end whitespace-nowrap leading-tight">
             <span className="tnum">{fmtNum(p.volume, 2)}</span>
-            <span className="ml-0.5 inline-flex items-center rounded bg-surface/70 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums transition-colors duration-300 opacity-80 truncate">
+            <span className="ml-1 inline-flex items-center rounded-md bg-panel-2 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums transition-colors duration-300 opacity-80 truncate">
               {fmtAmount(positionRequiredToOpen(p), 2)} USD
             </span>
           </div>
@@ -837,7 +837,7 @@ function HistoryCards({ digitsFor }: { digitsFor: (s: string) => number }) {
                   <span className="text-sm font-bold"><SymbolLink symbol={p.symbol} showIcon={false} /></span>
                   <span className="inline-flex items-center whitespace-nowrap leading-tight tnum">
                     <span className="text-(length:--term-text-xs) text-text-faint">{fmtNum(p.volume, 2)}</span>
-                    <span className="ml-0.5 inline-flex items-center rounded bg-surface/70 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums transition-colors duration-300 opacity-80 truncate">
+                    <span className="ml-1 inline-flex items-center rounded-md bg-panel-2 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums transition-colors duration-300 opacity-80 truncate">
                       {fmtAmount(positionRequiredToOpen(p), 2)} USD
                     </span>
                   </span>
@@ -888,7 +888,7 @@ function HistoryTable({ digitsFor }: { digitsFor: (s: string) => number }) {
         return (
           <div className="flex items-center justify-end whitespace-nowrap leading-tight">
             <span className="tnum">{fmtNum(p.volume, 2)}</span>
-            <span className="ml-0.5 inline-flex items-center rounded bg-surface/70 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums transition-colors duration-300 opacity-80 truncate">
+            <span className="ml-1 inline-flex items-center rounded-md bg-panel-2 px-1.5 py-0.5 text-(length:--term-text-2xs) font-medium tabular-nums transition-colors duration-300 opacity-80 truncate">
               {fmtAmount(positionRequiredToOpen(p), 2)} USD
             </span>
           </div>

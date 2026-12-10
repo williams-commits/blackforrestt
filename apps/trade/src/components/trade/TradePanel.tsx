@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, ChevronDown, Clock3, Radio } from "lucide-react";
+import { Activity, ArrowDownRight, ArrowRight, ArrowUpLeft, ChevronDown, Clock3, Radio } from "lucide-react";
 import { useForexStore } from "@/lib/store";
 import type { OpenPositionController } from "@/hooks/useOpenPosition";
 import { toast } from "@/lib/toast";
@@ -950,7 +950,7 @@ export function TradePanel({
               <>
                 <SummaryRow
                   label="Position value"
-                  value={positionValueEstimate == null ? "—" : `${fmtNum(positionValueEstimate, 8)} USD`}
+                  value={positionValueEstimate == null ? "—" : `${fmtAmount(positionValueEstimate, 2)} USD`}
                 />
                 <SummaryRow
                   label="Est. Liq price"
@@ -962,9 +962,9 @@ export function TradePanel({
                 />
               </>
             )}
-            <SummaryRow label={t("tpSumMargin")} value={`${fmtNum(margin, 8)} USD`} />
+            <SummaryRow label={t("tpSumMargin")} value={`${fmtAmount(margin, 2)} USD`} />
             <SummaryRow label={t("tpSumCommission")} value={`${fmtNum(commission, 8)} USD`} />
-            <SummaryRow label="Required to open" value={`${fmtNum(requiredCash, 8)} USD`} valueClass="font-semibold" />
+            <SummaryRow label="Required to open" value={`${fmtAmount(requiredCash, 2)} USD`} valueClass="font-semibold" />
             <SummaryRow
               label="Minimum to open"
               value={`${fmtNum(minimumTradeEntryAmount, 2)} USD`}
@@ -1041,7 +1041,7 @@ export function TradePanel({
           <Button variant="buy" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel={t("tpBuyLoading")} onClick={() => submit("BUY")} className={`h-12 w-full min-w-0 rounded-lg px-2 ${armed === "BUY" ? "ring-2 ring-up ring-offset-2 ring-offset-canvas" : ""}`}>
             <span className="flex flex-col items-center gap-0.5 leading-tight">
               <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide">
-                <ArrowUpRight size={14} strokeWidth={2.25} aria-hidden />
+                <ArrowUpLeft size={14} strokeWidth={2.25} aria-hidden />
                 {t("tpBuyBtn")} · Ask
               </span>
               <span className="text-(length:--term-text-xs) font-medium tabular-nums opacity-90">{quotePriceAvailable ? fmtPrice(ask, instrument.digits) : "—"}</span>

@@ -959,6 +959,7 @@
     "ptColType": "Type",
     "ptColAsset": "Actif",
     "ptColVolume": "Volume",
+    "ptTradeCost": "Coût de transaction",
     "ptColOpenRate": "Taux d'ouverture",
     "ptColSL": "S/L",
     "ptColTP": "T/P",

@@ -37,6 +37,20 @@ export function fmtNum(v: number | null | undefined, maxDp = 8): string {
   }).format(v);
 }
 
+/** Format a remaining duration as MM:SS or H:MM:SS. */
+export function fmtCountdown(milliseconds: number): string {
+  if (!Number.isFinite(milliseconds)) return "—";
+  const totalSeconds = Math.ceil(Math.max(0, milliseconds) / 1_000);
+  const hours = Math.floor(totalSeconds / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = totalSeconds % 60;
+  const paddedMinutes = String(minutes).padStart(2, "0");
+  const paddedSeconds = String(seconds).padStart(2, "0");
+  return hours > 0
+    ? `${hours}:${paddedMinutes}:${paddedSeconds}`
+    : `${paddedMinutes}:${paddedSeconds}`;
+}
+
 /** Format a grouped amount with a fixed number of decimal places. */
 export function fmtAmount(v: number | null | undefined, fractionDigits = 2): string {
   if (v == null || !isFinite(v)) return "—";

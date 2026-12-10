@@ -69,6 +69,7 @@
     "ptColType": "Type",
     "ptColAsset": "Instrument",
     "ptColVolume": "Volume",
+    "ptTradeCost": "Transactiekosten",
     "ptColOpenRate": "Openingskoers",
     "ptColSL": "S/L",
     "ptColTP": "T/P",

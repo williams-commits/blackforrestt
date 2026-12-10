@@ -959,6 +959,7 @@
     "ptColType": "Type",
     "ptColAsset": "Asset",
     "ptColVolume": "Volume",
+    "ptTradeCost": "거래 비용",
     "ptColOpenRate": "Open Rate",
     "ptColSL": "S/L",
     "ptColTP": "T/P",

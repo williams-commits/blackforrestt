@@ -69,6 +69,7 @@
     "ptColType": "Typ",
     "ptColAsset": "Instrument",
     "ptColVolume": "Wolumen",
+    "ptTradeCost": "Koszt transakcji",
     "ptColOpenRate": "Kurs otwarcia",
     "ptColSL": "S/L",
     "ptColTP": "T/P",

@@ -965,6 +965,7 @@
     "ptColType": "Type",
     "ptColAsset": "Asset",
     "ptColVolume": "Volume",
+    "ptTradeCost": "Trade cost",
     "ptColOpenRate": "Open Rate",
     "ptColSL": "S/L",
     "ptColTP": "T/P",

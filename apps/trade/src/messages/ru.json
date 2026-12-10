@@ -959,6 +959,7 @@
     "ptColType": "Type",
     "ptColAsset": "Asset",
     "ptColVolume": "Volume",
+    "ptTradeCost": "Стоимость сделки",
     "ptColOpenRate": "Open Rate",
     "ptColSL": "S/L",
     "ptColTP": "T/P",

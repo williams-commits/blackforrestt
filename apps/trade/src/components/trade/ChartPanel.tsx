@@ -9,7 +9,7 @@ import {
   GripVertical,
   Maximize2,
   Minimize2,
-  ArrowUpRight
+  ArrowUpLeft
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { Button } from "@/components/ui/Button";
@@ -473,7 +473,7 @@ function FloatingTradeControls({
           className="h-11 min-w-0 flex-col gap-0 px-1 py-1 leading-tight"
         >
           <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide">
-            <ArrowUpRight size={12} strokeWidth={2} aria-hidden />
+            <ArrowUpLeft size={12} strokeWidth={2} aria-hidden />
             Buy
           </span>
           <span className="max-w-full truncate text-xs tabular-nums">

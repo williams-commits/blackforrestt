@@ -44,16 +44,17 @@ interface Props {
 type Tab = "open" | "history";
 
 function MarketDataIndicator({ marketData }: { marketData: MarketDataRecord | undefined }) {
+  const t = useTranslations("trade");
   if (!marketData) return null;
 
   const labels: Record<MarketDataRecord["data_status"], string> = {
-    FRESH: "Current",
-    DELAYED: "Delayed",
-    STALE: "Stale",
-    UNAVAILABLE: "Unavailable",
-    MARKET_CLOSED: "Last close",
-    UNKNOWN: "Time unknown",
-    SIMULATED: "Simulated",
+    FRESH: t("tpFreshLive"),
+    DELAYED: t("tpFreshDelayed"),
+    STALE: t("tpFreshStaleLabel"),
+    UNAVAILABLE: t("ptDataUnavailable"),
+    MARKET_CLOSED: t("ptDataLastClose"),
+    UNKNOWN: t("ptDataTimeUnknown"),
+    SIMULATED: t("ptDataSimulated"),
   };
   const tone = marketData.data_status === "FRESH"
     ? "text-up"
@@ -61,11 +62,13 @@ function MarketDataIndicator({ marketData }: { marketData: MarketDataRecord | un
       ? "text-(--term-warning-fg)"
       : "text-text-faint";
   const details = [
-    marketData.provider ? `Provider: ${marketData.provider}.` : "Provider unavailable.",
+    marketData.provider
+      ? t("ptProviderValue", { provider: marketData.provider })
+      : t("ptProviderUnavailable"),
     marketData.price_age_seconds == null
-      ? "Provider timestamp unknown."
-      : `Price age: ${marketData.price_age_seconds}s.`,
-    marketData.fallback_used ? "Fallback source in use." : "",
+      ? t("ptProviderTimestampUnknown")
+      : t("ptPriceAge", { seconds: marketData.price_age_seconds }),
+    marketData.fallback_used ? t("ptFallbackInUse") : "",
   ].filter(Boolean).join(" ");
 
   return (
@@ -86,7 +89,7 @@ function MarketDataIndicator({ marketData }: { marketData: MarketDataRecord | un
  *   - "Open Positions" — live open positions with close button + floating P/L.
  *   - "Trade History" — closed positions (persisted from DB).
  *
- * Compact column set: Time, Type, Asset, Volume, Open Rate, Current Rate,
+ * Compact column set: Time, Type, Asset, Volume, Open Rate, current quote,
  * S/L, T/P, Swap, Commission, Profit, Close.
  */
 export function PositionsTable({ instruments, collapsed = false, onToggleCollapsed }: Props) {
@@ -155,14 +158,14 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
         <Button
           type="button"
           variant="ghost"
-          aria-label="Expand positions and trade history"
+          aria-label={t("ptExpandActivity")}
           aria-expanded={false}
           onClick={onToggleCollapsed}
           className="flex h-14 w-full shrink-0 items-center justify-between rounded-none bg-panel-2 px-3 text-left hover:bg-panel-3 md:hidden"
         >
           <span className="flex min-w-0 items-center gap-2">
             <PanelBottomOpen size={16} aria-hidden className="shrink-0 text-brand" />
-            <span className="text-xs font-semibold text-text">Positions</span>
+            <span className="text-xs font-semibold text-text">{t("ptTabOpen")}</span>
             <span className="rounded-full bg-canvas px-1.5 py-0.5 text-(length:--term-text-2xs) font-semibold tabular-nums text-text-muted">
               {positions.length}
             </span>
@@ -177,7 +180,7 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
               {totalFloating >= 0 ? "+" : ""}{fmtNum(totalFloating, 2)} USD
             </span>
           ) : (
-            <span className="text-(length:--term-text-2xs) text-text-faint">Tap to view activity</span>
+            <span className="text-(length:--term-text-2xs) text-text-faint">{t("ptTapToView")}</span>
           )}
         </Button>
       )}
@@ -223,9 +226,9 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
             variant="ghost"
             size="icon-sm"
             onClick={onToggleCollapsed}
-            aria-label={collapsed ? "Expand activity dock" : "Collapse activity dock"}
+            aria-label={collapsed ? t("ptExpandActivity") : t("ptCollapseActivity")}
             aria-expanded={!collapsed}
-            title={collapsed ? "Expand dock" : "Collapse dock"}
+            title={collapsed ? t("ptExpandDock") : t("ptCollapseDock")}
             className={`col-start-2 row-start-1 ml-auto size-9 rounded-md bg-canvas/50 text-text-muted transition-colors hover:bg-panel-3 hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand md:order-3 md:size-8 ${tab === "open" && positions.length > 0 ? "md:ml-0" : "md:ml-auto"}`}
           >
             {collapsed ? <PanelBottomOpen size={16} strokeWidth={2} aria-hidden /> : <PanelBottomClose size={16} strokeWidth={2} aria-hidden />}
@@ -321,28 +324,48 @@ function EmptyState({ titleKey, hintKey }: { titleKey: "ptEmptyOpen"; hintKey?: 
 }
 
 function SideBadge({ side, type }: { side: "BUY" | "SELL"; type: "CFD" | "STRIKE" }) {
+  const t = useTranslations("trade");
   return (
     <span className={`inline-flex items-center gap-1 text-(length:--term-text-2xs) font-semibold px-1.5 py-0.5 rounded ${
       side === "BUY" ? "bg-up/10 text-up" : "bg-down/10 text-down"
     }`}>
-      {side === "BUY" ? "▲" : "▼"} {type === "STRIKE" ? "STRIKE" : "CFD"} {side}
+      {side === "BUY" ? "▲" : "▼"} {type === "STRIKE" ? t("tpStrike") : "CFD"} {side === "BUY" ? t("tpBuy") : t("tpSell")}
     </span>
   );
 }
 
-function marketExecutionStatus(marketHours: InstrumentView["marketHours"] | undefined): string | null {
-  if (!marketHours) return "Market status unavailable";
+type MarketExecutionStatusKey =
+  | "ptMarketStatusUnavailable"
+  | "ptStaleQuoteLastMark"
+  | "ptMarketClosed";
+
+type MarketExecutionTitle =
+  | { key: "ptMarketStatusUnavailable" | "ptMarketOpenExecutable" | "ptMarketOpenLastMark" | "ptMarketClosed" }
+  | { key: "ptMarketClosedOpens"; time: string };
+
+function marketExecutionStatus(marketHours: InstrumentView["marketHours"] | undefined): MarketExecutionStatusKey | null {
+  if (!marketHours) return "ptMarketStatusUnavailable";
   if (marketHours.canTrade) return null;
-  if (hasOpenMarketWithoutFreshQuote(marketHours)) return "Stale quote · last mark";
-  return "Market closed";
+  if (hasOpenMarketWithoutFreshQuote(marketHours)) return "ptStaleQuoteLastMark";
+  return "ptMarketClosed";
 }
 
-function marketExecutionTitle(marketHours: InstrumentView["marketHours"] | undefined): string {
-  if (!marketHours) return "Market status unavailable";
-  if (marketHours.canTrade) return "Market open · executable quote available";
-  if (hasOpenMarketWithoutFreshQuote(marketHours)) return "Market open · close at last known mark";
+function marketExecutionTitle(marketHours: InstrumentView["marketHours"] | undefined): MarketExecutionTitle {
+  if (!marketHours) return { key: "ptMarketStatusUnavailable" };
+  if (marketHours.canTrade) return { key: "ptMarketOpenExecutable" };
+  if (hasOpenMarketWithoutFreshQuote(marketHours)) return { key: "ptMarketOpenLastMark" };
   const nextOpenLabel = formatNextMarketOpen(marketHours);
-  return nextOpenLabel ? `Market closed · opens ${nextOpenLabel}` : "Market closed";
+  return nextOpenLabel ? { key: "ptMarketClosedOpens", time: nextOpenLabel } : { key: "ptMarketClosed" };
+}
+
+function localizedMarketExecutionTitle(
+  t: ReturnType<typeof useTranslations<"trade">>,
+  marketHours: InstrumentView["marketHours"] | undefined,
+): string {
+  const title = marketExecutionTitle(marketHours);
+  return title.key === "ptMarketClosedOpens"
+    ? t(title.key, { time: title.time })
+    : t(title.key);
 }
 
 /**
@@ -371,6 +394,7 @@ function OpenPositionCards({
   onRequestClose: (position: PositionView) => void;
   onEditProtection: (position: PositionView) => void;
 }) {
+  const t = useTranslations("trade");
   const router = useRouter();
   if (positions.length === 0) {
     return <EmptyState titleKey="ptEmptyOpen" hintKey="ptEmptyOpenHint" />;
@@ -385,7 +409,9 @@ function OpenPositionCards({
         const marketHours = marketHoursFor(p.symbol);
         const marketData = marketDataFor(p.symbol);
         const canClose = marketHours?.canTrade === true || marketHours?.isOpen === true;
-        const marketStatus = marketExecutionStatus(marketHours);
+        const marketStatusKey = marketExecutionStatus(marketHours);
+        const marketStatus = marketStatusKey ? t(marketStatusKey) : null;
+        const marketTitle = localizedMarketExecutionTitle(t, marketHours);
         const stopOutPrice = stopOutPriceFor(p);
         return (
           <li
@@ -409,7 +435,7 @@ function OpenPositionCards({
               </div>
               {marketStatus && (
                 <span
-                  title={marketExecutionTitle(marketHours)}
+                  title={marketTitle}
                   className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-(length:--term-text-2xs) font-medium leading-tight text-text-faint"
                 >
                   <Clock3 size={10} strokeWidth={1.8} aria-hidden />
@@ -418,10 +444,10 @@ function OpenPositionCards({
               )}
               {p.type === "CFD" && (
                 <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-(length:--term-text-2xs) tnum text-text-faint">
-                  <span>S/L {p.stopLoss != null ? fmtPrice(p.stopLoss, digits) : "—"}</span>
-                  <span>T/P {p.takeProfit != null ? fmtPrice(p.takeProfit, digits) : "—"}</span>
-                  <span title={`Conditional at the ${STOP_OUT_LEVEL_PERCENT}% account stop-out threshold; another position may close first.`}>
-                    Est. stop-out {stopOutPrice != null ? fmtPrice(stopOutPrice, digits) : "—"}
+                  <span>{t("tpSlBadge")} {p.stopLoss != null ? fmtPrice(p.stopLoss, digits) : "—"}</span>
+                  <span>{t("tpTpBadge")} {p.takeProfit != null ? fmtPrice(p.takeProfit, digits) : "—"}</span>
+                  <span title={t("ptStopOutEstimateTitle", { percent: STOP_OUT_LEVEL_PERCENT })}>
+                    {t("ptEstimatedStopOut")} {stopOutPrice != null ? fmtPrice(stopOutPrice, digits) : "—"}
                   </span>
                 </div>
               )}
@@ -431,7 +457,7 @@ function OpenPositionCards({
                 <span className={`text-sm font-bold tnum ${up ? "text-up" : "text-down"}`}>
                   {up ? "+" : ""}{fmtNum(p.netProfit, 2)}
                 </span>
-                <span className="text-(length:--term-text-2xs) uppercase tracking-wide text-text-faint">P/L USD</span>
+                <span className="text-(length:--term-text-2xs) uppercase tracking-wide text-text-faint">{t("ptPlUsd")}</span>
               </div>
               <div className="flex items-center gap-1">
                 {p.type === "CFD" && (
@@ -439,8 +465,8 @@ function OpenPositionCards({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`Edit stop-loss and take-profit for ${p.symbol}`}
-                    title="Edit S/L and T/P"
+                    aria-label={t("ptEditProtectionFor", { symbol: p.symbol })}
+                    title={t("ptEditProtection")}
                     onClick={(event) => { event.stopPropagation(); onEditProtection(p); }}
                   >
                     <Pencil aria-hidden />
@@ -451,13 +477,13 @@ function OpenPositionCards({
                   variant="destructive"
                   size="sm"
                   disabled={closing || !canClose}
-                  aria-label={`Close ${p.symbol} position`}
-                  title={marketExecutionTitle(marketHours)}
+                  aria-label={t("ptClosePositionFor", { symbol: p.symbol })}
+                  title={marketTitle}
                   onClick={(event) => { event.stopPropagation(); onRequestClose(p); }}
                   className="h-11 px-2.5 text-xs"
                 >
                   <X aria-hidden />
-                  {closing ? "Closing" : "Close"}
+                  {closing ? t("ptClosing") : t("ptClose")}
                 </Button>
               </div>
             </div>
@@ -490,22 +516,25 @@ function OpenPositionsTable({
   onRequestClose: (position: PositionView) => void;
   onEditProtection: (position: PositionView) => void;
 }) {
+  const t = useTranslations("trade");
   const router = useRouter();
 
   const columns = useMemo<ColumnDef<PositionView, unknown>[]>(
     () => [
-      { accessorKey: "openedAt", header: "Time", meta: { cellClass: "hidden sm:table-cell max-[1365px]:!hidden", headerClass: "hidden sm:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtTime(info.getValue() as number)}</span> },
-      { id: "type", header: "Type", cell: (info) => { const p = info.row.original; return <SideBadge side={p.side} type={p.type} />; } },
-      { accessorKey: "symbol", header: "Asset", cell: (info) => {
+      { accessorKey: "openedAt", header: t("ptColTime"), meta: { cellClass: "hidden sm:table-cell max-[1365px]:!hidden", headerClass: "hidden sm:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtTime(info.getValue() as number)}</span> },
+      { id: "type", header: t("ptColType"), cell: (info) => { const p = info.row.original; return <SideBadge side={p.side} type={p.type} />; } },
+      { accessorKey: "symbol", header: t("ptColAsset"), cell: (info) => {
         const symbol = info.getValue() as string;
-        const marketStatus = marketExecutionStatus(marketHoursFor(symbol));
+        const marketStatusKey = marketExecutionStatus(marketHoursFor(symbol));
+        const marketStatus = marketStatusKey ? t(marketStatusKey) : null;
+        const marketTitle = localizedMarketExecutionTitle(t, marketHoursFor(symbol));
         return (
           <div className="flex flex-col items-start">
             <span className="font-semibold"><SymbolLink symbol={symbol} /></span>
             <MarketDataIndicator marketData={marketDataFor(symbol)} />
             {marketStatus && (
               <span
-                title={marketExecutionTitle(marketHoursFor(symbol))}
+                title={marketTitle}
                 className="inline-flex max-w-28 items-center gap-1 truncate text-(length:--term-text-2xs) font-medium leading-tight text-text-faint"
               >
                 <Clock3 size={10} strokeWidth={1.8} aria-hidden />
@@ -515,33 +544,33 @@ function OpenPositionsTable({
           </div>
         );
       } },
-      { accessorKey: "volume", header: "Volume", meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtNum(info.getValue() as number, 2)}</span> },
-      { accessorKey: "openRate", header: "Open Rate", meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
-      { id: "stopLoss", header: "S/L", meta: { cellClass: "text-right hidden md:table-cell", headerClass: "text-right hidden md:table-cell" }, cell: (info) => { const p = info.row.original; return <span className="tnum text-text-muted">{p.stopLoss != null ? fmtPrice(p.stopLoss, digitsFor(p.symbol)) : "—"}</span>; } },
-      { id: "takeProfit", header: "T/P", meta: { cellClass: "text-right hidden md:table-cell", headerClass: "text-right hidden md:table-cell" }, cell: (info) => { const p = info.row.original; return <span className="tnum text-text-muted">{p.takeProfit != null ? fmtPrice(p.takeProfit, digitsFor(p.symbol)) : "—"}</span>; } },
-      { accessorKey: "swap", header: "Swap", meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "text-right hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum(info.getValue() as number, 2)}</span> },
-      { id: "commission", header: "Commission", meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "text-right hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum((info.row.original as PositionView).commission + (info.row.original as PositionView).tradingCommission, 2)}</span> },
-      { accessorKey: "currentRate", header: "Current", meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
-      { id: "stopOutPrice", header: "Est. stop-out", meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "text-right hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => {
+      { accessorKey: "volume", header: t("ptColVolume"), meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtNum(info.getValue() as number, 2)}</span> },
+      { accessorKey: "openRate", header: t("ptColOpenRate"), meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
+      { id: "stopLoss", header: t("ptColSL"), meta: { cellClass: "text-right hidden md:table-cell", headerClass: "text-right hidden md:table-cell" }, cell: (info) => { const p = info.row.original; return <span className="tnum text-text-muted">{p.stopLoss != null ? fmtPrice(p.stopLoss, digitsFor(p.symbol)) : "—"}</span>; } },
+      { id: "takeProfit", header: t("ptColTP"), meta: { cellClass: "text-right hidden md:table-cell", headerClass: "text-right hidden md:table-cell" }, cell: (info) => { const p = info.row.original; return <span className="tnum text-text-muted">{p.takeProfit != null ? fmtPrice(p.takeProfit, digitsFor(p.symbol)) : "—"}</span>; } },
+      { accessorKey: "swap", header: t("ptColSwap"), meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "text-right hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum(info.getValue() as number, 2)}</span> },
+      { id: "commission", header: t("ptColCommission"), meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "text-right hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum((info.row.original as PositionView).commission + (info.row.original as PositionView).tradingCommission, 2)}</span> },
+      { accessorKey: "currentRate", header: t("ptColCurrent"), meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
+      { id: "stopOutPrice", header: t("ptEstimatedStopOut"), meta: { cellClass: "text-right hidden lg:table-cell max-[1365px]:!hidden", headerClass: "text-right hidden lg:table-cell max-[1365px]:!hidden" }, cell: (info) => {
         const p = info.row.original;
         const price = stopOutPriceFor(p);
         return (
           <span
             className="tnum text-text-muted"
-            title={`Conditional at the ${STOP_OUT_LEVEL_PERCENT}% account stop-out threshold; another position may close first.`}
+            title={t("ptStopOutEstimateTitle", { percent: STOP_OUT_LEVEL_PERCENT })}
           >
             {price != null ? fmtPrice(price, digitsFor(p.symbol)) : "—"}
           </span>
         );
       } },
-      { id: "netProfit", header: "Net P/L", meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => { const p = info.row.original; const up = p.netProfit >= 0; return <span className={`tnum font-bold ${up ? "text-up" : "text-down"}`}>{up ? "+" : ""}{fmtNum(p.netProfit, 2)}</span>; } },
+      { id: "netProfit", header: t("ptFloatingPl"), meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => { const p = info.row.original; const up = p.netProfit >= 0; return <span className={`tnum font-bold ${up ? "text-up" : "text-down"}`}>{up ? "+" : ""}{fmtNum(p.netProfit, 2)}</span>; } },
       { id: "editProtection", header: "", cell: (info) => { const p = info.row.original; return p.type === "CFD" ? (
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label={`Edit stop-loss and take-profit for ${p.symbol}`}
-          title="Edit S/L and T/P"
+          aria-label={t("ptEditProtectionFor", { symbol: p.symbol })}
+          title={t("ptEditProtection")}
           onClick={(event) => { event.stopPropagation(); onEditProtection(p); }}
         >
           <Pencil aria-hidden />
@@ -556,8 +585,8 @@ function OpenPositionsTable({
             variant="ghost"
             size="icon-sm"
             disabled={busy === p.id || !canClose}
-            aria-label={`Close ${p.symbol} position`}
-            title={marketExecutionTitle(marketHours)}
+            aria-label={t("ptClosePositionFor", { symbol: p.symbol })}
+            title={localizedMarketExecutionTitle(t, marketHours)}
             onClick={(event) => { event.stopPropagation(); onRequestClose(p); }}
             className="h-8 w-8 p-0 text-xs text-text-muted hover:bg-down/10 hover:text-down"
           >
@@ -568,12 +597,12 @@ function OpenPositionsTable({
     ],
     // close/busy are stable per render set; digitsFor identity is stable upstream
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busy, digitsFor, marketDataFor, marketHoursFor, onEditProtection, onRequestClose, stopOutPriceFor],
+    [busy, digitsFor, marketDataFor, marketHoursFor, onEditProtection, onRequestClose, stopOutPriceFor, t],
   );
 
   return (
     <TerminalTable
-      ariaLabel="Open positions"
+      ariaLabel={t("ptTabOpen")}
       data={positions}
       columns={columns}
       minWidth={980}
@@ -877,22 +906,22 @@ function HistoryTable({ digitsFor }: { digitsFor: (s: string) => number }) {
 
   const columns = useMemo<ColumnDef<PositionView, unknown>[]>(
     () => [
-      { accessorKey: "closedAt", header: "Closed Time", cell: (info) => <span className="tnum text-text-muted">{fmtTime((info.row.original as PositionView).closedAt ?? (info.row.original as PositionView).openedAt)}</span> },
-      { id: "type", header: "Type", cell: (info) => { const p = info.row.original; return <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-(length:--term-text-2xs) font-semibold ${p.side === "BUY" ? "bg-up/10 text-up" : "bg-down/10 text-down"}`}>{p.side === "BUY" ? "▲" : "▼"} {p.side}</span>; } },
-      { accessorKey: "symbol", header: "Asset", cell: (info) => <SymbolLink symbol={info.getValue() as string} /> },
-      { accessorKey: "volume", header: "Volume", meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum">{fmtNum(info.getValue() as number, 2)}</span> },
-      { accessorKey: "openRate", header: "Open Rate", meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
-      { accessorKey: "currentRate", header: "Close Rate", meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
-      { accessorKey: "swap", header: "Swap", meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum(info.getValue() as number, 2)}</span> },
-      { id: "commission", header: "Commission", meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum((info.row.original as PositionView).commission + (info.row.original as PositionView).tradingCommission, 2)}</span> },
-      { id: "result", header: "Result", meta: { cellClass: "text-right" }, cell: (info) => { const up = (info.row.original as PositionView).netProfit >= 0; const v = info.row.original.netProfit; return <span className={`tnum font-bold ${up ? "text-up" : "text-down"}`}>{up ? "+" : ""}{fmtNum(v, 2)}</span>; } },
+      { accessorKey: "closedAt", header: t("ptColClosedTime"), cell: (info) => <span className="tnum text-text-muted">{fmtTime((info.row.original as PositionView).closedAt ?? (info.row.original as PositionView).openedAt)}</span> },
+      { id: "type", header: t("ptColType"), cell: (info) => { const p = info.row.original; return <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-(length:--term-text-2xs) font-semibold ${p.side === "BUY" ? "bg-up/10 text-up" : "bg-down/10 text-down"}`}>{p.side === "BUY" ? "▲" : "▼"} {p.side === "BUY" ? t("tpBuy") : t("tpSell")}</span>; } },
+      { accessorKey: "symbol", header: t("ptColAsset"), cell: (info) => <SymbolLink symbol={info.getValue() as string} /> },
+      { accessorKey: "volume", header: t("ptColVolume"), meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum">{fmtNum(info.getValue() as number, 2)}</span> },
+      { accessorKey: "openRate", header: t("ptColOpenRate"), meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
+      { accessorKey: "currentRate", header: t("ptColCloseRate"), meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
+      { accessorKey: "swap", header: t("ptColSwap"), meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum(info.getValue() as number, 2)}</span> },
+      { id: "commission", header: t("ptColCommission"), meta: { cellClass: "text-right" }, cell: (info) => <span className="tnum text-text-muted">{fmtNum((info.row.original as PositionView).commission + (info.row.original as PositionView).tradingCommission, 2)}</span> },
+      { id: "result", header: t("ptColResult"), meta: { cellClass: "text-right" }, cell: (info) => { const up = (info.row.original as PositionView).netProfit >= 0; const v = info.row.original.netProfit; return <span className={`tnum font-bold ${up ? "text-up" : "text-down"}`}>{up ? "+" : ""}{fmtNum(v, 2)}</span>; } },
     ],
-    [digitsFor],
+    [digitsFor, t],
   );
 
   return (
     <TerminalTable
-      ariaLabel="Trade history"
+      ariaLabel={t("ptTabHistory")}
       data={history}
       columns={columns}
       onRowClick={(p) => rowNavigate(router, p.symbol)({ stopPropagation: () => undefined, target: null, currentTarget: null } as unknown as Parameters<ReturnType<typeof rowNavigate>>[0])}

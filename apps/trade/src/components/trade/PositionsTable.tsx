@@ -3,7 +3,6 @@
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Clock3,
   PanelBottomClose,
   PanelBottomOpen,
   Pencil,
@@ -30,8 +29,7 @@ import {
 } from "@/lib/orderPreview";
 import { STOP_OUT_LEVEL_PERCENT } from "@/lib/riskPolicy";
 import { rowNavigate, SymbolLink } from "@/components/trade/SymbolLink";
-import type { InstrumentView, MarketDataRecord, PositionView } from "@/lib/types";
-import { formatNextMarketOpen, hasOpenMarketWithoutFreshQuote } from "@/lib/marketHours";
+import type { InstrumentView, PositionView } from "@/lib/types";
 import { useTranslations } from "next-intl";
 
 interface Props {
@@ -43,44 +41,6 @@ interface Props {
 
 type Tab = "open" | "history";
 
-function MarketDataIndicator({ marketData }: { marketData: MarketDataRecord | undefined }) {
-  const t = useTranslations("trade");
-  if (!marketData) return null;
-
-  const labels: Record<MarketDataRecord["data_status"], string> = {
-    FRESH: t("tpFreshLive"),
-    DELAYED: t("tpFreshDelayed"),
-    STALE: t("tpFreshStaleLabel"),
-    UNAVAILABLE: t("ptDataUnavailable"),
-    MARKET_CLOSED: t("ptDataLastClose"),
-    UNKNOWN: t("ptDataTimeUnknown"),
-    SIMULATED: t("ptDataSimulated"),
-  };
-  const tone = marketData.data_status === "FRESH"
-    ? "text-up"
-    : marketData.data_status === "DELAYED" || marketData.data_status === "STALE"
-      ? "text-(--term-warning-fg)"
-      : "text-text-faint";
-  const details = [
-    marketData.provider
-      ? t("ptProviderValue", { provider: marketData.provider })
-      : t("ptProviderUnavailable"),
-    marketData.price_age_seconds == null
-      ? t("ptProviderTimestampUnknown")
-      : t("ptPriceAge", { seconds: marketData.price_age_seconds }),
-    marketData.fallback_used ? t("ptFallbackInUse") : "",
-  ].filter(Boolean).join(" ");
-
-  return (
-    <span
-      title={details}
-      className={`inline-flex items-center text-(length:--term-text-2xs) font-medium leading-tight ${tone}`}
-    >
-      {labels[marketData.data_status]}
-    </span>
-  );
-}
-
 /**
  * Bottom dock — tabbed activity panel.
  *
@@ -89,7 +49,7 @@ function MarketDataIndicator({ marketData }: { marketData: MarketDataRecord | un
  *   - "Open Positions" — live open positions with close button + floating P/L.
  *   - "Trade History" — closed positions (persisted from DB).
  *
- * Compact column set: Time, Type, Asset, Volume, Open Rate, current quote,
+ * Compact column set: Time, Type, Asset, Volume, Open Rate, Current Rate,
  * S/L, T/P, Swap, Commission, Profit, Close.
  */
 export function PositionsTable({ instruments, collapsed = false, onToggleCollapsed }: Props) {
@@ -102,10 +62,6 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
 
   const marketHoursFor = useCallback(
     (symbol: string) => instruments.find((instrument) => instrument.symbol === symbol)?.marketHours,
-    [instruments],
-  );
-  const marketDataFor = useCallback(
-    (symbol: string) => instruments.find((instrument) => instrument.symbol === symbol)?.marketData,
     [instruments],
   );
   const stopOutPriceFor = useCallback((position: PositionView): number | null => {
@@ -265,7 +221,6 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
                   positions={positions}
                   digitsFor={digitsFor}
                   marketHoursFor={marketHoursFor}
-                  marketDataFor={marketDataFor}
                   stopOutPriceFor={stopOutPriceFor}
                   busy={busy}
                   onRequestClose={requestClose}
@@ -277,7 +232,6 @@ export function PositionsTable({ instruments, collapsed = false, onToggleCollaps
                   positions={positions}
                   digitsFor={digitsFor}
                   marketHoursFor={marketHoursFor}
-                  marketDataFor={marketDataFor}
                   stopOutPriceFor={stopOutPriceFor}
                   busy={busy}
                   onRequestClose={requestClose}
@@ -334,40 +288,6 @@ function SideBadge({ side, type }: { side: "BUY" | "SELL"; type: "CFD" | "STRIKE
   );
 }
 
-type MarketExecutionStatusKey =
-  | "ptMarketStatusUnavailable"
-  | "ptStaleQuoteLastMark"
-  | "ptMarketClosed";
-
-type MarketExecutionTitle =
-  | { key: "ptMarketStatusUnavailable" | "ptMarketOpenExecutable" | "ptMarketOpenLastMark" | "ptMarketClosed" }
-  | { key: "ptMarketClosedOpens"; time: string };
-
-function marketExecutionStatus(marketHours: InstrumentView["marketHours"] | undefined): MarketExecutionStatusKey | null {
-  if (!marketHours) return "ptMarketStatusUnavailable";
-  if (marketHours.canTrade) return null;
-  if (hasOpenMarketWithoutFreshQuote(marketHours)) return "ptStaleQuoteLastMark";
-  return "ptMarketClosed";
-}
-
-function marketExecutionTitle(marketHours: InstrumentView["marketHours"] | undefined): MarketExecutionTitle {
-  if (!marketHours) return { key: "ptMarketStatusUnavailable" };
-  if (marketHours.canTrade) return { key: "ptMarketOpenExecutable" };
-  if (hasOpenMarketWithoutFreshQuote(marketHours)) return { key: "ptMarketOpenLastMark" };
-  const nextOpenLabel = formatNextMarketOpen(marketHours);
-  return nextOpenLabel ? { key: "ptMarketClosedOpens", time: nextOpenLabel } : { key: "ptMarketClosed" };
-}
-
-function localizedMarketExecutionTitle(
-  t: ReturnType<typeof useTranslations<"trade">>,
-  marketHours: InstrumentView["marketHours"] | undefined,
-): string {
-  const title = marketExecutionTitle(marketHours);
-  return title.key === "ptMarketClosedOpens"
-    ? t(title.key, { time: title.time })
-    : t(title.key);
-}
-
 /**
  * Phone layout for open positions. Each position is a full-width card: the
  * thumb-sized Close button sits at the right edge of every card so closing a
@@ -379,7 +299,6 @@ function OpenPositionCards({
   positions,
   digitsFor,
   marketHoursFor,
-  marketDataFor,
   stopOutPriceFor,
   busy,
   onRequestClose,
@@ -388,7 +307,6 @@ function OpenPositionCards({
   positions: PositionView[];
   digitsFor: (s: string) => number;
   marketHoursFor: (s: string) => InstrumentView["marketHours"] | undefined;
-  marketDataFor: (s: string) => MarketDataRecord | undefined;
   stopOutPriceFor: (position: PositionView) => number | null;
   busy: string | null;
   onRequestClose: (position: PositionView) => void;
@@ -407,11 +325,7 @@ function OpenPositionCards({
         const up = p.netProfit >= 0;
         const closing = busy === p.id;
         const marketHours = marketHoursFor(p.symbol);
-        const marketData = marketDataFor(p.symbol);
         const canClose = marketHours?.canTrade === true || marketHours?.isOpen === true;
-        const marketStatusKey = marketExecutionStatus(marketHours);
-        const marketStatus = marketStatusKey ? t(marketStatusKey) : null;
-        const marketTitle = localizedMarketExecutionTitle(t, marketHours);
         const stopOutPrice = stopOutPriceFor(p);
         return (
           <li
@@ -430,18 +344,8 @@ function OpenPositionCards({
                   {fmtPrice(p.openRate, digits)} <span aria-hidden>→</span>{" "}
                   <span className="font-medium text-text-muted">{fmtPrice(p.currentRate, digits)}</span>
                 </span>
-                <MarketDataIndicator marketData={marketData} />
                 <span className="whitespace-nowrap">{fmtTime(p.openedAt)}</span>
               </div>
-              {marketStatus && (
-                <span
-                  title={marketTitle}
-                  className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-(length:--term-text-2xs) font-medium leading-tight text-text-faint"
-                >
-                  <Clock3 size={10} strokeWidth={1.8} aria-hidden />
-                  {marketStatus}
-                </span>
-              )}
               {p.type === "CFD" && (
                 <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-(length:--term-text-2xs) tnum text-text-faint">
                   <span>{t("tpSlBadge")} {p.stopLoss != null ? fmtPrice(p.stopLoss, digits) : "—"}</span>
@@ -478,7 +382,6 @@ function OpenPositionCards({
                   size="sm"
                   disabled={closing || !canClose}
                   aria-label={t("ptClosePositionFor", { symbol: p.symbol })}
-                  title={marketTitle}
                   onClick={(event) => { event.stopPropagation(); onRequestClose(p); }}
                   className="h-11 px-2.5 text-xs"
                 >
@@ -501,7 +404,6 @@ function OpenPositionsTable({
   positions,
   digitsFor,
   marketHoursFor,
-  marketDataFor,
   stopOutPriceFor,
   busy,
   onRequestClose,
@@ -510,7 +412,6 @@ function OpenPositionsTable({
   positions: PositionView[];
   digitsFor: (s: string) => number;
   marketHoursFor: (s: string) => InstrumentView["marketHours"] | undefined;
-  marketDataFor: (s: string) => MarketDataRecord | undefined;
   stopOutPriceFor: (position: PositionView) => number | null;
   busy: string | null;
   onRequestClose: (position: PositionView) => void;
@@ -523,27 +424,7 @@ function OpenPositionsTable({
     () => [
       { accessorKey: "openedAt", header: t("ptColTime"), meta: { cellClass: "hidden sm:table-cell max-[1365px]:!hidden", headerClass: "hidden sm:table-cell max-[1365px]:!hidden" }, cell: (info) => <span className="tnum text-text-muted">{fmtTime(info.getValue() as number)}</span> },
       { id: "type", header: t("ptColType"), cell: (info) => { const p = info.row.original; return <SideBadge side={p.side} type={p.type} />; } },
-      { accessorKey: "symbol", header: t("ptColAsset"), cell: (info) => {
-        const symbol = info.getValue() as string;
-        const marketStatusKey = marketExecutionStatus(marketHoursFor(symbol));
-        const marketStatus = marketStatusKey ? t(marketStatusKey) : null;
-        const marketTitle = localizedMarketExecutionTitle(t, marketHoursFor(symbol));
-        return (
-          <div className="flex flex-col items-start">
-            <span className="font-semibold"><SymbolLink symbol={symbol} /></span>
-            <MarketDataIndicator marketData={marketDataFor(symbol)} />
-            {marketStatus && (
-              <span
-                title={marketTitle}
-                className="inline-flex max-w-28 items-center gap-1 truncate text-(length:--term-text-2xs) font-medium leading-tight text-text-faint"
-              >
-                <Clock3 size={10} strokeWidth={1.8} aria-hidden />
-                {marketStatus}
-              </span>
-            )}
-          </div>
-        );
-      } },
+      { accessorKey: "symbol", header: t("ptColAsset"), cell: (info) => <SymbolLink symbol={info.getValue() as string} /> },
       { accessorKey: "volume", header: t("ptColVolume"), meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtNum(info.getValue() as number, 2)}</span> },
       { accessorKey: "openRate", header: t("ptColOpenRate"), meta: { cellClass: "text-right", headerClass: "text-right" }, cell: (info) => <span className="tnum">{fmtPrice(info.getValue() as number, digitsFor(info.row.original.symbol))}</span> },
       { id: "stopLoss", header: t("ptColSL"), meta: { cellClass: "text-right hidden md:table-cell", headerClass: "text-right hidden md:table-cell" }, cell: (info) => { const p = info.row.original; return <span className="tnum text-text-muted">{p.stopLoss != null ? fmtPrice(p.stopLoss, digitsFor(p.symbol)) : "—"}</span>; } },
@@ -586,7 +467,6 @@ function OpenPositionsTable({
             size="icon-sm"
             disabled={busy === p.id || !canClose}
             aria-label={t("ptClosePositionFor", { symbol: p.symbol })}
-            title={localizedMarketExecutionTitle(t, marketHours)}
             onClick={(event) => { event.stopPropagation(); onRequestClose(p); }}
             className="h-8 w-8 p-0 text-xs text-text-muted hover:bg-down/10 hover:text-down"
           >
@@ -597,7 +477,7 @@ function OpenPositionsTable({
     ],
     // close/busy are stable per render set; digitsFor identity is stable upstream
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busy, digitsFor, marketDataFor, marketHoursFor, onEditProtection, onRequestClose, stopOutPriceFor, t],
+    [busy, digitsFor, marketHoursFor, onEditProtection, onRequestClose, stopOutPriceFor, t],
   );
 
   return (

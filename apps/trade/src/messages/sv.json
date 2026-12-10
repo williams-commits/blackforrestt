@@ -69,7 +69,6 @@
     "ptColType": "Typ",
     "ptColAsset": "Instrument",
     "ptColVolume": "Volym",
-    "ptTradeCost": "Handelskostnad",
     "ptColOpenRate": "Öppningskurs",
     "ptColSL": "S/L",
     "ptColTP": "T/P",

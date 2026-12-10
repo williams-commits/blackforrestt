@@ -466,6 +466,7 @@ function OpenPositionsTable({
           aria-label={t("ptEditProtectionFor", { symbol: p.symbol })}
           title={t("ptEditProtection")}
           onClick={(event) => { event.stopPropagation(); onEditProtection(p); }}
+          className="text-xs text-text-muted"
         >
           <Pencil aria-hidden />
         </Button>
@@ -480,6 +481,7 @@ function OpenPositionsTable({
             size="icon-sm"
             disabled={busy === p.id || !canClose}
             aria-label={t("ptClosePositionFor", { symbol: p.symbol })}
+            title={t("ptClosePositionFor", { symbol: p.symbol })}
             onClick={(event) => { event.stopPropagation(); onRequestClose(p); }}
             className="h-8 w-8 p-0 text-xs text-text-muted hover:bg-down/10 hover:text-down"
           >

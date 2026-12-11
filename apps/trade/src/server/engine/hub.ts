@@ -342,6 +342,22 @@ class Hub {
     return state ? this.currencyRate(state.quote, "USD") : null;
   }
 
+  spotQuote(symbol: string): (InstrumentView & { time: number }) | null {
+    const state = this.instruments.get(symbol.toUpperCase());
+    if (!state) return null;
+    const quote = this.quoteFor(state);
+    return {
+      ...this.instrumentView(state),
+      bid: quote.bid,
+      ask: quote.ask,
+      mid: quote.mid,
+      marketHours: quote.marketHours,
+      marketData: quote.marketData,
+      quoteToAccountRate: quote.quoteToAccountRate,
+      time: quote.time,
+    };
+  }
+
   async refreshInstrumentLeverageTerms(symbol: string): Promise<void> {
     const state = this.instruments.get(symbol.toUpperCase());
     if (!state) return;

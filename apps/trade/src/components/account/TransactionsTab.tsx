@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 
 interface Txn {
   id: string;
-  type: "DEPOSIT" | "WITHDRAW" | "BONUS" | "COMMISSION" | "SWAP" | "TRADE_PNL" | "FEE" | "REVERSAL" | "NEGATIVE_BALANCE_PROTECTION";
+  type: "DEPOSIT" | "WITHDRAW" | "BONUS" | "COMMISSION" | "SWAP" | "TRADE_PNL" | "SPOT_TRADE" | "FEE" | "REVERSAL" | "NEGATIVE_BALANCE_PROTECTION";
   status: "PENDING" | "COMPLETED" | "REJECTED" | "CANCELLED" | "REVERSED";
   amount: number;
   asset: string;
@@ -24,13 +24,13 @@ interface Txn {
 
 const TYPE_LABELS: Record<Txn["type"], string> = {
   DEPOSIT: "Deposit", WITHDRAW: "Withdrawal", BONUS: "Bonus",
-  COMMISSION: "Commission", SWAP: "Swap", TRADE_PNL: "Trade P/L", FEE: "Fee",
+  COMMISSION: "Commission", SWAP: "Swap", TRADE_PNL: "Trade P/L", SPOT_TRADE: "Spot trade", FEE: "Fee",
   REVERSAL: "Reversal", NEGATIVE_BALANCE_PROTECTION: "Balance protection",
 };
 
 const TYPE_TONES: Record<Txn["type"], "up" | "down" | "warn" | "muted"> = {
   DEPOSIT: "up", BONUS: "warn", NEGATIVE_BALANCE_PROTECTION: "up",
-  WITHDRAW: "down", FEE: "down", TRADE_PNL: "warn", COMMISSION: "muted",
+  WITHDRAW: "down", FEE: "down", TRADE_PNL: "warn", SPOT_TRADE: "warn", COMMISSION: "muted",
   SWAP: "muted", REVERSAL: "muted",
 };
 
@@ -40,6 +40,7 @@ const TYPE_ICONS: Record<Txn["type"], LucideIcon> = {
   WITHDRAW: ArrowUpFromLine,
   BONUS: Gift,
   TRADE_PNL: CandlestickChart,
+  SPOT_TRADE: CandlestickChart,
   COMMISSION: Percent,
   SWAP: Repeat,
   FEE: Receipt,

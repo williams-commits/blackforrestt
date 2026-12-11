@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChartNoAxesCombined, ChevronDown, LogOut, Menu, Settings, Shield, Sun, User } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, CandlestickChart, ChartNoAxesCombined, ChevronDown, LogOut, Menu, Settings, Shield, Sun, User } from "lucide-react";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -27,6 +27,7 @@ import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { useTranslations } from "next-intl";
 
 interface Props {
+  current?: "trade" | "spot";
   depositUiEnabled?: boolean;
   disabledPaymentMethods?: string[];
   walletAddresses?: WalletAddressEntry[];
@@ -34,6 +35,7 @@ interface Props {
 
 /** Compact workspace and account actions; market and account summaries live in the footer. */
 export function AccountBar({
+  current = "trade",
   depositUiEnabled = true,
   disabledPaymentMethods = [],
   walletAddresses = [],
@@ -57,7 +59,7 @@ export function AccountBar({
         <div className="flex items-center gap-2">
           <Logo inverted={theme === "dim"} />
           <WorkspaceNavigation
-            current="trade"
+            current={current}
             showAdmin={showAdmin}
             className="hidden shrink-0 xl:flex"
           />
@@ -187,6 +189,7 @@ function WorkspaceMenu({ showAdmin }: { showAdmin: boolean }) {
           <DropdownMenuLabel>{t("abMenuWorkspace")}</DropdownMenuLabel>
           <MenuLink href="/markets" icon={<ChartNoAxesCombined size={14} strokeWidth={2} aria-hidden />} label={t("abMenuMarkets")} />
           <MenuLink href="/trade" icon={<ArrowLeftRight size={14} strokeWidth={2} aria-hidden />} label={t("abMenuTrade")} />
+          <MenuLink href="/spot" icon={<CandlestickChart size={14} strokeWidth={2} aria-hidden />} label="Spot" />
           <MenuLink href="/account" icon={<AccountIcon />} label={t("abMenuAccount")} />
           {showAdmin && <MenuLink href="/admin" icon={<AdminIcon />} label={t("aumAdmin")} />}
         </DropdownMenuContent>

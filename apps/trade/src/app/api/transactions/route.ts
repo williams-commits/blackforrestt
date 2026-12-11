@@ -15,7 +15,7 @@ const QuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: z.string().cuid().optional(),
   type: z
-    .enum(["DEPOSIT", "WITHDRAW", "BONUS", "ADJUSTMENT", "COMMISSION", "SWAP", "TRADE_PNL"])
+    .enum(["DEPOSIT", "WITHDRAW", "BONUS", "ADJUSTMENT", "COMMISSION", "SWAP", "TRADE_PNL", "SPOT_TRADE"])
     .optional(),
   status: z.enum(["PENDING", "COMPLETED", "REJECTED"]).optional(),
 });

@@ -37,6 +37,8 @@ export async function GET() {
         finnhubFeedSymbol: FEED_SYMBOL_MAP[item.symbol]?.feedSymbol ?? null,
         finnhubSupported: Object.prototype.hasOwnProperty.call(FEED_SYMBOL_MAP, item.symbol),
         finnhubEnabled: item.finnhubEnabled,
+        spotEnabled: item.spotEnabled,
+        spotFeeBps: item.spotFeeBps.toFixed(4),
         updatedAt: item.updatedAt.toISOString(),
       })),
       mutationPolicy: "Instrument terms require a separate authorized reviewer. A single instrument manager can approve and apply the Finnhub feed allowlist.",

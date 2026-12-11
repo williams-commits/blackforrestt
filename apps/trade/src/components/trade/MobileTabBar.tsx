@@ -104,6 +104,7 @@ function MobileTabBarInner() {
 
   const navItems = [
     { href: "/markets", label: "Markets", Icon: CandlestickChart, active: pathname === "/markets" },
+    { href: "/spot", label: "Spot", Icon: CandlestickChart, active: pathname === "/spot" },
     { href: "/account", label: "Account", Icon: User, active: onAccount },
   ];
 
@@ -128,7 +129,7 @@ function MobileTabBarInner() {
       aria-label="Primary"
       className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-40 rounded-3xl border border-border bg-canvas shadow-panel md:hidden"
     >
-      <ul className="grid grid-cols-4">
+      <ul className="grid grid-cols-5">
         {navLink(navItems[0])}
         {/* Center Trade action — the in-flow middle button. Same job
             and brand styling as the web FAB (brand fill + arrow glyph), sized
@@ -161,12 +162,13 @@ function MobileTabBarInner() {
           </button>
         </li>
         {navLink(navItems[1])}
+        {navLink(navItems[2])}
       </ul>
     </nav>
   );
 }
 
-/** Phone bottom navigation (<md): Markets, Trade, Overview, Account. Overview
+/** Phone bottom navigation (<md): Markets, Trade, Overview, Spot, Account. Overview
  *  opens in place on the terminal and routes there from other mobile surfaces. */
 export function MobileTabBar() {
   return (

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, LayoutGrid } from "lucide-react";
-import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { AccountOverview } from "./AccountOverview";
 import { PositionHistory } from "./PositionHistory";
@@ -69,7 +68,7 @@ interface Props {
   }[];
   transactions: {
     id: string;
-    type: "DEPOSIT" | "WITHDRAW" | "BONUS" | "COMMISSION" | "SWAP" | "TRADE_PNL" | "FEE" | "REVERSAL" | "NEGATIVE_BALANCE_PROTECTION";
+    type: "DEPOSIT" | "WITHDRAW" | "BONUS" | "COMMISSION" | "SWAP" | "TRADE_PNL" | "SPOT_TRADE" | "FEE" | "REVERSAL" | "NEGATIVE_BALANCE_PROTECTION";
     status: "PENDING" | "COMPLETED" | "REJECTED" | "CANCELLED" | "REVERSED";
     amount: number;
     asset: string;
@@ -283,8 +282,7 @@ export function AccountShell(props: Props) {
 
   const openPositionCount = positions.filter((position) => position.status === "OPEN").length;
   const verificationNeeded = props.kyc && props.kyc.status !== "APPROVED";
-  // Reconciliation is only surfaced as a full panel when something needs the
-  // user's attention; a healthy account shows a slim status chip instead.
+  // Keep the shared account header clear unless reconciliation needs attention.
   const reconAttention =
     props.reconciliation.activeBlocks.length > 0 ||
     props.reconciliation.openCaseCount > 0 ||
@@ -402,13 +400,7 @@ export function AccountShell(props: Props) {
           )}
         </div>
 
-        {reconAttention ? (
-          <AccountReconciliationStatus status={props.reconciliation} />
-        ) : (
-          <Alert tone="ok" className="mb-6">
-            Account integrity verified — balances, positions, and payments reconciled.
-          </Alert>
-        )}
+        {reconAttention && <AccountReconciliationStatus status={props.reconciliation} />}
 
         <div role="tabpanel" aria-label={activeTabLabel} className="min-w-0">
 

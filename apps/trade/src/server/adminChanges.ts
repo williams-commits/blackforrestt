@@ -45,6 +45,8 @@ const InstrumentPayload = z.object({
   leverageEnabled: z.boolean().optional(),
   leverageDefault: z.string().regex(/^\d+(?:\.\d{1,4})?$/).nullable().optional(),
   leverageMax: z.string().regex(/^\d+(?:\.\d{1,4})?$/).nullable().optional(),
+  spotEnabled: z.boolean().optional(),
+  spotFeeBps: z.string().regex(/^\d+(?:\.\d{1,4})?$/).optional(),
 });
 const FinnhubAllowlistPayload = z.object({
   symbols: z.array(
@@ -334,9 +336,33 @@ async function executeChange(
           leverageEnabled: true,
           leverageDefault: true,
           leverageMax: true,
+          spotEnabled: true,
         },
       });
       if (!instrument) throw new AdminChangeError("Instrument not found.", 404);
+      if (payload.spotEnabled === true && instrument.category !== "STOCK" && instrument.category !== "CRYPTO") {
+        throw new AdminChangeError("Spot ownership is only available for stock and crypto instruments.", 400);
+      }
+      if (payload.spotFeeBps !== undefined) {
+        const feeBps = new Prisma.Decimal(payload.spotFeeBps);
+        if (feeBps.lt(0) || feeBps.gt(1_000)) {
+          throw new AdminChangeError("Spot fees must be between 0 and 1,000 basis points.", 400);
+        }
+      }
+      if (
+        (payload.spotEnabled === false && instrument.spotEnabled) ||
+        payload.active === false
+      ) {
+        const heldCount = await tx.spotHolding.count({
+          where: { symbol: payload.symbol, quantity: { gt: 0 } },
+        });
+        if (heldCount > 0) {
+          throw new AdminChangeError(
+            "This instrument has customer spot holdings. Customers must sell their holdings before spot trading or the instrument can be disabled.",
+            409,
+          );
+        }
+      }
       if (
         payload.contractSize !== undefined ||
         payload.leverageEnabled !== undefined ||
@@ -408,6 +434,8 @@ async function executeChange(
           ...(payload.leverageEnabled !== undefined ? { leverageEnabled: payload.leverageEnabled } : {}),
           ...(payload.leverageDefault !== undefined ? { leverageDefault: payload.leverageDefault } : {}),
           ...(payload.leverageMax !== undefined ? { leverageMax: payload.leverageMax } : {}),
+          ...(payload.spotEnabled !== undefined ? { spotEnabled: payload.spotEnabled } : {}),
+          ...(payload.spotFeeBps !== undefined ? { spotFeeBps: payload.spotFeeBps } : {}),
         },
       });
       break;

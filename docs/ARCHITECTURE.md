@@ -124,6 +124,14 @@ Class-level minimum, maximum, and default order volumes live in the approved
 `MAX_ORDER_VOLUME` rule. The ticket resolves these per instrument category,
 then reduces the maximum by the applicable account/group and platform caps;
 the order engine enforces the same range.
+**Spot holdings:** STOCK and CRYPTO instruments can separately be enabled for
+spot ownership through the existing maker-checker instrument-change workflow.
+Spot orders buy at ask and sell at bid, settle immediately in the user's USD
+available-funds ledger, and record fractional asset quantities, average cost,
+realized P/L, fees, and immutable trade history. Spot holdings are internal
+platform book entries only; they are not external custody or wallet withdrawals.
+The spot fee is configured per instrument in basis points. A spot-enabled
+instrument cannot be disabled while customers still hold a positive quantity.
 **Market data ownership:** Trade is the single provider collector. It validates
 quotes and publishes freshness records to Redis (`blackforest:market-data:v1:quotes`);
 Web reads that shared cache instead of opening a second quote feed. Provider

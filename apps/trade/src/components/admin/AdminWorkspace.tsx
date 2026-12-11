@@ -35,11 +35,13 @@ import { RecordList, RecordStatusChip, type RecordSort } from "@/components/ui/R
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/badge";
-import { ArrowDown, ArrowDownToLine, ArrowLeftRight, ArrowUp, ArrowUpFromLine, Ban, CandlestickChart, CheckCircle2, Coins, DollarSign, Download, FileText, LifeBuoy, Percent, RefreshCw, ScrollText, Server, ShieldAlert, SlidersHorizontal, Tag, TrendingDown, TrendingUp, TriangleAlert, UserRound } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowLeftRight, ArrowUp, ArrowUpFromLine, Ban, CandlestickChart, CheckCircle2, Coins, DollarSign, Download, FileText, LifeBuoy, Percent, RefreshCw, ScrollText, Search, Server, ShieldAlert, SlidersHorizontal, Tag, TrendingDown, TrendingUp, TriangleAlert, UserRound } from "lucide-react";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { SymbolLink } from "@/components/trade/SymbolLink";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/Textarea";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -1930,10 +1932,11 @@ function SupportPanel({ canManage }: { canManage: boolean }) {
     {commandDialog}</div>}</ModuleState>;
 }
 
-interface InstrumentRow extends Record<string, unknown> { symbol: string; name: string; category: string; active: boolean; contractSize: string; leverageEnabled: boolean; pipSize: string; pipValue: string; marginPerLot: string; leverageDefault: string | null; leverageMax: string | null; commissionPerLot: string; swapLongPips: string; swapShortPips: string; feedSymbol: string | null; finnhubFeedSymbol: string | null; finnhubSupported: boolean; finnhubEnabled: boolean }
+interface InstrumentRow extends Record<string, unknown> { symbol: string; name: string; category: string; active: boolean; contractSize: string; leverageEnabled: boolean; pipSize: string; pipValue: string; marginPerLot: string; leverageDefault: string | null; leverageMax: string | null; commissionPerLot: string; swapLongPips: string; swapShortPips: string; feedSymbol: string | null; finnhubFeedSymbol: string | null; finnhubSupported: boolean; finnhubEnabled: boolean; spotEnabled: boolean; spotFeeBps: string }
 function InstrumentsPanel({ canManage }: { canManage: boolean }) {
   const resource = useResource<{ instruments: InstrumentRow[]; mutationPolicy: string; finnhubSubscriptionLimit: number }>("/api/admin/instruments");
   return <ModuleState loading={resource.loading} error={resource.error} onRetry={() => void resource.refresh()}>{resource.data && <div className="space-y-4"><SectionHeader eyebrow="Platform" icon={<ListTree size={18} strokeWidth={2} aria-hidden />} title="Instrument configuration" description="Manage symbol availability, trading terms, and market-data mappings." onRefresh={() => void resource.refresh()} />{canManage && <ChangeHint title="Approval policy" text={resource.data.mutationPolicy} />}
+    {canManage && <SpotApprovalEditor instruments={resource.data.instruments} onApplied={resource.refresh} />}
     <FinnhubAllowlistEditor instruments={resource.data.instruments} canManage={canManage} subscriptionLimit={resource.data.finnhubSubscriptionLimit} onApplied={resource.refresh} />
     <RecordList<InstrumentRow>
       storageKey="blckforest:admin:list:instruments"
@@ -1942,7 +1945,7 @@ function InstrumentsPanel({ canManage }: { canManage: boolean }) {
       count={`${resource.data.instruments.length} configured`}
       rows={resource.data.instruments}
       rowKey={(i) => i.symbol}
-      search={{ placeholder: "Search symbol, name, feed, category, or status…", text: (i) => `${i.symbol} ${i.name} ${i.feedSymbol ?? ""} ${i.category} ${i.active ? "active" : "disabled"} ${i.contractSize} ${i.marginPerLot} ${i.leverageEnabled ? "leverage enabled" : "leverage disabled"} ${i.leverageDefault ?? ""} ${i.leverageMax ?? ""} ${i.commissionPerLot} ${i.swapLongPips} ${i.swapShortPips}` }}
+      search={{ placeholder: "Search symbol, name, feed, category, or status…", text: (i) => `${i.symbol} ${i.name} ${i.feedSymbol ?? ""} ${i.category} ${i.active ? "active" : "disabled"} ${i.spotEnabled ? "spot enabled" : "spot disabled"} ${i.spotFeeBps} ${i.contractSize} ${i.marginPerLot} ${i.leverageEnabled ? "leverage enabled" : "leverage disabled"} ${i.leverageDefault ?? ""} ${i.leverageMax ?? ""} ${i.commissionPerLot} ${i.swapLongPips} ${i.swapShortPips}` }}
       leading={(i) => ({
         icon: <InstrumentIcon symbol={i.symbol} size={18} />,
         tone: i.active ? "up" : "muted",
@@ -1953,6 +1956,10 @@ function InstrumentsPanel({ canManage }: { canManage: boolean }) {
         { key: "active", label: "Active", render: (i) => (
           <RecordStatusChip tone={i.active ? "up" : "muted"}>{i.active ? "Active" : "Disabled"}</RecordStatusChip>
         ) },
+        { key: "spotEnabled", label: "Spot", render: (i) => (
+          <RecordStatusChip tone={i.spotEnabled ? "up" : "muted"}>{i.spotEnabled ? "Approved" : "Off"}</RecordStatusChip>
+        ) },
+        { key: "spotFeeBps", label: "Spot fee", align: "right", render: (i) => <span className="tabular-nums">{i.spotFeeBps} bps</span> },
         { key: "contractSize", label: "Units/lot", align: "right", render: (i) => <span className="tabular-nums">{i.contractSize}</span> },
         { key: "marginPerLot", label: "Margin/lot", sortable: true, align: "right", render: (i) => <span className="tabular-nums">{i.marginPerLot}</span> },
         { key: "leverageMax", label: "Lev. max", align: "right", render: (i) => <span className="tabular-nums">{i.leverageMax ? `${i.leverageMax}x` : "—"}</span> },
@@ -1979,6 +1986,8 @@ function InstrumentsPanel({ canManage }: { canManage: boolean }) {
         { label: "Asset leverage default", value: i.leverageDefault ? `${i.leverageDefault}x` : "Class default" },
         { label: "Asset leverage maximum", value: i.leverageMax ? `${i.leverageMax}x` : "Class maximum" },
         { label: "Commission per lot", value: String(i.commissionPerLot) },
+        { label: "Spot ownership", value: i.spotEnabled ? "Approved" : "Not approved" },
+        { label: "Spot fee", value: `${i.spotFeeBps} basis points` },
         { label: "Swap long (pips)", value: String(i.swapLongPips) },
         { label: "Swap short (pips)", value: String(i.swapShortPips) },
         { label: "Feed symbol", value: <span className="font-mono text-xs">{i.feedSymbol}</span> },
@@ -1988,34 +1997,216 @@ function InstrumentsPanel({ canManage }: { canManage: boolean }) {
   </div>}</ModuleState>;
 }
 
+function SpotApprovalEditor({ instruments, onApplied }: { instruments: InstrumentRow[]; onApplied: () => Promise<void> }) {
+  const eligible = useMemo(
+    () => instruments.filter((instrument) => instrument.category === "STOCK" || instrument.category === "CRYPTO"),
+    [instruments],
+  );
+  const [symbol, setSymbol] = useState(eligible[0]?.symbol ?? "");
+  const [spotEnabled, setSpotEnabled] = useState(eligible[0]?.spotEnabled ?? false);
+  const [feeBps, setFeeBps] = useState(eligible[0]?.spotFeeBps ?? "0.0000");
+  const [requestNote, setRequestNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const selected = eligible.find((instrument) => instrument.symbol === symbol);
+  const unchanged = selected && spotEnabled === selected.spotEnabled && Number(feeBps) === Number(selected.spotFeeBps);
+  const feePercent = feeBps !== "" && Number.isFinite(Number(feeBps))
+    ? `${(Number(feeBps) / 100).toLocaleString("en-US", { maximumFractionDigits: 6 })}%`
+    : "—";
+
+  function selectInstrument(nextSymbol: string) {
+    const next = eligible.find((instrument) => instrument.symbol === nextSymbol);
+    setSymbol(nextSymbol);
+    setSpotEnabled(next?.spotEnabled ?? false);
+    setFeeBps(next?.spotFeeBps ?? "0.0000");
+    setError(null);
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !selected) return;
+    setError(null);
+    if (!/^\d+(?:\.\d{1,4})?$/.test(feeBps) || Number(feeBps) < 0 || Number(feeBps) > 1000) {
+      setError("Enter a spot fee from 0 to 1,000 basis points, with up to 4 decimal places.");
+      return;
+    }
+    if (!selected.active && spotEnabled && !selected.spotEnabled) {
+      setError("Activate this instrument before requesting spot approval.");
+      return;
+    }
+    if (unchanged) {
+      setError("Choose a different spot status or fee before submitting.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await requestJson("/api/admin/change-requests", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          commandKey: `admin-spot-${crypto.randomUUID()}`,
+          requestNote: requestNote.trim() || undefined,
+          change: {
+            action: "UPDATE_INSTRUMENT",
+            domain: "INSTRUMENT",
+            entityType: "Instrument",
+            entityId: selected.symbol,
+            payload: {
+              symbol: selected.symbol,
+              active: selected.active,
+              marginPerLot: selected.marginPerLot,
+              commissionPerLot: selected.commissionPerLot,
+              swapLongPips: selected.swapLongPips,
+              swapShortPips: selected.swapShortPips,
+              spotEnabled,
+              spotFeeBps: feeBps,
+            },
+          },
+        }),
+      });
+      toast.success("Spot change submitted", "A separate authorized reviewer must approve it.");
+      setRequestNote("");
+      await onApplied();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to submit the spot change.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="bevel-surface">
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <CardTitle className="flex items-center gap-2">
+            <CandlestickChart size={16} strokeWidth={2} aria-hidden />
+            Spot trading approval
+          </CardTitle>
+          {selected && (
+            <RecordStatusChip tone={selected.spotEnabled ? "up" : "muted"}>
+              {selected.spotEnabled ? "Currently approved" : "Not approved"}
+            </RecordStatusChip>
+          )}
+        </div>
+        <CardDescription>
+          Approve stocks and crypto for internal spot ownership and configure their per-asset fee. A separate reviewer must approve each change.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {eligible.length === 0 ? (
+          <Alert tone="info">No stock or crypto instruments are configured for spot ownership.</Alert>
+        ) : (
+          <form onSubmit={submit} className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(16rem,0.8fr)]">
+            <div className="grid content-start gap-4">
+              <div>
+                <Label htmlFor="spot-instrument" className="text-xs font-medium text-muted-foreground">Asset</Label>
+                <Select value={symbol} onValueChange={selectInstrument}>
+                  <SelectTrigger id="spot-instrument" className="mt-1 h-9 w-full" startIcon={<CandlestickChart size={13} strokeWidth={2} aria-hidden />}>
+                    <SelectValue placeholder="Choose a stock or crypto asset" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {eligible.map((instrument) => (
+                        <SelectItem key={instrument.symbol} value={instrument.symbol}>
+                          {instrument.symbol} · {instrument.name} ({instrument.category.toLowerCase()})
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              <FieldInput
+                name="spotFeeBps"
+                label="Transaction fee (basis points)"
+                type="number"
+                step="0.0001"
+                min="0"
+                max="1000"
+                required
+                value={feeBps}
+                onChange={(event) => setFeeBps(event.target.value)}
+                startIcon={<Percent size={13} strokeWidth={2} aria-hidden />}
+              />
+              <p className="-mt-3 text-xs text-muted-foreground">
+                {feeBps ? `${feeBps} bps equals ${feePercent} of each trade's value.` : "100 bps equals 1% of each trade's value."}
+              </p>
+              <FieldInput
+                name="spot-request-note"
+                label="Reason or ticket reference (optional)"
+                value={requestNote}
+                onChange={(event) => setRequestNote(event.target.value)}
+                startIcon={<FileText size={13} strokeWidth={2} aria-hidden />}
+              />
+            </div>
+            <div className="flex flex-col gap-4 rounded-xl bg-muted/40 p-4">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <Label htmlFor="spot-enabled" className="text-sm font-medium">Spot ownership</Label>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {selected?.active
+                      ? "Allow customers to buy and hold this asset internally."
+                      : selected?.spotEnabled
+                        ? "This asset is inactive. You can turn off spot, but must activate it before enabling."
+                        : "Activate this instrument before enabling spot trading."}
+                  </p>
+                </div>
+                <Switch
+                  id="spot-enabled"
+                  type="button"
+                  checked={spotEnabled}
+                  onCheckedChange={setSpotEnabled}
+                  disabled={!selected?.active && !selected?.spotEnabled}
+                  aria-label="Enable spot ownership"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+                <span className="text-xs text-muted-foreground">Current asset status</span>
+                <RecordStatusChip tone={selected?.active ? "up" : "muted"}>
+                  {selected?.active ? "Active" : "Inactive"}
+                </RecordStatusChip>
+              </div>
+              {error && <Alert tone="err">{error}</Alert>}
+              <div className="mt-auto flex justify-end">
+                <Button type="submit" size="sm" loading={busy} disabled={busy || !selected || Boolean(unchanged)} loadingLabel="Submitting request">
+                  <ClipboardCheck size={13} strokeWidth={2} aria-hidden />
+                  Request spot change
+                </Button>
+              </div>
+            </div>
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function FinnhubAllowlistEditor({ instruments, canManage, subscriptionLimit, onApplied }: { instruments: InstrumentRow[]; canManage: boolean; subscriptionLimit: number; onApplied: () => Promise<void> }) {
   const supported = useMemo(
     () => instruments.filter((instrument) => instrument.finnhubSupported),
     [instruments],
   );
-  const [selectedSymbols, setSelectedSymbols] = useState<string[]>([]);
-  const [initialized, setInitialized] = useState(false);
+  const [selectedSymbols, setSelectedSymbols] = useState<string[]>(
+    () => supported.filter((instrument) => instrument.finnhubEnabled).map((instrument) => instrument.symbol),
+  );
   const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [selectedOnly, setSelectedOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchId = useId();
-
-  useEffect(() => {
-    if (initialized) return;
-    setSelectedSymbols(supported.filter((instrument) => instrument.finnhubEnabled).map((instrument) => instrument.symbol));
-    setInitialized(true);
-  }, [initialized, supported]);
+  const categoryId = useId();
 
   const selected = useMemo(() => new Set(selectedSymbols), [selectedSymbols]);
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return supported.filter((instrument) =>
-      !needle ||
-      `${instrument.symbol} ${instrument.name} ${instrument.category} ${instrument.finnhubFeedSymbol ?? ""}`
-        .toLowerCase()
-        .includes(needle),
+      (categoryFilter === "ALL" || instrument.category === categoryFilter) &&
+      (!selectedOnly || selected.has(instrument.symbol)) &&
+      (!needle || `${instrument.symbol} ${instrument.name} ${instrument.category} ${instrument.finnhubFeedSymbol ?? ""}`
+        .toLowerCase().includes(needle)),
     );
-  }, [query, supported]);
+  }, [categoryFilter, query, selected, selectedOnly, supported]);
   const persistedSymbols = useMemo(
     () => supported.filter((instrument) => instrument.finnhubEnabled).map((instrument) => instrument.symbol).sort(),
     [supported],
@@ -2023,6 +2214,8 @@ function FinnhubAllowlistEditor({ instruments, canManage, subscriptionLimit, onA
   const proposedSymbols = useMemo(() => [...selectedSymbols].sort(), [selectedSymbols]);
   const isDirty = persistedSymbols.length !== proposedSymbols.length ||
     persistedSymbols.some((symbol, index) => symbol !== proposedSymbols[index]);
+  const remainingSlots = Math.max(0, subscriptionLimit - selectedSymbols.length);
+  const categories = useMemo(() => [...new Set(supported.map((instrument) => instrument.category))].sort(), [supported]);
 
   function toggleSymbol(symbol: string, checked: boolean) {
     setError(null);
@@ -2032,7 +2225,7 @@ function FinnhubAllowlistEditor({ instruments, canManage, subscriptionLimit, onA
   }
 
   async function submitAllowlist() {
-    if (!initialized || busy || !isDirty || selectedSymbols.length > subscriptionLimit) return;
+    if (busy || !isDirty || selectedSymbols.length > subscriptionLimit) return;
     setBusy(true);
     setError(null);
     try {
@@ -2052,7 +2245,7 @@ function FinnhubAllowlistEditor({ instruments, canManage, subscriptionLimit, onA
         }),
       });
       await onApplied();
-      toast.success("Finnhub allowlist approved", "Feed subscriptions are updated.");
+      toast.success("Finnhub allowlist saved", "Feed subscriptions are updated.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to apply the Finnhub allowlist.");
     } finally {
@@ -2065,40 +2258,54 @@ function FinnhubAllowlistEditor({ instruments, canManage, subscriptionLimit, onA
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <CardTitle>Finnhub feed allowlist</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <CandlestickChart size={16} strokeWidth={2} aria-hidden />
+              Finnhub feed allowlist
+            </CardTitle>
             <CardDescription className="mt-1">
-              Choose up to {subscriptionLimit} mapped symbols. One authorized instrument admin approves and applies changes. Unselected instruments keep their trading status but receive no Finnhub updates. Mapping does not guarantee Finnhub entitlement.
+              Select mapped symbols for Finnhub WebSocket updates. This does not change whether an instrument is available to trade.
             </CardDescription>
           </div>
-          <Badge variant="secondary" className="tabular-nums">{selectedSymbols.length} / {subscriptionLimit} selected</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary" className="tabular-nums">{selectedSymbols.length} / {subscriptionLimit} selected</Badge>
+            <Badge variant="outline" className="tabular-nums">
+              {remainingSlots} {remainingSlots === 1 ? "slot" : "slots"} remaining
+            </Badge>
+            {isDirty && <Badge variant="outline">Unsaved changes</Badge>}
+          </div>
         </div>
       </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <Label htmlFor={searchId} className="sr-only">Search Finnhub symbols</Label>
+      <CardContent className="flex flex-col gap-3">
+        <div className="grid gap-3 md:grid-cols-[minmax(12rem,1fr)_minmax(10rem,0.55fr)_auto]">
           <Input
             id={searchId}
             value={query}
             onChange={(event) => setQuery(event.currentTarget.value)}
             placeholder="Search symbol, name, category, or feed…"
-            className="sm:max-w-sm"
-            startIcon={<CandlestickChart size={13} strokeWidth={2} aria-hidden />}
+            className="w-full"
+            startIcon={<Search size={13} strokeWidth={2} aria-hidden />}
           />
-          {canManage && (
-            <Button
-              type="button"
-              size="sm"
-              disabled={!initialized || !isDirty || busy || selectedSymbols.length > subscriptionLimit}
-              loading={busy}
-              loadingLabel="Applying allowlist"
-              onClick={() => void submitAllowlist()}
-            >
-              Approve and apply
-            </Button>
-          )}
+          <div>
+            <Label htmlFor={categoryId} className="sr-only">Filter by category</Label>
+            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+              <SelectTrigger id={categoryId} className="h-9 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="ALL">All categories</SelectItem>
+                  {categories.map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+          <Label className="flex items-center gap-2 rounded-md px-2 text-xs text-muted-foreground">
+            <Checkbox checked={selectedOnly} onCheckedChange={(value) => setSelectedOnly(value === true)} />
+            Selected only
+          </Label>
         </div>
-        <div className="max-h-80 overflow-y-auto rounded-lg border">
-          <div className="divide-y">
+        <ScrollArea className="h-80 rounded-lg border bg-muted/20">
+          <div className="divide-y divide-border/70">
             {filtered.map((instrument) => {
               const checked = selected.has(instrument.symbol);
               const atLimit = !checked && selectedSymbols.length >= subscriptionLimit;
@@ -2107,7 +2314,8 @@ function FinnhubAllowlistEditor({ instruments, canManage, subscriptionLimit, onA
                   key={instrument.symbol}
                   htmlFor={`finnhub-${instrument.symbol}`}
                   className={cn(
-                    "flex items-center gap-3 px-3 py-2.5",
+                    "flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-accent/50",
+                    checked && "bg-accent/20",
                     canManage && !busy && !atLimit ? "cursor-pointer" : "cursor-default",
                     atLimit && "opacity-50",
                   )}
@@ -2132,12 +2340,48 @@ function FinnhubAllowlistEditor({ instruments, canManage, subscriptionLimit, onA
               );
             })}
             {filtered.length === 0 && (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">No mapped Finnhub symbols match this search.</p>
+              <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+                {selectedOnly ? "No selected symbols match these filters." : "No mapped Finnhub symbols match these filters."}
+              </p>
             )}
           </div>
-        </div>
+        </ScrollArea>
         {error && <Alert tone="err">{error}</Alert>}
-        {!canManage && <p className="text-xs text-muted-foreground">Your role can view but not change Finnhub feed coverage.</p>}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {!canManage
+            ? <p className="text-xs text-muted-foreground">Your role can view but not change Finnhub feed coverage.</p>
+            : <p className="text-xs text-muted-foreground">Mapping does not guarantee Finnhub entitlement. Changes apply immediately and are audited.</p>}
+          {canManage && (
+            <div className="flex items-center gap-2">
+              {isDirty && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    setSelectedSymbols(persistedSymbols);
+                    setError(null);
+                  }}
+                >
+                  <RotateCcw size={13} strokeWidth={2} aria-hidden />
+                  Discard
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                disabled={!isDirty || busy || selectedSymbols.length > subscriptionLimit}
+                loading={busy}
+                loadingLabel="Saving allowlist"
+                onClick={() => void submitAllowlist()}
+              >
+                <CheckCircle2 size={13} strokeWidth={2} aria-hidden />
+                Save allowlist
+              </Button>
+            </div>
+          )}
+        </div>
       </CardContent>
     </Card>
   );
@@ -2745,9 +2989,17 @@ function InstrumentChangeFields() {
       <FieldInput name="leverageDefault" label="Asset default leverage (x)" type="number" step="0.0001" min="1" placeholder="Inherit class default" startIcon={<Percent size={13} strokeWidth={2} aria-hidden />} />
       <FieldInput name="leverageMax" label="Asset maximum leverage (x)" type="number" step="0.0001" min="1" placeholder="Inherit class maximum" startIcon={<Percent size={13} strokeWidth={2} aria-hidden />} />
       <FieldInput name="commissionPerLot" label="Commission per lot" type="number" step="0.00000001" required startIcon={<Percent size={13} strokeWidth={2} aria-hidden />} />
+      <FieldInput name="spotFeeBps" label="Spot fee (basis points, optional)" type="number" step="0.0001" min="0" max="1000" placeholder="Keep current fee" startIcon={<Percent size={13} strokeWidth={2} aria-hidden />} />
       <FieldInput name="swapLongPips" label="Long swap pips" type="number" step="0.00000001" required startIcon={<TrendingUp size={13} strokeWidth={2} aria-hidden />} />
       <FieldInput name="swapShortPips" label="Short swap pips" type="number" step="0.00000001" required startIcon={<TrendingDown size={13} strokeWidth={2} aria-hidden />} />
       <Label className="flex items-center gap-2 self-end pb-2 text-xs"><Checkbox name="active" defaultChecked /> Active</Label>
+      <Label className="text-xs">Spot ownership
+        <NativeSelect name="spotStatus" className="mt-1" defaultValue="keep">
+          <option value="keep">Keep current status</option>
+          <option value="enable">Enable spot</option>
+          <option value="disable">Disable spot</option>
+        </NativeSelect>
+      </Label>
       <Label className="flex items-center gap-2 self-end pb-2 text-xs"><Checkbox name="inheritLeverageDefault" /> Inherit class default</Label>
       <Label className="flex items-center gap-2 self-end pb-2 text-xs"><Checkbox name="inheritLeverageMax" /> Inherit class maximum</Label>
       <Label className="text-xs">Asset leverage status
@@ -2757,7 +3009,7 @@ function InstrumentChangeFields() {
           <option value="disable">Disable leverage</option>
         </NativeSelect>
       </Label>
-      <p className="text-xs text-muted-foreground md:col-span-3">Contract size is the number of underlying units per 1.0 lot. New CFD P/L and margin use that exposure and live quote-currency-to-USD conversion; approved changes affect new positions only. Legacy pip terms remain for existing positions and STRIKE trades.</p>
+      <p className="text-xs text-muted-foreground md:col-span-3">Contract size is the number of underlying units per 1.0 lot. New CFD P/L and margin use that exposure and live quote-currency-to-USD conversion; approved changes affect new positions only. Spot ownership is limited to stocks and crypto; the spot fee is charged in basis points of notional.</p>
     </div>
   );
 }
@@ -2805,6 +3057,7 @@ function buildChangeRequest(action: ChangeAction, form: FormData): Record<string
   }
   const symbol = text("symbol").toUpperCase();
   const leverageStatus = text("leverageStatus");
+  const spotStatus = text("spotStatus");
   const disableLeverage = leverageStatus === "disable";
   return {
     action,
@@ -2830,6 +3083,9 @@ function buildChangeRequest(action: ChangeAction, form: FormData): Record<string
       commissionPerLot: text("commissionPerLot"),
       swapLongPips: text("swapLongPips"),
       swapShortPips: text("swapShortPips"),
+      ...(spotStatus === "enable" ? { spotEnabled: true } : {}),
+      ...(spotStatus === "disable" ? { spotEnabled: false } : {}),
+      ...(text("spotFeeBps") ? { spotFeeBps: text("spotFeeBps") } : {}),
       ...(text("contractSize") ? { contractSize: text("contractSize") } : {}),
       ...(text("pipSize") ? { pipSize: text("pipSize") } : {}),
       ...(text("pipValue") ? { pipValue: text("pipValue") } : {}),

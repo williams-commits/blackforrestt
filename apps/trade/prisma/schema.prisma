@@ -1,11 +1,10 @@
-// blckforest database schema — forex broker platform.
+// blckforest database schema — trading platform.
 //
-// Models a light-themed forex broker supporting two position types:
+// Models two leveraged position types:
 //   - CFD: open BUY/SELL at current rate, hold, close manually.
 //   - STRIKE: open at a strike rate, settle at "openedTill" expiry.
-//
-// There is no order book / matching engine: positions open instantly against
-// the broker's quoted rate, exactly like a dealing-desk broker.
+// Spot ownership is a separate internal book-entry subledger; it is not a
+// leveraged position and does not imply external asset custody.
 
 generator client {
   provider = "prisma-client-js"
@@ -93,6 +92,11 @@ enum PositionSide {
   SELL
 }
 
+enum SpotTradeSide {
+  BUY
+  SELL
+}
+
 enum PositionStatus {
   OPEN
   CLOSED
@@ -132,11 +136,15 @@ model Instrument {
   feedSymbol                   String?
   // Whether this instrument is included in the Finnhub WebSocket allowlist.
   finnhubEnabled                Boolean            @default(false)
+  spotEnabled                  Boolean            @default(false)
+  spotFeeBps                   Decimal            @default(0) @db.Decimal(8, 4)
   active                       Boolean            @default(true)
   createdAt                    DateTime           @default(now())
   updatedAt                    DateTime           @updatedAt
 
-  positions Position[]
+  positions    Position[]
+  spotHoldings SpotHolding[]
+  spotTrades   SpotTrade[]
 
   @@index([active])
 }
@@ -175,6 +183,8 @@ model User {
 
   wallets              Wallet[]
   positions            Position[]
+  spotHoldings         SpotHolding[]
+  spotTrades           SpotTrade[]
   metrics              AccountMetrics?
   transactions         Transaction[]
   kyc                  KycSubmission?
@@ -366,6 +376,7 @@ enum TxnType {
   COMMISSION
   SWAP
   TRADE_PNL
+  SPOT_TRADE
   FEE
   REVERSAL
   NEGATIVE_BALANCE_PROTECTION
@@ -397,6 +408,43 @@ model Transaction {
   @@unique([userId, reference])
   @@index([userId, createdAt])
   @@index([userId, type, createdAt])
+}
+
+model SpotHolding {
+  id             String     @id @default(cuid())
+  userId         String
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  symbol         String
+  instrument     Instrument @relation(fields: [symbol], references: [symbol], onDelete: Restrict)
+  quantity       Decimal    @default(0) @db.Decimal(36, 8)
+  averageCostUsd Decimal    @default(0) @db.Decimal(36, 8)
+  realizedPnlUsd Decimal    @default(0) @db.Decimal(36, 8)
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([userId, symbol])
+  @@index([userId, quantity])
+}
+
+model SpotTrade {
+  id                 String        @id @default(cuid())
+  userId             String
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  symbol             String
+  instrument         Instrument    @relation(fields: [symbol], references: [symbol], onDelete: Restrict)
+  side               SpotTradeSide
+  quantity           Decimal       @db.Decimal(36, 8)
+  unitPrice          Decimal       @db.Decimal(24, 8)
+  grossAmountUsd     Decimal       @db.Decimal(36, 8)
+  feeUsd             Decimal       @db.Decimal(36, 8)
+  cashAmountUsd      Decimal       @db.Decimal(36, 8)
+  quoteAt            DateTime
+  idempotencyKey     String
+  requestFingerprint String
+  createdAt          DateTime      @default(now())
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([symbol, createdAt])
 }
 
 enum KycStatus {
@@ -788,6 +836,7 @@ enum LedgerTransactionKind {
   COMMISSION
   SWAP
   TRADING_PNL
+  SPOT_TRADE
   BONUS
   FEE
   ADMIN_ADJUSTMENT

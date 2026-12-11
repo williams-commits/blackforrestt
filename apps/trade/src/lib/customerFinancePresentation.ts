@@ -5,6 +5,7 @@ export type CustomerTransactionType =
   | "COMMISSION"
   | "SWAP"
   | "TRADE_PNL"
+  | "SPOT_TRADE"
   | "FEE"
   | "REVERSAL"
   | "NEGATIVE_BALANCE_PROTECTION";

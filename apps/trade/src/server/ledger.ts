@@ -13,6 +13,7 @@ export type LedgerKind =
   | "COMMISSION"
   | "SWAP"
   | "TRADING_PNL"
+  | "SPOT_TRADE"
   | "BONUS"
   | "FEE"
   | "ADMIN_ADJUSTMENT"

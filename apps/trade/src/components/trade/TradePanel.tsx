@@ -946,7 +946,7 @@ export function TradePanel({
       <div className="mx-4 mb-4 space-y-4 rounded-xl bg-panel-2 p-3.5 sm:p-4">
         <section aria-label="Order estimate" className="space-y-3">
           <div className="flex items-center gap-2">
-            <Calculator size={14} strokeWidth={1.8} aria-hidden className="text-brand" />
+            <Calculator size={14} strokeWidth={1.8} aria-hidden className="text-text-muted"/>
             <h3 className="text-(length:--term-text-2xs) font-semibold uppercase tracking-[0.12em] text-text">Order estimate</h3>
           </div>
           <div className="space-y-2">
@@ -990,11 +990,11 @@ export function TradePanel({
           )}
         </section>
         <div className="h-px bg-panel-3/80" aria-hidden />
-        <section aria-label="Account impact" className="space-y-3">
+        <section aria-label="Impact" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ChartNoAxesCombined size={14} strokeWidth={1.8} aria-hidden className="text-text-muted" />
-              <h3 className="text-(length:--term-text-2xs) font-semibold uppercase tracking-[0.12em] text-text">Account impact</h3>
+              <h3 className="text-(length:--term-text-2xs) font-semibold uppercase tracking-[0.12em] text-text">Impact</h3>
             </div>
             <span className="shrink-0 rounded bg-canvas/45 px-2 py-1 text-(length:--term-text-2xs) tabular-nums text-text-muted">
               Pip {fmtAmount(pipValue, 2)} USD

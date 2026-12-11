@@ -45,13 +45,18 @@ const InstrumentPayload = z.object({
   leverageEnabled: z.boolean().optional(),
   leverageDefault: z.string().regex(/^\d+(?:\.\d{1,4})?$/).nullable().optional(),
   leverageMax: z.string().regex(/^\d+(?:\.\d{1,4})?$/).nullable().optional(),
-  spotEnabled: z.boolean().optional(),
-  spotFeeBps: z.string().regex(/^\d+(?:\.\d{1,4})?$/).optional(),
 });
 const FinnhubAllowlistPayload = z.object({
   symbols: z.array(
     z.string().trim().min(2).max(32).transform((value) => value.toUpperCase()),
   ).max(MAX_FINNHUB_SUBSCRIPTIONS),
+});
+const SpotApprovalPayload = z.object({
+  assets: z.array(z.object({
+    symbol: z.string().trim().min(2).max(32).transform((value) => value.toUpperCase()),
+    spotEnabled: z.boolean(),
+    spotFeeBps: z.string().regex(/^\d+(?:\.\d{1,4})?$/),
+  })).min(1),
 });
 
 export function validateFinnhubAllowlistSymbols(symbols: readonly string[]): string | null {
@@ -63,6 +68,20 @@ export function validateFinnhubAllowlistSymbols(symbols: readonly string[]): str
   }
   const unsupported = symbols.find((symbol) => !Object.prototype.hasOwnProperty.call(FEED_SYMBOL_MAP, symbol));
   return unsupported ? `${unsupported} is not mapped to a Finnhub feed symbol.` : null;
+}
+
+export function validateSpotApprovalAssets(
+  assets: readonly { symbol: string; spotFeeBps: string }[],
+): string | null {
+  const symbols = assets.map((asset) => asset.symbol.toUpperCase());
+  if (new Set(symbols).size !== symbols.length) {
+    return "Spot approval updates cannot contain duplicate symbols.";
+  }
+  const invalidFee = assets.find(({ spotFeeBps }) => {
+    const feeBps = new Prisma.Decimal(spotFeeBps);
+    return feeBps.lt(0) || feeBps.gt(1_000);
+  });
+  return invalidFee ? `${invalidFee.symbol} spot fee must be between 0 and 1,000 basis points.` : null;
 }
 
 export const ChangeRequestInput = z.discriminatedUnion("action", [
@@ -101,6 +120,13 @@ export const ChangeRequestInput = z.discriminatedUnion("action", [
     entityId: z.literal("FINNHUB_ALLOWLIST"),
     payload: FinnhubAllowlistPayload,
   }),
+  z.object({
+    action: z.literal("UPDATE_SPOT_APPROVALS"),
+    domain: z.literal("INSTRUMENT"),
+    entityType: z.literal("SpotApproval"),
+    entityId: z.literal("SPOT_APPROVALS"),
+    payload: SpotApprovalPayload,
+  }),
 ]);
 
 export class AdminChangeError extends Error {
@@ -111,7 +137,7 @@ export class AdminChangeError extends Error {
 }
 
 export function usesSingleAdminApproval(action: string): boolean {
-  return action === "UPDATE_FINNHUB_ALLOWLIST";
+  return action === "UPDATE_FINNHUB_ALLOWLIST" || action === "UPDATE_SPOT_APPROVALS";
 }
 
 async function loadAdminAuthorization(tx: Prisma.TransactionClient, actorId: string) {
@@ -161,6 +187,10 @@ export async function createAdminChangeRequest(input: {
   }
   if (change.action === "UPDATE_FINNHUB_ALLOWLIST") {
     const validationError = validateFinnhubAllowlistSymbols(change.payload.symbols);
+    if (validationError) throw new AdminChangeError(validationError, 400);
+  }
+  if (change.action === "UPDATE_SPOT_APPROVALS") {
+    const validationError = validateSpotApprovalAssets(change.payload.assets);
     if (validationError) throw new AdminChangeError(validationError, 400);
   }
   return withSerializableRetry(async (tx) => {
@@ -336,23 +366,10 @@ async function executeChange(
           leverageEnabled: true,
           leverageDefault: true,
           leverageMax: true,
-          spotEnabled: true,
         },
       });
       if (!instrument) throw new AdminChangeError("Instrument not found.", 404);
-      if (payload.spotEnabled === true && instrument.category !== "STOCK" && instrument.category !== "CRYPTO") {
-        throw new AdminChangeError("Spot ownership is only available for stock and crypto instruments.", 400);
-      }
-      if (payload.spotFeeBps !== undefined) {
-        const feeBps = new Prisma.Decimal(payload.spotFeeBps);
-        if (feeBps.lt(0) || feeBps.gt(1_000)) {
-          throw new AdminChangeError("Spot fees must be between 0 and 1,000 basis points.", 400);
-        }
-      }
-      if (
-        (payload.spotEnabled === false && instrument.spotEnabled) ||
-        payload.active === false
-      ) {
+      if (payload.active === false) {
         const heldCount = await tx.spotHolding.count({
           where: { symbol: payload.symbol, quantity: { gt: 0 } },
         });
@@ -434,8 +451,6 @@ async function executeChange(
           ...(payload.leverageEnabled !== undefined ? { leverageEnabled: payload.leverageEnabled } : {}),
           ...(payload.leverageDefault !== undefined ? { leverageDefault: payload.leverageDefault } : {}),
           ...(payload.leverageMax !== undefined ? { leverageMax: payload.leverageMax } : {}),
-          ...(payload.spotEnabled !== undefined ? { spotEnabled: payload.spotEnabled } : {}),
-          ...(payload.spotFeeBps !== undefined ? { spotFeeBps: payload.spotFeeBps } : {}),
         },
       });
       break;
@@ -462,6 +477,49 @@ async function executeChange(
         await tx.instrument.updateMany({
           where: { symbol: { in: payload.symbols } },
           data: { finnhubEnabled: true },
+        });
+      }
+      break;
+    }
+    case "UPDATE_SPOT_APPROVALS": {
+      const payload = SpotApprovalPayload.parse(request.payload);
+      const validationError = validateSpotApprovalAssets(payload.assets);
+      if (validationError) throw new AdminChangeError(validationError, 400);
+
+      const instruments = await tx.instrument.findMany({
+        where: { symbol: { in: payload.assets.map((asset) => asset.symbol) } },
+        select: { symbol: true, category: true, active: true, spotEnabled: true },
+      });
+      const bySymbol = new Map(instruments.map((instrument) => [instrument.symbol, instrument]));
+      for (const asset of payload.assets) {
+        const instrument = bySymbol.get(asset.symbol);
+        if (!instrument) throw new AdminChangeError(`${asset.symbol} is no longer configured.`, 404);
+        if (instrument.category !== "STOCK" && instrument.category !== "CRYPTO") {
+          throw new AdminChangeError(`${asset.symbol} is not eligible for spot ownership.`, 400);
+        }
+        if (asset.spotEnabled && !instrument.active) {
+          throw new AdminChangeError(`${asset.symbol} must be active before spot ownership can be enabled.`, 409);
+        }
+        if (!asset.spotEnabled && instrument.spotEnabled) {
+          const heldCount = await tx.spotHolding.count({
+            where: { symbol: asset.symbol, quantity: { gt: 0 } },
+          });
+          if (heldCount > 0) {
+            throw new AdminChangeError(
+              `${asset.symbol} still has customer spot holdings. Customers must sell their holdings before spot ownership can be disabled.`,
+              409,
+            );
+          }
+        }
+      }
+
+      for (const asset of payload.assets) {
+        await tx.instrument.update({
+          where: { symbol: asset.symbol },
+          data: {
+            spotEnabled: asset.spotEnabled,
+            spotFeeBps: asset.spotFeeBps,
+          },
         });
       }
       break;

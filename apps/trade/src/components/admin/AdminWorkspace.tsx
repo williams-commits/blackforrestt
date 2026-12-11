@@ -41,7 +41,6 @@ import { SymbolLink } from "@/components/trade/SymbolLink";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/Textarea";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -2002,40 +2001,91 @@ function SpotApprovalEditor({ instruments, onApplied }: { instruments: Instrumen
     () => instruments.filter((instrument) => instrument.category === "STOCK" || instrument.category === "CRYPTO"),
     [instruments],
   );
-  const [symbol, setSymbol] = useState(eligible[0]?.symbol ?? "");
-  const [spotEnabled, setSpotEnabled] = useState(eligible[0]?.spotEnabled ?? false);
-  const [feeBps, setFeeBps] = useState(eligible[0]?.spotFeeBps ?? "0.0000");
+  const [drafts, setDrafts] = useState<Record<string, { spotEnabled: boolean; spotFeeBps: string }>>(
+    () => Object.fromEntries(eligible.map((instrument) => [
+      instrument.symbol,
+      { spotEnabled: instrument.spotEnabled, spotFeeBps: instrument.spotFeeBps },
+    ])),
+  );
+  const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [selectedOnly, setSelectedOnly] = useState(false);
   const [requestNote, setRequestNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const selected = eligible.find((instrument) => instrument.symbol === symbol);
-  const unchanged = selected && spotEnabled === selected.spotEnabled && Number(feeBps) === Number(selected.spotFeeBps);
-  const feePercent = feeBps !== "" && Number.isFinite(Number(feeBps))
-    ? `${(Number(feeBps) / 100).toLocaleString("en-US", { maximumFractionDigits: 6 })}%`
-    : "—";
+  const searchId = useId();
+  const categoryId = useId();
+  useEffect(() => {
+    setDrafts((current) => Object.fromEntries(eligible.map((instrument) => [
+      instrument.symbol,
+      current[instrument.symbol] ?? {
+        spotEnabled: instrument.spotEnabled,
+        spotFeeBps: instrument.spotFeeBps,
+      },
+    ])));
+  }, [eligible]);
+  const selectedSymbols = useMemo(
+    () => new Set(Object.entries(drafts).filter(([, draft]) => draft.spotEnabled).map(([symbol]) => symbol)),
+    [drafts],
+  );
+  const changedAssets = useMemo(
+    () => eligible.filter((instrument) => {
+      const draft = drafts[instrument.symbol];
+      return draft && (
+        draft.spotEnabled !== instrument.spotEnabled ||
+        !/^\d+(?:\.\d{1,4})?$/.test(draft.spotFeeBps) ||
+        Number(draft.spotFeeBps) !== Number(instrument.spotFeeBps)
+      );
+    }),
+    [drafts, eligible],
+  );
+  const categories = useMemo(
+    () => [...new Set(eligible.map((instrument) => instrument.category))].sort(),
+    [eligible],
+  );
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return eligible.filter((instrument) => {
+      const draft = drafts[instrument.symbol];
+      return (categoryFilter === "ALL" || instrument.category === categoryFilter) &&
+        (!selectedOnly || selectedSymbols.has(instrument.symbol)) &&
+        (!needle || `${instrument.symbol} ${instrument.name} ${instrument.category}`.toLowerCase().includes(needle)) &&
+        Boolean(draft);
+    });
+  }, [categoryFilter, drafts, eligible, query, selectedOnly, selectedSymbols]);
+  const enabledCount = eligible.filter((instrument) => drafts[instrument.symbol]?.spotEnabled).length;
 
-  function selectInstrument(nextSymbol: string) {
-    const next = eligible.find((instrument) => instrument.symbol === nextSymbol);
-    setSymbol(nextSymbol);
-    setSpotEnabled(next?.spotEnabled ?? false);
-    setFeeBps(next?.spotFeeBps ?? "0.0000");
+  function updateDraft(
+    instrument: InstrumentRow,
+    patch: Partial<{ spotEnabled: boolean; spotFeeBps: string }>,
+  ) {
     setError(null);
+    setDrafts((current) => ({
+      ...current,
+      [instrument.symbol]: {
+        spotEnabled: current[instrument.symbol]?.spotEnabled ?? instrument.spotEnabled,
+        spotFeeBps: current[instrument.symbol]?.spotFeeBps ?? instrument.spotFeeBps,
+        ...patch,
+      },
+    }));
   }
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || !selected) return;
+  async function submitChanges() {
+    if (busy || changedAssets.length === 0) return;
     setError(null);
-    if (!/^\d+(?:\.\d{1,4})?$/.test(feeBps) || Number(feeBps) < 0 || Number(feeBps) > 1000) {
-      setError("Enter a spot fee from 0 to 1,000 basis points, with up to 4 decimal places.");
+    const invalidFee = changedAssets.find((instrument) => {
+      const feeBps = drafts[instrument.symbol]?.spotFeeBps ?? "";
+      return !/^\d+(?:\.\d{1,4})?$/.test(feeBps) || Number(feeBps) < 0 || Number(feeBps) > 1000;
+    });
+    if (invalidFee) {
+      setError(`${invalidFee.symbol}: enter a spot fee from 0 to 1,000 basis points, with up to 4 decimal places.`);
       return;
     }
-    if (!selected.active && spotEnabled && !selected.spotEnabled) {
-      setError("Activate this instrument before requesting spot approval.");
-      return;
-    }
-    if (unchanged) {
-      setError("Choose a different spot status or fee before submitting.");
+    const inactiveAsset = changedAssets.find((instrument) =>
+      drafts[instrument.symbol]?.spotEnabled && !instrument.active,
+    );
+    if (inactiveAsset) {
+      setError(`${inactiveAsset.symbol}: activate this instrument before enabling spot ownership.`);
       return;
     }
 
@@ -2045,27 +2095,24 @@ function SpotApprovalEditor({ instruments, onApplied }: { instruments: Instrumen
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          commandKey: `admin-spot-${crypto.randomUUID()}`,
-          requestNote: requestNote.trim() || undefined,
+          commandKey: `admin-spot-approvals-${crypto.randomUUID()}`,
+          requestNote: requestNote.trim() || "Update spot approval settings.",
           change: {
-            action: "UPDATE_INSTRUMENT",
+            action: "UPDATE_SPOT_APPROVALS",
             domain: "INSTRUMENT",
-            entityType: "Instrument",
-            entityId: selected.symbol,
+            entityType: "SpotApproval",
+            entityId: "SPOT_APPROVALS",
             payload: {
-              symbol: selected.symbol,
-              active: selected.active,
-              marginPerLot: selected.marginPerLot,
-              commissionPerLot: selected.commissionPerLot,
-              swapLongPips: selected.swapLongPips,
-              swapShortPips: selected.swapShortPips,
-              spotEnabled,
-              spotFeeBps: feeBps,
+              assets: changedAssets.map((instrument) => ({
+                symbol: instrument.symbol,
+                spotEnabled: drafts[instrument.symbol]?.spotEnabled ?? instrument.spotEnabled,
+                spotFeeBps: drafts[instrument.symbol]?.spotFeeBps ?? instrument.spotFeeBps,
+              })),
             },
           },
         }),
       });
-      toast.success("Spot change submitted", "A separate authorized reviewer must approve it.");
+      toast.success("Spot approvals applied", `${changedAssets.length} asset ${changedAssets.length === 1 ? "update was" : "updates were"} applied and audited.`);
       setRequestNote("");
       await onApplied();
     } catch (cause) {
@@ -2081,100 +2128,161 @@ function SpotApprovalEditor({ instruments, onApplied }: { instruments: Instrumen
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CardTitle className="flex items-center gap-2">
             <CandlestickChart size={16} strokeWidth={2} aria-hidden />
-            Spot trading approval
+            Spot asset approvals
           </CardTitle>
-          {selected && (
-            <RecordStatusChip tone={selected.spotEnabled ? "up" : "muted"}>
-              {selected.spotEnabled ? "Currently approved" : "Not approved"}
-            </RecordStatusChip>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary" className="tabular-nums">{enabledCount} enabled</Badge>
+            <Badge variant="outline" className="tabular-nums">{eligible.length} eligible assets</Badge>
+            {changedAssets.length > 0 && <Badge variant="outline">{changedAssets.length} unsaved</Badge>}
+          </div>
         </div>
         <CardDescription>
-          Approve stocks and crypto for internal spot ownership and configure their per-asset fee. A separate reviewer must approve each change.
+          Select stock and crypto assets for internal spot ownership and set each transaction fee. One authorized instrument admin applies the audited changes.
         </CardDescription>
       </CardHeader>
       <CardContent>
         {eligible.length === 0 ? (
           <Alert tone="info">No stock or crypto instruments are configured for spot ownership.</Alert>
         ) : (
-          <form onSubmit={submit} className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(16rem,0.8fr)]">
-            <div className="grid content-start gap-4">
+          <div className="flex flex-col gap-3">
+            <div className="grid gap-3 md:grid-cols-[minmax(12rem,1fr)_minmax(10rem,0.55fr)_auto]">
+              <Input
+                id={searchId}
+                value={query}
+                onChange={(event) => setQuery(event.currentTarget.value)}
+                placeholder="Search symbol, name, or category…"
+                className="w-full"
+                startIcon={<Search size={13} strokeWidth={2} aria-hidden />}
+              />
               <div>
-                <Label htmlFor="spot-instrument" className="text-xs font-medium text-muted-foreground">Asset</Label>
-                <Select value={symbol} onValueChange={selectInstrument}>
-                  <SelectTrigger id="spot-instrument" className="mt-1 h-9 w-full" startIcon={<CandlestickChart size={13} strokeWidth={2} aria-hidden />}>
-                    <SelectValue placeholder="Choose a stock or crypto asset" />
+                <Label htmlFor={categoryId} className="sr-only">Filter by category</Label>
+                <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                  <SelectTrigger id={categoryId} className="h-9 w-full">
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      {eligible.map((instrument) => (
-                        <SelectItem key={instrument.symbol} value={instrument.symbol}>
-                          {instrument.symbol} · {instrument.name} ({instrument.category.toLowerCase()})
-                        </SelectItem>
-                      ))}
+                      <SelectItem value="ALL">All categories</SelectItem>
+                      {categories.map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}
                     </SelectGroup>
                   </SelectContent>
                 </Select>
               </div>
-              <FieldInput
-                name="spotFeeBps"
-                label="Transaction fee (basis points)"
-                type="number"
-                step="0.0001"
-                min="0"
-                max="1000"
-                required
-                value={feeBps}
-                onChange={(event) => setFeeBps(event.target.value)}
-                startIcon={<Percent size={13} strokeWidth={2} aria-hidden />}
-              />
-              <p className="-mt-3 text-xs text-muted-foreground">
-                {feeBps ? `${feeBps} bps equals ${feePercent} of each trade's value.` : "100 bps equals 1% of each trade's value."}
-              </p>
-              <FieldInput
-                name="spot-request-note"
-                label="Reason or ticket reference (optional)"
-                value={requestNote}
-                onChange={(event) => setRequestNote(event.target.value)}
-                startIcon={<FileText size={13} strokeWidth={2} aria-hidden />}
-              />
+              <Label className="flex items-center gap-2 rounded-md px-2 text-xs text-muted-foreground">
+                <Checkbox checked={selectedOnly} onCheckedChange={(value) => setSelectedOnly(value === true)} />
+                Selected only
+              </Label>
             </div>
-            <div className="flex flex-col gap-4 rounded-xl bg-muted/40 p-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <Label htmlFor="spot-enabled" className="text-sm font-medium">Spot ownership</Label>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {selected?.active
-                      ? "Allow customers to buy and hold this asset internally."
-                      : selected?.spotEnabled
-                        ? "This asset is inactive. You can turn off spot, but must activate it before enabling."
-                        : "Activate this instrument before enabling spot trading."}
+            <ScrollArea className="h-80 rounded-lg border bg-muted/20">
+              <div className="divide-y divide-border/70">
+                {filtered.map((instrument) => {
+                  const draft = drafts[instrument.symbol] ?? {
+                    spotEnabled: instrument.spotEnabled,
+                    spotFeeBps: instrument.spotFeeBps,
+                  };
+                  const changed = changedAssets.includes(instrument);
+                  return (
+                    <div
+                      key={instrument.symbol}
+                      className={cn(
+                        "grid gap-3 px-3 py-3 transition-colors hover:bg-accent/50 sm:grid-cols-[minmax(0,1fr)_9rem]",
+                        draft.spotEnabled && "bg-accent/20",
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Checkbox
+                          id={`spot-${instrument.symbol}`}
+                          checked={draft.spotEnabled}
+                          disabled={busy || (!instrument.active && !draft.spotEnabled)}
+                          onCheckedChange={(value) => updateDraft(instrument, { spotEnabled: value === true })}
+                        />
+                        <Label htmlFor={`spot-${instrument.symbol}`} className="min-w-0 flex-1 cursor-pointer">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-semibold">{instrument.symbol}</span>
+                            <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{instrument.category}</Badge>
+                            <RecordStatusChip tone={draft.spotEnabled ? "up" : "muted"}>
+                              {draft.spotEnabled ? "Spot enabled" : "Spot off"}
+                            </RecordStatusChip>
+                            {!instrument.active && <Badge variant="outline" className="px-1.5 py-0 text-[10px]">Inactive</Badge>}
+                            {changed && <Badge variant="outline" className="px-1.5 py-0 text-[10px]">Unsaved</Badge>}
+                          </span>
+                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">{instrument.name}</span>
+                        </Label>
+                      </div>
+                      <Label htmlFor={`spot-fee-${instrument.symbol}`} className="flex items-center justify-between gap-2 text-xs text-muted-foreground sm:justify-end">
+                        Fee (bps)
+                        <Input
+                          id={`spot-fee-${instrument.symbol}`}
+                          type="number"
+                          min="0"
+                          max="1000"
+                          step="0.0001"
+                          value={draft.spotFeeBps}
+                          disabled={busy}
+                          onChange={(event) => updateDraft(instrument, { spotFeeBps: event.currentTarget.value })}
+                          className="h-8 w-28 text-right tabular-nums"
+                          aria-label={`${instrument.symbol} spot fee in basis points`}
+                        />
+                      </Label>
+                    </div>
+                  );
+                })}
+                {filtered.length === 0 && (
+                  <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+                    {selectedOnly ? "No selected assets match these filters." : "No stock or crypto assets match these filters."}
                   </p>
-                </div>
-                <Switch
-                  id="spot-enabled"
+                )}
+              </div>
+            </ScrollArea>
+            <p className="text-xs text-muted-foreground">100 bps equals 1% of the trade value. Inactive assets cannot be newly enabled; spot cannot be disabled while customers hold a positive quantity.</p>
+            <Input
+              value={requestNote}
+              onChange={(event) => setRequestNote(event.currentTarget.value)}
+              placeholder="Optional reason or ticket reference"
+              maxLength={1000}
+              aria-label="Optional reason or ticket reference"
+              startIcon={<FileText size={13} strokeWidth={2} aria-hidden />}
+            />
+            {error && <Alert tone="err">{error}</Alert>}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                {changedAssets.length > 0
+                  ? `${changedAssets.length} changed asset${changedAssets.length === 1 ? "" : "s"} will be applied together.`
+                  : "Changes are applied immediately and recorded in the audit trail."}
+              </p>
+              <div className="flex items-center gap-2">
+                {changedAssets.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      setDrafts(Object.fromEntries(eligible.map((instrument) => [
+                        instrument.symbol,
+                        { spotEnabled: instrument.spotEnabled, spotFeeBps: instrument.spotFeeBps },
+                      ])));
+                      setError(null);
+                    }}
+                  >
+                    <RotateCcw size={13} strokeWidth={2} aria-hidden />
+                    Discard
+                  </Button>
+                )}
+                <Button
                   type="button"
-                  checked={spotEnabled}
-                  onCheckedChange={setSpotEnabled}
-                  disabled={!selected?.active && !selected?.spotEnabled}
-                  aria-label="Enable spot ownership"
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
-                <span className="text-xs text-muted-foreground">Current asset status</span>
-                <RecordStatusChip tone={selected?.active ? "up" : "muted"}>
-                  {selected?.active ? "Active" : "Inactive"}
-                </RecordStatusChip>
-              </div>
-              {error && <Alert tone="err">{error}</Alert>}
-              <div className="mt-auto flex justify-end">
-                <Button type="submit" size="sm" loading={busy} disabled={busy || !selected || Boolean(unchanged)} loadingLabel="Submitting request">
+                  size="sm"
+                  disabled={busy || changedAssets.length === 0}
+                  loading={busy}
+                  loadingLabel="Applying spot changes"
+                  onClick={() => void submitChanges()}
+                >
                   <ClipboardCheck size={13} strokeWidth={2} aria-hidden />
-                  Request spot change
+                  Apply spot changes
                 </Button>
               </div>
             </div>
-          </form>
+          </div>
         )}
       </CardContent>
     </Card>
@@ -2680,7 +2788,7 @@ function ChangesPanel({
             eyebrow="Risk & compliance"
             icon={<ClipboardCheck size={18} strokeWidth={2} aria-hidden />}
             title="Maker-checker approvals"
-            description="Access, risk-rule, and instrument-term changes require a separate reviewer. Finnhub allowlist changes are approved by one instrument admin."
+            description="Access, risk-rule, and instrument-term changes require a separate reviewer. Spot approvals and Finnhub allowlist changes are applied by one authorized instrument admin."
             onRefresh={() => void resource.refresh()}
           />
           {(canProposeAccess || canProposeRisk || canProposeInstrument) && (
@@ -2989,17 +3097,9 @@ function InstrumentChangeFields() {
       <FieldInput name="leverageDefault" label="Asset default leverage (x)" type="number" step="0.0001" min="1" placeholder="Inherit class default" startIcon={<Percent size={13} strokeWidth={2} aria-hidden />} />
       <FieldInput name="leverageMax" label="Asset maximum leverage (x)" type="number" step="0.0001" min="1" placeholder="Inherit class maximum" startIcon={<Percent size={13} strokeWidth={2} aria-hidden />} />
       <FieldInput name="commissionPerLot" label="Commission per lot" type="number" step="0.00000001" required startIcon={<Percent size={13} strokeWidth={2} aria-hidden />} />
-      <FieldInput name="spotFeeBps" label="Spot fee (basis points, optional)" type="number" step="0.0001" min="0" max="1000" placeholder="Keep current fee" startIcon={<Percent size={13} strokeWidth={2} aria-hidden />} />
       <FieldInput name="swapLongPips" label="Long swap pips" type="number" step="0.00000001" required startIcon={<TrendingUp size={13} strokeWidth={2} aria-hidden />} />
       <FieldInput name="swapShortPips" label="Short swap pips" type="number" step="0.00000001" required startIcon={<TrendingDown size={13} strokeWidth={2} aria-hidden />} />
       <Label className="flex items-center gap-2 self-end pb-2 text-xs"><Checkbox name="active" defaultChecked /> Active</Label>
-      <Label className="text-xs">Spot ownership
-        <NativeSelect name="spotStatus" className="mt-1" defaultValue="keep">
-          <option value="keep">Keep current status</option>
-          <option value="enable">Enable spot</option>
-          <option value="disable">Disable spot</option>
-        </NativeSelect>
-      </Label>
       <Label className="flex items-center gap-2 self-end pb-2 text-xs"><Checkbox name="inheritLeverageDefault" /> Inherit class default</Label>
       <Label className="flex items-center gap-2 self-end pb-2 text-xs"><Checkbox name="inheritLeverageMax" /> Inherit class maximum</Label>
       <Label className="text-xs">Asset leverage status
@@ -3009,7 +3109,7 @@ function InstrumentChangeFields() {
           <option value="disable">Disable leverage</option>
         </NativeSelect>
       </Label>
-      <p className="text-xs text-muted-foreground md:col-span-3">Contract size is the number of underlying units per 1.0 lot. New CFD P/L and margin use that exposure and live quote-currency-to-USD conversion; approved changes affect new positions only. Spot ownership is limited to stocks and crypto; the spot fee is charged in basis points of notional.</p>
+      <p className="text-xs text-muted-foreground md:col-span-3">Contract size is the number of underlying units per 1.0 lot. New CFD P/L and margin use that exposure and live quote-currency-to-USD conversion; approved changes affect new positions only. Spot approvals and fees are managed separately.</p>
     </div>
   );
 }
@@ -3057,7 +3157,6 @@ function buildChangeRequest(action: ChangeAction, form: FormData): Record<string
   }
   const symbol = text("symbol").toUpperCase();
   const leverageStatus = text("leverageStatus");
-  const spotStatus = text("spotStatus");
   const disableLeverage = leverageStatus === "disable";
   return {
     action,
@@ -3083,9 +3182,6 @@ function buildChangeRequest(action: ChangeAction, form: FormData): Record<string
       commissionPerLot: text("commissionPerLot"),
       swapLongPips: text("swapLongPips"),
       swapShortPips: text("swapShortPips"),
-      ...(spotStatus === "enable" ? { spotEnabled: true } : {}),
-      ...(spotStatus === "disable" ? { spotEnabled: false } : {}),
-      ...(text("spotFeeBps") ? { spotFeeBps: text("spotFeeBps") } : {}),
       ...(text("contractSize") ? { contractSize: text("contractSize") } : {}),
       ...(text("pipSize") ? { pipSize: text("pipSize") } : {}),
       ...(text("pipValue") ? { pipValue: text("pipValue") } : {}),

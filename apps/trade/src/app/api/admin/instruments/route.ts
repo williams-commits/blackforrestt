@@ -41,7 +41,7 @@ export async function GET() {
         spotFeeBps: item.spotFeeBps.toFixed(4),
         updatedAt: item.updatedAt.toISOString(),
       })),
-      mutationPolicy: "Instrument terms require a separate authorized reviewer. A single instrument manager can approve and apply the Finnhub feed allowlist.",
+      mutationPolicy: "Instrument terms require a separate authorized reviewer. Spot approvals and the Finnhub feed allowlist are applied immediately by one authorized instrument manager and recorded in the audit chain.",
     });
   } catch (error) {
     const status = error instanceof AdminError ? error.status : 500;

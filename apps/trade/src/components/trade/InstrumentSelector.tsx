@@ -16,6 +16,10 @@ interface Props {
   /** In-place selection (terminal): switch instrument without navigation. */
   onSelect?: (symbol: string) => void;
   activeSymbol: string;
+  /** Restrict the global market rail to a caller-provided instrument set. */
+  allowedSymbols?: readonly string[];
+  heading?: string;
+  emptyMessage?: string;
   /** Optional control rendered at the right of the header strip (the rail's
    *  collapse toggle in the desktop workstation). */
   headerAction?: React.ReactNode;
@@ -44,13 +48,30 @@ function readFavorites(): string[] {
 /** Left rail: searchable, category-grouped watchlist of the live instrument
  *  list (store — hydrated from the server list, refreshed by the socket).
  *  Rows can be starred into a pinned Favorites group (persisted locally). */
-export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Props) {
+export function InstrumentSelector({
+  activeSymbol,
+  onSelect,
+  allowedSymbols,
+  heading,
+  emptyMessage,
+  headerAction,
+}: Props) {
   const router = useRouter();
   const t = useTranslations("trade");
   const instruments = useForexStore((s) => s.instruments);
   const [query, setQuery] = useState("");
   const [favorites, setFavorites] = useState<string[]>([]);
   const [collapsedCategories, setCollapsedCategories] = useState<Set<InstrumentCategory>>(() => new Set());
+  const allowedSymbolSet = useMemo(
+    () => allowedSymbols ? new Set(allowedSymbols) : null,
+    [allowedSymbols],
+  );
+  const visibleInstruments = useMemo(
+    () => allowedSymbolSet
+      ? instruments.filter((instrument) => allowedSymbolSet.has(instrument.symbol))
+      : instruments,
+    [allowedSymbolSet, instruments],
+  );
 
   // The rail and the instrument-switcher each render this selector. Keep them
   // in sync in the same tab as well as across tabs.
@@ -87,10 +108,10 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
 
   const filtered = useMemo(() => {
     const q = query.trim().toUpperCase();
-    return instruments.filter((i) =>
+    return visibleInstruments.filter((i) =>
       q ? i.symbol.includes(q) || i.name.toUpperCase().includes(q) : true,
     );
-  }, [instruments, query]);
+  }, [query, visibleInstruments]);
 
   const grouped = useMemo(() => {
     const map = new Map<InstrumentCategory, InstrumentView[]>();
@@ -103,11 +124,11 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
   }, [filtered]);
 
   const favoriteRows = useMemo(
-    () => favorites.map((symbol) => instruments.find((i) => i.symbol === symbol)).filter((i): i is InstrumentView => Boolean(i)),
-    [favorites, instruments],
+    () => favorites.map((symbol) => visibleInstruments.find((i) => i.symbol === symbol)).filter((i): i is InstrumentView => Boolean(i)),
+    [favorites, visibleInstruments],
   );
 
-  const total = instruments.length;
+  const total = visibleInstruments.length;
   const noSearchMatches =
     query.trim() !== "" && CATEGORY_ORDER.every((cat) => (grouped.get(cat) ?? []).length === 0) && favoriteRows.length === 0;
 
@@ -203,7 +224,7 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
       {/* Header strip: list title + count + the rail's collapse control. */}
       <div className="flex h-8 shrink-0 items-center gap-1.5 bg-panel-2 px-2">
         <span className="text-(length:--term-text-2xs) font-semibold uppercase tracking-wide text-text-faint">
-          {t("amMarkets")}
+          {heading ?? t("amMarkets")}
         </span>
         <span className="text-(length:--term-text-2xs) tnum text-text-faint">{total}</span>
         {headerAction && <span className="ml-auto flex items-center">{headerAction}</span>}
@@ -263,9 +284,9 @@ export function InstrumentSelector({ activeSymbol, onSelect, headerAction }: Pro
             </li>
           );
         })}
-        {instruments.length === 0 && (
+        {visibleInstruments.length === 0 && (
           <li className="px-3 py-6 text-center text-text-faint text-xs" role="status">
-            {t("isEmpty")}
+            {emptyMessage ?? t("isEmpty")}
           </li>
         )}
         {noSearchMatches && (

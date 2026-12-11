@@ -30,6 +30,7 @@ export async function GET(req: Request) {
   const scope = params.get("scope") ?? "recent";
   const group = params.get("group");
   const groupTypes = group && group in NOTIFICATION_GROUPS ? NOTIFICATION_GROUPS[group] : null;
+  const unreadOnly = params.get("unreadOnly") === "1";
   const limit = Math.min(100, Math.max(1, Number(params.get("limit") ?? 10) || 10));
   const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
 
@@ -61,7 +62,7 @@ export async function GET(req: Request) {
   const baseWhere = { userId, ...(groupTypes ? { type: { in: groupTypes } } : {}) };
   const [notifications, unreadCount, unreadMessages, groupCountRows] = await Promise.all([
     prisma.notification.findMany({
-      where: baseWhere,
+      where: { ...baseWhere, ...(unreadOnly ? { readAt: null } : {}) },
       orderBy: { createdAt: "desc" },
       take: limit,
       skip: offset,

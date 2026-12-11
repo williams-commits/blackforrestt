@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bell, Check, TrendingDown, TrendingUp, Wallet, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Bell, Check, CheckCheck, TrendingDown, TrendingUp, Wallet, X } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
@@ -49,10 +51,11 @@ export function TerminalNotifications() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dismissing, setDismissing] = useState<string | null>(null);
+  const [clearingAll, setClearingAll] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const response = await fetch(`/api/notifications?scope=recent&limit=${FETCH_LIMIT}`, {
+      const response = await fetch(`/api/notifications?scope=recent&limit=${FETCH_LIMIT}&unreadOnly=1`, {
         cache: "no-store",
       });
       const payload = (await response.json().catch(() => null)) as
@@ -101,6 +104,30 @@ export function TerminalNotifications() {
     }
   };
 
+  const clearAll = async () => {
+    if (unread === 0 || clearingAll) return;
+    setClearingAll(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ all: true }),
+      });
+      const payload = (await response.json().catch(() => null)) as
+        | { error?: string }
+        | null;
+      if (!response.ok) throw new Error(payload?.error ?? "Unable to clear notifications.");
+      setNotifications([]);
+      setUnread(0);
+      window.dispatchEvent(new CustomEvent("blckforest:counts-changed"));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to clear notifications.");
+    } finally {
+      setClearingAll(false);
+    }
+  };
+
   return (
     <DropdownMenu
       open={open}
@@ -124,17 +151,33 @@ export function TerminalNotifications() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80 rounded-lg border border-border bg-canvas p-0 text-xs shadow-xl">
-        <div className="flex items-center justify-between border-b border-border-soft bg-panel-2/50 px-3 py-2 text-(length:--term-text-2xs) font-semibold uppercase tracking-wide text-text-faint">
-          <span>Notifications</span>
-          <span className="normal-case tabular-nums">{unread} unread</span>
+        <div className="flex items-center justify-between border-b border-border-soft bg-panel-2/50 px-3 py-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
+              <Bell size={14} strokeWidth={2} aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-text">Notifications</p>
+              <p className="text-(length:--term-text-2xs) text-text-faint">Recent activity</p>
+            </div>
+          </div>
+          <Badge className="shrink-0 border border-brand/15 bg-brand-soft px-2 text-(length:--term-text-2xs) font-semibold text-brand">
+            {unread} unread
+          </Badge>
         </div>
         <div className="max-h-80 overflow-y-auto">
           {error ? (
             <p className="px-3 py-4 text-xs text-down" role="alert">{error}</p>
           ) : notifications.length === 0 ? (
-            <p className="px-3 py-6 text-center text-xs text-text-faint">
-              You&apos;re all caught up.
-            </p>
+            <div className="flex flex-col items-center px-4 py-7 text-center">
+              <span className="flex size-9 items-center justify-center rounded-full bg-panel-2 text-text-muted">
+                <CheckCheck size={16} strokeWidth={1.8} aria-hidden />
+              </span>
+              <p className="mt-2 text-xs font-medium text-text">You&apos;re all caught up</p>
+              <p className="mt-0.5 text-(length:--term-text-2xs) text-text-faint">
+                New activity will appear here.
+              </p>
+            </div>
           ) : (
             <ul>
               {notifications.map((item) => {
@@ -168,6 +211,29 @@ export function TerminalNotifications() {
               })}
             </ul>
           )}
+        </div>
+        <div className="flex items-center gap-1.5 border-t border-border-soft bg-panel-2/30 p-1.5">
+          <DropdownMenuItem
+            disabled={unread === 0 || clearingAll}
+            title="Mark all unread notifications as read"
+            onSelect={(event) => {
+              event.preventDefault();
+              void clearAll();
+            }}
+            className="h-8 flex-1 justify-center gap-1.5 rounded-md px-2 text-(length:--term-text-2xs) font-medium text-text-muted focus:bg-panel-2 focus:text-text"
+          >
+            <CheckCheck size={13} strokeWidth={2} aria-hidden />
+            <span>{clearingAll ? "Clearing…" : "Clear all"}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            asChild
+            className="h-8 flex-1 justify-center gap-1.5 rounded-md px-2 text-(length:--term-text-2xs) font-semibold text-brand focus:bg-brand-soft focus:text-brand"
+          >
+            <Link href="/account?tab=notifications">
+              <span>View all</span>
+              <ArrowRight size={13} strokeWidth={2} aria-hidden />
+            </Link>
+          </DropdownMenuItem>
         </div>
       </DropdownMenuContent>
     </DropdownMenu>

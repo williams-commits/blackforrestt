@@ -23,6 +23,7 @@ interface Props {
   metrics: {
     balance: number;
     credit: number;
+    spotMarketValueUsd: number;
     equity: number;
     margin: number;
     marginLevel: number | null;
@@ -67,7 +68,7 @@ export function AccountOverview({ user, metrics, wallets, openCount, depositUiEn
               Equity
             </CardTitle>
             <CardDescription>
-              {openCount} open {openCount === 1 ? "position" : "positions"} · live account value including floating P/L
+              {openCount} open {openCount === 1 ? "position" : "positions"} · cash, spot holdings, and floating CFD P/L
             </CardDescription>
             <div className="col-start-1 row-start-3 row-span-1 grid w-full grid-cols-2 justify-self-stretch gap-2 sm:col-start-2 sm:row-start-1 sm:row-span-2 sm:w-auto sm:grid-cols-none sm:flex sm:justify-self-end">
               {depositUiEnabled && (
@@ -85,15 +86,16 @@ export function AccountOverview({ user, metrics, wallets, openCount, depositUiEn
                   <span className="align-top text-lg font-normal text-muted-foreground">$</span>{money(metrics.equity)}
                 </span>
                 <span className={`text-sm font-medium tabular-nums ${floatingUp ? "text-up" : "text-down"}`}>
-                  {floatingUp ? "▲" : "▼"} {money(Math.abs(floating))} floating P/L
+                  {floatingUp ? "▲" : "▼"} {money(Math.abs(floating))} CFD floating P/L
                 </span>
               </div>
             </div>
           </CardHeader>
           <CardContent className="pt-2">
             {/* Supporting metrics — one band under the hero, dividers between */}
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
-              <Metric label="Balance" value={money(metrics.balance)} hint="Settled funds: approved deposits/withdrawals and closed-trade P/L. Excludes floating P/L." />
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
+              <Metric label="Balance" value={money(metrics.balance)} hint="Cash balance from settled funds and closed trades. Spot purchases reduce this cash balance; their current value is included in equity." />
+              <Metric label="Spot holdings" value={money(metrics.spotMarketValueUsd)} hint="Current USD market value of spot assets. This contributes to equity but is not available cash or free margin." />
               <Metric label="Free Margin" value={money(metrics.free)} hint="Margin available to open new positions." />
               <Metric label="Margin" value={money(metrics.margin)} hint="Collateral currently held against open positions." icon={<Lock size={12} strokeWidth={1.75} aria-hidden />} />
               <Metric label="Credit" value={money(metrics.credit)} hint="Outstanding repayable advance. Already included in balance; shown separately for repayment tracking." />

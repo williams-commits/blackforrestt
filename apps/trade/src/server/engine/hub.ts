@@ -358,6 +358,50 @@ class Hub {
     };
   }
 
+  spotMarketValueUsd(
+    holdings: readonly {
+      symbol: string;
+      quantity: Prisma.Decimal;
+      averageCostUsd: Prisma.Decimal;
+    }[],
+  ): Prisma.Decimal {
+    const markPriceBySymbol = new Map<string, Prisma.Decimal | null>();
+    let total = money(0);
+    for (const holding of holdings) {
+      if (!markPriceBySymbol.has(holding.symbol)) {
+        const state = this.instruments.get(holding.symbol);
+        const quote = state ? this.quoteFor(state) : null;
+        const conversion = quote?.quoteToAccountRate;
+        const usable = quote &&
+          conversion != null &&
+          conversion > 0 &&
+          Number.isFinite(conversion) &&
+          Number.isFinite(quote.bid) &&
+          quote.bid > 0 &&
+          quote.marketData.data_status !== "UNAVAILABLE" &&
+          quote.marketData.data_status !== "UNKNOWN";
+        markPriceBySymbol.set(
+          holding.symbol,
+          usable ? money(new Decimal(quote.bid).mul(conversion)) : null,
+        );
+      }
+      const markPrice = markPriceBySymbol.get(holding.symbol);
+      total = total.add(holding.quantity.mul(markPrice ?? holding.averageCostUsd));
+    }
+    return money(total);
+  }
+
+  private async spotMarketValueUsdForUser(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<Prisma.Decimal> {
+    const holdings = await tx.spotHolding.findMany({
+      where: { userId, quantity: { gt: 0 } },
+      select: { symbol: true, quantity: true, averageCostUsd: true },
+    });
+    return this.spotMarketValueUsd(holdings);
+  }
+
   async refreshInstrumentLeverageTerms(symbol: string): Promise<void> {
     const state = this.instruments.get(symbol.toUpperCase());
     if (!state) return;
@@ -1369,7 +1413,14 @@ class Hub {
               },
             });
           }
-          await refreshLedgerProjections(tx, input.userId, "USD");
+          const spotMarketValueUsd = await this.spotMarketValueUsdForUser(tx, input.userId);
+          await refreshLedgerProjections(
+            tx,
+            input.userId,
+            "USD",
+            undefined,
+            { spotMarketValueUsd },
+          );
           await appendAuditEvent(tx, {
             actorId: input.userId,
             action: "POSITION_OPENED",
@@ -1493,7 +1544,14 @@ class Hub {
             },
           });
           if (update.count !== 1) throw new TradingError("The position changed before the adjustment was applied.", "CONFLICT");
-          await refreshLedgerProjections(tx, durable.userId, "USD", undefined, { writeWallet: false });
+          const spotMarketValueUsd = await this.spotMarketValueUsdForUser(tx, durable.userId);
+          await refreshLedgerProjections(
+            tx,
+            durable.userId,
+            "USD",
+            undefined,
+            { writeWallet: false, spotMarketValueUsd },
+          );
           await appendAuditEvent(tx, {
             actorId: input.actorId,
             action: "POSITION_PNL_ADJUSTED",
@@ -1916,7 +1974,14 @@ class Hub {
           });
         }
 
-        await refreshLedgerProjections(tx, userId, "USD");
+        const spotMarketValueUsd = await this.spotMarketValueUsdForUser(tx, userId);
+        await refreshLedgerProjections(
+          tx,
+          userId,
+          "USD",
+          undefined,
+          { spotMarketValueUsd },
+        );
         await appendAuditEvent(tx, {
           actorId,
           action: "POSITION_CLOSED",
@@ -2000,6 +2065,7 @@ class Hub {
     credit: Prisma.Decimal,
     available: Prisma.Decimal,
     accountNo: string | null,
+    spotMarketValueUsd = money(0),
   ): AccountMetricsView {
     const positions = this.openPositions.get(userId) ?? [];
     const margins = positions.map((position) => {
@@ -2008,12 +2074,20 @@ class Hub {
         ? marginForPosition(position, new Decimal(state.marginPerLot.toString()))
         : money(0);
     });
-    const calculated = computeMetrics({ balance, credit, available, positions, margins });
+    const calculated = computeMetrics({
+      balance,
+      credit,
+      available,
+      spotMarketValueUsd,
+      positions,
+      margins,
+    });
     return {
       accountNo,
       balance: Number(calculated.balance),
       credit: Number(calculated.credit),
       available: Number(calculated.available),
+      spotMarketValueUsd: Number(calculated.spotMarketValueUsd),
       equity: Number(calculated.equity),
       margin: Number(calculated.margin),
       marginLevel: calculated.marginLevel == null ? null : Number(calculated.marginLevel),
@@ -2036,7 +2110,17 @@ class Hub {
     userIds: Set<string>,
     persist: boolean,
   ): Promise<void> {
-    const ids = Array.from(userIds);
+    const spotHoldings = await prisma.spotHolding.findMany({
+      where: { quantity: { gt: 0 } },
+      select: { userId: true, symbol: true, quantity: true, averageCostUsd: true },
+    });
+    const holdingsByUser = new Map<string, typeof spotHoldings>();
+    for (const holding of spotHoldings) {
+      const current = holdingsByUser.get(holding.userId) ?? [];
+      current.push(holding);
+      holdingsByUser.set(holding.userId, current);
+    }
+    const ids = Array.from(new Set([...userIds, ...holdingsByUser.keys()]));
     if (ids.length === 0) return;
 
     const rows: Array<{
@@ -2085,6 +2169,7 @@ class Hub {
           row?.credit ?? money(0),
           availableByUser.get(userId) ?? money(0),
           row?.user.accountNo ?? missingAccountNo.get(userId) ?? null,
+          this.spotMarketValueUsd(holdingsByUser.get(userId) ?? []),
         ),
       };
     });
@@ -2099,14 +2184,23 @@ class Hub {
     // interactive-transaction timeout.
     for (const { userId } of outputs) {
       await withSerializableRetry(
-        (tx) => refreshLedgerProjections(tx, userId, "USD", this.floatingForUser(userId), { writeWallet: false }),
+        (tx) => refreshLedgerProjections(
+          tx,
+          userId,
+          "USD",
+          this.floatingForUser(userId),
+          {
+            writeWallet: false,
+            spotMarketValueUsd: this.spotMarketValueUsd(holdingsByUser.get(userId) ?? []),
+          },
+        ),
         { operation: `market metric projection for ${userId}` },
       );
     }
   }
 
   private async calculateMetrics(userId: string): Promise<AccountMetricsView> {
-    const [metricsRow, wallet] = await Promise.all([
+    const [metricsRow, wallet, spotHoldings] = await Promise.all([
       prisma.accountMetrics.findUnique({
         where: { userId },
         select: {
@@ -2119,7 +2213,12 @@ class Hub {
         where: { userId_asset: { userId, asset: "USD" } },
         select: { free: true },
       }),
+      prisma.spotHolding.findMany({
+        where: { userId, quantity: { gt: 0 } },
+        select: { symbol: true, quantity: true, averageCostUsd: true },
+      }),
     ]);
+    const spotMarketValueUsd = this.spotMarketValueUsd(spotHoldings);
 
     if (metricsRow) {
       return this.metricsFromBase(
@@ -2128,6 +2227,7 @@ class Hub {
         metricsRow.credit,
         wallet?.free ?? money(0),
         metricsRow.user.accountNo,
+        spotMarketValueUsd,
       );
     }
 
@@ -2135,7 +2235,14 @@ class Hub {
       where: { id: userId },
       select: { accountNo: true },
     });
-    return this.metricsFromBase(userId, money(0), money(0), money(0), user?.accountNo ?? null);
+    return this.metricsFromBase(
+      userId,
+      money(0),
+      money(0),
+      money(0),
+      user?.accountNo ?? null,
+      spotMarketValueUsd,
+    );
   }
 
   /** Compute and push live badge counts to one user's connected clients.
@@ -2175,8 +2282,19 @@ class Hub {
     if (active) return active;
 
     const refresh = (async () => {
+      const spotHoldings = await prisma.spotHolding.findMany({
+        where: { userId, quantity: { gt: 0 } },
+        select: { symbol: true, quantity: true, averageCostUsd: true },
+      });
+      const spotMarketValueUsd = this.spotMarketValueUsd(spotHoldings);
       await withSerializableRetry(
-        (tx) => refreshLedgerProjections(tx, userId, "USD", this.floatingForUser(userId)),
+        (tx) => refreshLedgerProjections(
+          tx,
+          userId,
+          "USD",
+          this.floatingForUser(userId),
+          { spotMarketValueUsd },
+        ),
         { operation: `account projection refresh for ${userId}` },
       );
       return this.calculateMetrics(userId);

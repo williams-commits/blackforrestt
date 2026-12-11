@@ -133,7 +133,10 @@ asset quantities, average cost, realized P/L, fees, and immutable trade history.
 Spot holdings are internal platform book entries only; they are not external
 custody or wallet withdrawals. The spot fee is configured per instrument in
 basis points. A spot-enabled instrument cannot be disabled while customers
-still hold a positive quantity.
+still hold a positive quantity. Account balance remains cash and decreases on
+spot purchases; account equity adds the current USD market value of spot
+holdings to cash balance and CFD floating P/L. Spot holdings do not increase
+available cash or free margin.
 **Market data ownership:** Trade is the single provider collector. It validates
 quotes and publishes freshness records to Redis (`blackforest:market-data:v1:quotes`);
 Web reads that shared cache instead of opening a second quote feed. Provider

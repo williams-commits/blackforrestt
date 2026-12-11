@@ -431,7 +431,7 @@ export async function refreshLedgerProjections(
   userId: string,
   asset = "USD",
   floatingOverride?: Prisma.Decimal,
-  options: { writeWallet?: boolean } = {},
+  options: { writeWallet?: boolean; spotMarketValueUsd?: Prisma.Decimal } = {},
 ) {
   const balances = await userLedgerBalances(tx, userId, asset);
   const credit = await userAdvanceBalance(tx, userId, asset);
@@ -449,7 +449,16 @@ export async function refreshLedgerProjections(
       ),
   );
   const balance = money(balances.total);
-  const equity = money(balance.add(floating));
+  const existingSpotValue = options.spotMarketValueUsd == null
+    ? await tx.accountMetrics.findUnique({
+        where: { userId },
+        select: { spotMarketValueUsd: true },
+      })
+    : null;
+  const spotMarketValueUsd = money(
+    options.spotMarketValueUsd ?? existingSpotValue?.spotMarketValueUsd ?? 0,
+  );
+  const equity = money(balance.add(floating).add(spotMarketValueUsd));
   const free = money(balances.available.add(floating));
   const marginLevel = balances.margin.greaterThan(0)
     ? equity.div(balances.margin).mul(100).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_EVEN)
@@ -481,6 +490,7 @@ export async function refreshLedgerProjections(
     update: {
       balance,
       credit,
+      spotMarketValueUsd,
       equity,
       margin: money(balances.margin),
       marginLevel,
@@ -491,6 +501,7 @@ export async function refreshLedgerProjections(
       userId,
       balance,
       credit,
+      spotMarketValueUsd,
       equity,
       margin: money(balances.margin),
       marginLevel,
@@ -539,7 +550,7 @@ export async function verifyUserAccountingProjection(userId: string, asset = "US
     const credit = await userAdvanceBalance(tx, userId, asset);
     const expectedLocked = money(balances.margin.add(balances.withdrawalPending));
     const expectedBalance = money(balances.total);
-    const expectedEquity = money(expectedBalance.add(floating));
+    const expectedEquity = money(expectedBalance.add(floating).add(metrics?.spotMarketValueUsd ?? 0));
     const expectedFree = money(balances.available.add(floating));
     const violations: string[] = [];
 
@@ -568,7 +579,7 @@ export async function verifyUserAccountingProjection(userId: string, asset = "US
         violations.push("floating P&L does not equal open-position marks");
       }
       if (!metrics.equity.equals(expectedEquity)) {
-        violations.push("equity does not equal balance plus floating P&L");
+        violations.push("equity does not equal balance plus CFD floating P&L plus spot market value");
       }
       if (!metrics.free.equals(expectedFree)) {
         violations.push("free margin does not equal available funds plus floating P&L");

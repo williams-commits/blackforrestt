@@ -1308,6 +1308,7 @@ class Hub {
     credit: Prisma.Decimal,
     available: Prisma.Decimal,
     accountNo: string | null,
+    spotMarketValueUsd = money(0),
   ): AccountMetricsView {
     const positions = this.openPositions.get(userId) ?? [];
     const margins = positions.map((position) => {
@@ -1316,12 +1317,20 @@ class Hub {
         ? marginFor(position.volume, new Decimal(state.marginPerLot.toString()))
         : money(0);
     });
-    const calculated = computeMetrics({ balance, credit, available, positions, margins });
+    const calculated = computeMetrics({
+      balance,
+      credit,
+      available,
+      spotMarketValueUsd,
+      positions,
+      margins,
+    });
     return {
       accountNo,
       balance: Number(calculated.balance),
       credit: Number(calculated.credit),
       available: Number(calculated.available),
+      spotMarketValueUsd: Number(calculated.spotMarketValueUsd),
       equity: Number(calculated.equity),
       margin: Number(calculated.margin),
       marginLevel: calculated.marginLevel == null ? null : Number(calculated.marginLevel),
@@ -1351,6 +1360,7 @@ class Hub {
       userId: string;
       balance: Prisma.Decimal;
       credit: Prisma.Decimal;
+      spotMarketValueUsd: Prisma.Decimal;
       user: { accountNo: string | null };
     }> = [];
     const readChunkSize = 500;
@@ -1362,6 +1372,7 @@ class Hub {
             userId: true,
             balance: true,
             credit: true,
+            spotMarketValueUsd: true,
             user: { select: { accountNo: true } },
           },
         })),
@@ -1393,6 +1404,7 @@ class Hub {
           row?.credit ?? money(0),
           availableByUser.get(userId) ?? money(0),
           row?.user.accountNo ?? missingAccountNo.get(userId) ?? null,
+          row?.spotMarketValueUsd ?? money(0),
         ),
       };
     });
@@ -1423,6 +1435,7 @@ class Hub {
         select: {
           balance: true,
           credit: true,
+          spotMarketValueUsd: true,
           user: { select: { accountNo: true } },
         },
       }),
@@ -1439,6 +1452,7 @@ class Hub {
         metricsRow.credit,
         wallet?.free ?? money(0),
         metricsRow.user.accountNo,
+        metricsRow.spotMarketValueUsd,
       );
     }
 

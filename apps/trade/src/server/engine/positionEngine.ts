@@ -387,16 +387,18 @@ export function markPosition(
 }
 
 /**
- * Recompute account metrics from balance and open positions.
- *   equity      = balance + Σ unrealized profit/swap
+ * Recompute account metrics from cash, spot holdings, and open positions.
+ *   equity      = balance + spot market value + Σ unrealized profit/swap
  *   margin      = Σ margin locked by open positions
  *   marginLevel = equity / margin × 100  (null if margin == 0)
- *   free        = equity − margin
+ *   free        = available funds + CFD floating P&L
  */
 export interface AccountInput {
   balance: Prisma.Decimal;
   /** Outstanding repayable advance; already included in balance and informational here. */
   credit: Prisma.Decimal;
+  /** Current USD market value of spot holdings; not available cash or CFD margin. */
+  spotMarketValueUsd?: Prisma.Decimal;
   /** Ledger-derived client funds that are neither margin nor withdrawal reserved. */
   available: Prisma.Decimal;
   /**
@@ -413,6 +415,8 @@ export interface AccountOutput {
   credit: Prisma.Decimal;
   /** Ledger available — the pool the server actually reserves margin+commission from. */
   available: Prisma.Decimal;
+  /** Mark-to-market USD value of spot holdings, excluded from available/free margin. */
+  spotMarketValueUsd: Prisma.Decimal;
   equity: Prisma.Decimal;
   margin: Prisma.Decimal;
   marginLevel: Prisma.Decimal | null;
@@ -427,7 +431,8 @@ export function computeMetrics(input: AccountInput): AccountOutput {
       monetary(0),
     ),
   );
-  const equity = monetary(input.balance.add(floatingPl));
+  const spotMarketValueUsd = monetary(input.spotMarketValueUsd ?? monetary(0));
+  const equity = monetary(input.balance.add(floatingPl).add(spotMarketValueUsd));
   const margin = monetary(
     input.margins.reduce((sum, amount) => sum.add(amount), monetary(0)),
   );
@@ -435,7 +440,17 @@ export function computeMetrics(input: AccountInput): AccountOutput {
     ? equity.div(margin).mul(100).toDecimalPlaces(4, Decimal.ROUND_HALF_EVEN)
     : null;
   const free = monetary(input.available.add(floatingPl));
-  return { balance: input.balance, credit: input.credit, available: input.available, equity, margin, marginLevel, free, floatingPl };
+  return {
+    balance: input.balance,
+    credit: input.credit,
+    available: input.available,
+    spotMarketValueUsd,
+    equity,
+    margin,
+    marginLevel,
+    free,
+    floatingPl,
+  };
 }
 
 /**

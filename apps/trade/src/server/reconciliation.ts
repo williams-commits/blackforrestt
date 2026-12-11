@@ -383,7 +383,7 @@ async function checkUserProjection(userId: string): Promise<PendingCase[]> {
       cases.push(critical(userId, "ACCOUNT_METRICS", "Account metrics projection is missing."));
     } else {
       const expectedBalance = money(balances.total);
-      const expectedEquity = money(expectedBalance.add(floating));
+      const expectedEquity = money(expectedBalance.add(floating).add(metrics.spotMarketValueUsd));
       const expectedFree = money(balances.available.add(floating));
       if (!metrics.balance.equals(expectedBalance)) {
         cases.push(critical(userId, "ACCOUNT_METRICS", "Account balance does not equal total client liability.", expectedBalance.toFixed(8), metrics.balance.toFixed(8)));
@@ -398,7 +398,7 @@ async function checkUserProjection(userId: string): Promise<PendingCase[]> {
         cases.push(critical(userId, "ACCOUNT_METRICS", "Floating P&L does not equal open-position marks.", floating.toFixed(8), metrics.floatingPl.toFixed(8)));
       }
       if (!metrics.equity.equals(expectedEquity)) {
-        cases.push(critical(userId, "ACCOUNT_METRICS", "Equity does not equal balance plus floating P&L.", expectedEquity.toFixed(8), metrics.equity.toFixed(8)));
+        cases.push(critical(userId, "ACCOUNT_METRICS", "Equity does not equal balance plus CFD floating P&L plus spot market value.", expectedEquity.toFixed(8), metrics.equity.toFixed(8)));
       }
       if (!metrics.free.equals(expectedFree)) {
         cases.push(critical(userId, "ACCOUNT_METRICS", "Free margin does not equal available funds plus floating P&L.", expectedFree.toFixed(8), metrics.free.toFixed(8)));

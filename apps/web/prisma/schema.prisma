@@ -295,13 +295,15 @@ model AccountMetrics {
   balance     Decimal  @default(0) @db.Decimal(36, 8)
   // Outstanding repayable advance; already included in balance, so display-only and not added again.
   credit      Decimal  @default(0) @db.Decimal(36, 8)
-  // Equity = balance + floating PnL; credit is already included in balance.
+  // Latest USD spot holdings mark; not included in cash balance or free funds.
+  spotMarketValueUsd Decimal @default(0) @db.Decimal(36, 8)
+  // Equity = balance + CFD floating PnL + spot market value.
   equity      Decimal  @default(0) @db.Decimal(36, 8)
   // Margin currently locked by open positions.
   margin      Decimal  @default(0) @db.Decimal(36, 8)
   // marginLevel = equity / margin * 100 (percent). Null when margin is 0.
   marginLevel Decimal? @db.Decimal(18, 4)
-  // Free margin = equity - margin.
+  // Free margin is ledger-available cash plus CFD floating PnL; spot value is excluded.
   free        Decimal  @default(0) @db.Decimal(36, 8)
   // Sum of unrealized PnL across open positions.
   floatingPl  Decimal  @default(0) @db.Decimal(36, 8)

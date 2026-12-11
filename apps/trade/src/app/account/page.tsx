@@ -205,6 +205,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           metrics={{
             balance: Number(metrics?.balance ?? 0),
             credit: Number(metrics?.credit ?? 0),
+            spotMarketValueUsd: Number(metrics?.spotMarketValueUsd ?? 0),
             equity: Number(metrics?.equity ?? 0),
             margin: Number(metrics?.margin ?? 0),
             marginLevel: metrics?.marginLevel != null ? Number(metrics.marginLevel) : null,

@@ -315,7 +315,18 @@ export async function executeSpotTrade(input: SpotTradeInput) {
           reference: `SPOT-${trade.id}`,
         },
       });
-      const refreshed = await refreshLedgerProjections(tx, input.userId, "USD");
+      const currentHoldings = await tx.spotHolding.findMany({
+        where: { userId: input.userId, quantity: { gt: 0 } },
+        select: { symbol: true, quantity: true, averageCostUsd: true },
+      });
+      const spotMarketValueUsd = hub.spotMarketValueUsd(currentHoldings);
+      const refreshed = await refreshLedgerProjections(
+        tx,
+        input.userId,
+        "USD",
+        undefined,
+        { spotMarketValueUsd },
+      );
       await appendAuditEvent(tx, {
         domain: "EXECUTION",
         actorId: input.userId,

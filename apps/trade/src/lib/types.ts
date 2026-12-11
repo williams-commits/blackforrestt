@@ -101,6 +101,8 @@ export interface AccountMetricsView {
   credit: number;
   /** Ledger available — the pool the server reserves margin+commission from. */
   available: number;
+  /** Mark-to-market USD value of spot holdings, excluded from available/free margin. */
+  spotMarketValueUsd: number;
   equity: number;
   margin: number;
   marginLevel: number | null;

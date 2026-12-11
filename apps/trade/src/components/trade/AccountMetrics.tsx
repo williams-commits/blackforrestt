@@ -95,7 +95,7 @@ export function AccountMetrics({
             value={`${floating >= 0 ? "+" : ""}${fmtNum(floating, 2)}`}
             valueClass={floatingUp ? "text-up" : "text-down"}
             className="px-3"
-            title="Open-position net P/L includes commission and swap. Equity uses gross unrealized P/L because opening commission is already debited from balance."
+            title="Open-position P/L includes commission and swap. Account equity also includes the current market value of spot holdings."
           />
         </dl>
         {additionalMetrics}
@@ -121,7 +121,7 @@ export function AccountMetrics({
           label={t("abPl")}
           value={`${floating >= 0 ? "+" : ""}${fmtNum(floating, 2)}`}
           valueClass={floatingUp ? "text-up" : "text-down"}
-          title="Open-position net P/L includes commission and swap. Equity uses gross unrealized P/L because opening commission is already debited from balance."
+          title="Open-position P/L includes commission and swap. Account equity also includes the current market value of spot holdings."
         />
       </dl>
     </section>

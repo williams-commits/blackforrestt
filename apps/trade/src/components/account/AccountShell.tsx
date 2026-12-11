@@ -41,6 +41,7 @@ interface Props {
   metrics: {
     balance: number;
     credit: number;
+    spotMarketValueUsd: number;
     equity: number;
     margin: number;
     marginLevel: number | null;

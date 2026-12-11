@@ -17,3 +17,24 @@ test("advance credit is displayed but not double-counted in account metrics", ()
   assert.equal(metrics.equity.toFixed(2), "1020.00");
   assert.equal(metrics.free.toFixed(2), "820.00");
 });
+
+test("spot market value contributes to equity but not available or free margin", () => {
+  const amount = (value: number) => new Prisma.Decimal(value);
+  const accountAtSpotValue = (spotMarketValueUsd: number) => computeMetrics({
+    balance: amount(23_000),
+    credit: amount(0),
+    spotMarketValueUsd: amount(spotMarketValueUsd),
+    available: amount(23_000),
+    positions: [],
+    margins: [],
+  });
+  const atCost = accountAtSpotValue(2_000);
+  const appreciated = accountAtSpotValue(2_100);
+  const depreciated = accountAtSpotValue(1_900);
+
+  assert.equal(atCost.balance.toFixed(2), "23000.00");
+  assert.equal(atCost.equity.toFixed(2), "25000.00");
+  assert.equal(appreciated.equity.toFixed(2), "25100.00");
+  assert.equal(depreciated.equity.toFixed(2), "24900.00");
+  assert.equal(appreciated.free.toFixed(2), "23000.00");
+});

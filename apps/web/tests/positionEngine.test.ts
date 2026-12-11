@@ -71,6 +71,22 @@ test("opening and marking a buy position books spread and commission separately"
 });
 
 
+test("spot market value increases account equity without increasing free margin", () => {
+  const accountAtSpotValue = (spotMarketValueUsd: number) => computeMetrics({
+    balance: new Prisma.Decimal("23000"),
+    credit: new Prisma.Decimal(0),
+    spotMarketValueUsd: new Prisma.Decimal(spotMarketValueUsd),
+    available: new Prisma.Decimal("23000"),
+    positions: [],
+    margins: [],
+  });
+
+  closeTo(accountAtSpotValue(2000).equity, 25000);
+  closeTo(accountAtSpotValue(2100).equity, 25100);
+  closeTo(accountAtSpotValue(1900).equity, 24900);
+  closeTo(accountAtSpotValue(2100).free, 23000);
+});
+
 test("dealer P/L adjustment is additive, deterministic, and included in net P/L", () => {
   const opened = openPosition({
     userId: "user",

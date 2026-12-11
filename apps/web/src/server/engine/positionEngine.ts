@@ -244,11 +244,12 @@ export function markPosition(pos: Position, markRate: number, instrument: Instru
  *   equity      = balance + credit + Σ unrealized profit/swap
  *   margin      = Σ margin locked by open positions
  *   marginLevel = equity / margin × 100  (null if margin == 0)
- *   free        = equity − margin
+ *   free        = available funds + CFD floating P&L
  */
 export interface AccountInput {
   balance: Prisma.Decimal;
   credit: Prisma.Decimal;
+  spotMarketValueUsd?: Prisma.Decimal;
   /** Ledger-derived client funds that are neither margin nor withdrawal reserved. */
   available: Prisma.Decimal;
   /**
@@ -264,6 +265,7 @@ export interface AccountOutput {
   credit: Prisma.Decimal;
   /** Ledger available — the pool the server actually reserves margin+commission from. */
   available: Prisma.Decimal;
+  spotMarketValueUsd: Prisma.Decimal;
   equity: Prisma.Decimal;
   margin: Prisma.Decimal;
   marginLevel: Prisma.Decimal | null;
@@ -278,7 +280,8 @@ export function computeMetrics(input: AccountInput): AccountOutput {
       monetary(0),
     ),
   );
-  const equity = monetary(input.balance.add(input.credit).add(floatingPl));
+  const spotMarketValueUsd = monetary(input.spotMarketValueUsd ?? monetary(0));
+  const equity = monetary(input.balance.add(input.credit).add(floatingPl).add(spotMarketValueUsd));
   const margin = monetary(
     input.margins.reduce((sum, amount) => sum.add(amount), monetary(0)),
   );
@@ -286,7 +289,17 @@ export function computeMetrics(input: AccountInput): AccountOutput {
     ? equity.div(margin).mul(100).toDecimalPlaces(4, Decimal.ROUND_HALF_EVEN)
     : null;
   const free = monetary(input.available.add(input.credit).add(floatingPl));
-  return { balance: input.balance, credit: input.credit, available: input.available, equity, margin, marginLevel, free, floatingPl };
+  return {
+    balance: input.balance,
+    credit: input.credit,
+    available: input.available,
+    spotMarketValueUsd,
+    equity,
+    margin,
+    marginLevel,
+    free,
+    floatingPl,
+  };
 }
 
 /**

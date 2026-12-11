@@ -135,9 +135,27 @@ export function TransactionsTab({ transactions }: { transactions: Txn[] }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Net Movement (completed)" value={`${totals.net >= 0 ? "+" : ""}${fmtAmount(totals.net)}`} tone={totals.net >= 0 ? "up" : "down"} hint="All values in USD" />
-        <StatCard label="Deposits · this month" value={fmtAmount(totals.monthDeposits)} tone="up" />
-        <StatCard label="Withdrawals · this month" value={fmtAmount(totals.monthWithdrawals)} tone="down" />
+        <StatCard
+          label="Net movement"
+          value={<>{totals.net >= 0 ? "+" : ""}{fmtAmount(totals.net)} <span className="text-sm font-medium text-muted-foreground">USD</span></>}
+          tone={totals.net > 0 ? "up" : totals.net < 0 ? "down" : "default"}
+          hint="Completed transactions"
+          icon={<Repeat size={16} strokeWidth={1.75} aria-hidden className="rounded-md bg-brand-soft p-1 text-brand" />}
+        />
+        <StatCard
+          label="Deposits"
+          value={<>{fmtAmount(totals.monthDeposits)} <span className="text-sm font-medium text-muted-foreground">USD</span></>}
+          tone={totals.monthDeposits > 0 ? "up" : "default"}
+          hint="This month"
+          icon={<ArrowDownToLine size={16} strokeWidth={1.75} aria-hidden className="rounded-md bg-up/10 p-1 text-up" />}
+        />
+        <StatCard
+          label="Withdrawals"
+          value={<>{fmtAmount(totals.monthWithdrawals)} <span className="text-sm font-medium text-muted-foreground">USD</span></>}
+          tone={totals.monthWithdrawals > 0 ? "down" : "default"}
+          hint="This month"
+          icon={<ArrowUpFromLine size={16} strokeWidth={1.75} aria-hidden className="rounded-md bg-down/10 p-1 text-down" />}
+        />
       </div>
 
       <RecordList<Txn>

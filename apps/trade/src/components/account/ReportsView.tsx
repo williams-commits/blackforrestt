@@ -1,12 +1,12 @@
 "use client";
 
-import { TrendingDown, TrendingUp } from "lucide-react";
+import { CalendarDays, TrendingDown, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { CsvExportButton } from "@/components/ui/CsvExport";
 import { SymbolLink } from "@/components/trade/SymbolLink";
-import { fmtDateTime } from "@/lib/dates";
+import { fmtDate, fmtDateTime } from "@/lib/dates";
 import { fmtAmount } from "@/lib/format";
 import { DateInput } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -77,18 +77,48 @@ export function ReportsView({ rows, server }: { rows: ReportRow[]; server?: Repo
   const localStats = useMemo(() => calculateStats(filtered), [filtered]);
   const stats = server?.summary ?? localStats;
   const up = (r: ReportRow) => r.netProfit >= 0;
+  const appliedFromDate = server ? server.filters.from ?? "" : fromDate;
+  const appliedToDate = server ? server.filters.to ?? "" : toDate;
+  const dateScope = appliedFromDate || appliedToDate
+    ? [
+        appliedFromDate ? `From ${fmtDate(`${appliedFromDate}T00:00:00`)}` : null,
+        appliedToDate ? `Through ${fmtDate(`${appliedToDate}T00:00:00`)}` : null,
+      ].filter(Boolean).join(" · ")
+    : "All dates";
+  const resultScope = server
+    ? `${stats.trades} matching ${stats.trades === 1 ? "trade" : "trades"}`
+    : `${stats.trades} of ${rows.length} recent ${rows.length === 1 ? "closed trade" : "closed trades"}`;
+  const filterScope = `${symbol === "ALL" ? "All instruments" : symbol} · ${side === "ALL" ? "All sides" : side}`;
+  const profitFactorLabel = stats.profitFactor == null
+    ? "No losses"
+    : stats.profitFactor > 1
+      ? "Profitable"
+      : stats.profitFactor < 1
+        ? "Below 1.0"
+        : "Break-even";
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <SummaryCard label="Net P&L" value={fmtSigned(stats.net)} valueClass={stats.net >= 0 ? "text-up" : "text-down"} />
+    <div className="space-y-5">
+      <div className="flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">Trading performance</h2>
+          <p className="mt-1 text-xs text-muted-foreground">{resultScope} · {filterScope}</p>
+        </div>
+        <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+          <CalendarDays size={14} aria-hidden />
+          <span>{dateScope}</span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SummaryCard label="Net P&L" value={fmtSigned(stats.net)} unit="USD" valueClass={stats.net >= 0 ? "text-up" : "text-down"} />
         <SummaryCard label="Win Rate" value={`${stats.winRate.toFixed(1)}%`} sub={`${stats.trades} trades`} />
         <SummaryCard
           label="Profit Factor"
-          value={stats.profitFactor == null ? "∞" : stats.profitFactor.toFixed(2)}
-          sub={(stats.profitFactor ?? Number.POSITIVE_INFINITY) >= 1 ? "Profitable" : "Unprofitable"}
+          value={stats.trades === 0 ? "—" : stats.profitFactor == null ? "∞" : stats.profitFactor.toFixed(2)}
+          sub={stats.trades === 0 ? "No closed trades" : profitFactorLabel}
         />
-        <SummaryCard label="Swap / Commission" value={`${fmtSigned(stats.totalSwap)} / ${fmtSigned(-stats.totalComm)}`} valueClass="text-muted-foreground" />
+        <TradingCostsCard swap={stats.totalSwap} commission={stats.totalComm} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -288,30 +318,65 @@ function ReportPageLink({ server, page, disabled, children }: { server: ReportSe
   );
 }
 
-function SummaryCard({ label, value, valueClass = "", sub }: { label: string; value: string; valueClass?: string; sub?: string }) {
+function SummaryCard({ label, value, unit, valueClass = "", sub }: { label: string; value: string; unit?: string; valueClass?: string; sub?: string }) {
   return (
-    <Card className="py-5">
-      <CardContent className="grid gap-1.5 px-5">
-        <div className="text-xs font-medium text-muted-foreground">{label}</div>
-        <div className={`text-xl font-semibold tabular-nums ${valueClass}`}>{value}</div>
+    <Card className="glass-stat-surface gap-0 py-4">
+      <CardContent className="grid content-start gap-1 px-4">
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>
+        <div className={`wrap-break-words text-lg font-semibold leading-tight tracking-tight tabular-nums sm:text-xl ${valueClass}`}>
+          {value}
+          {unit && <span className="ml-1 text-xs font-medium tracking-normal text-muted-foreground">{unit}</span>}
+        </div>
         {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
       </CardContent>
     </Card>
   );
 }
 
+function TradingCostsCard({ swap, commission }: { swap: number; commission: number }) {
+  return (
+    <Card className="glass-stat-surface gap-0 py-4">
+      <CardContent className="grid content-start gap-2 px-4">
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Trading costs</div>
+        <div className="grid gap-1.5">
+          <CostRow label="Swap" value={swap} />
+          <CostRow label="Commission" value={-commission} />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CostRow({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-sm font-medium tabular-nums text-foreground">
+        {fmtSigned(value)} <span className="text-[10px] font-normal text-muted-foreground">USD</span>
+      </span>
+    </div>
+  );
+}
+
 function ExtremCard({ title, row, positive, emptyLabel = "—" }: { title: string; row: ReportRow | null; positive: boolean; emptyLabel?: string }) {
   return (
-    <Card className="py-5">
-      <CardContent className="grid gap-1.5 px-5">
-        <div className="text-sm font-medium text-muted-foreground">{title}</div>
+    <Card className="gap-0 py-4">
+      <CardContent className="grid gap-3 px-4">
+        <div className={`flex items-center gap-2 text-sm font-semibold ${positive ? "text-up" : "text-down"}`}>
+          {positive ? <TrendingUp size={15} aria-hidden /> : <TrendingDown size={15} aria-hidden />}
+          <span>{title}</span>
+        </div>
         {row ? (
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-sm font-medium"><SymbolLink symbol={row.symbol} /></div>
-              <div className="text-xs text-muted-foreground">{row.side} · {fmtAmount(row.volume)} lots</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">{row.type} · {row.side} · {fmtAmount(row.volume)} lots</div>
+              <div className="mt-1 text-xs text-muted-foreground">Closed {fmtDateTime(row.closedAt)}</div>
             </div>
-            <div className={`text-lg font-semibold tabular-nums ${positive ? "text-up" : "text-down"}`}>{fmtSigned(row.netProfit)}</div>
+            <div className={`shrink-0 text-right text-lg font-semibold tabular-nums ${positive ? "text-up" : "text-down"}`}>
+              {fmtSigned(row.netProfit)}
+              <span className="ml-1 text-xs font-medium text-muted-foreground">USD</span>
+            </div>
           </div>
         ) : (
           <div className="flex items-center gap-2 py-1 text-sm text-muted-foreground">

@@ -258,7 +258,14 @@ export function AccountShell(props: Props) {
     return () => window.clearInterval(timer);
   }, [router]);
 
-  const metrics = realtimeAccount ?? props.metrics;
+  const metrics = realtimeAccount
+    ? {
+        ...props.metrics,
+        ...realtimeAccount,
+        // A running server may send the pre-spot metrics shape until restarted.
+        spotMarketValueUsd: realtimeAccount.spotMarketValueUsd ?? props.metrics.spotMarketValueUsd,
+      }
+    : props.metrics;
   const liveOpenPositions = useMemo(() =>
     realtimePositions.map((position: PositionView) => ({
       id: position.id,

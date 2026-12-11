@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Activity, ArrowDownRight, ArrowRight, ArrowUpLeft, Calculator, ChartNoAxesCombined, ChevronDown, Clock3, Radio } from "lucide-react";
+import { Activity, ArrowDownRight, ArrowRight, ArrowUpLeft, Calculator, ChartNoAxesCombined, ChevronDown, Clock3, Radio, LoaderCircle } from "lucide-react";
 import { useForexStore } from "@/lib/store";
 import type { OpenPositionController } from "@/hooks/useOpenPosition";
 import { toast } from "@/lib/toast";
@@ -657,64 +657,66 @@ export function TradePanel({
           </span>
         </div>
         <div className="space-y-2">
-          <Input
-            id={volumeId}
-            type="number"
-            inputMode="decimal"
-            step="0.01"
-            min={volumeMinimum}
-            max={volumeSliderMaximum}
-            disabled={!volumeRangeAvailable}
-            value={volume}
-            onChange={(e) => updateVolumeFromInput(e.target.value)}
-            aria-describedby={volumeHintId}
-            startIcon={<Activity size={13} strokeWidth={2} />}
-            className="h-11 rounded-lg pr-3 text-right font-semibold tabular-nums transition-colors"
-          />
-          <Slider
-            aria-label="Order volume in lots"
-            aria-valuetext={`${fmtAmount(sliderVolume)} lots`}
-            aria-describedby={volumeHintId}
-            className="h-10"
-            trackClassName="h-2 bg-panel-3"
-            rangeClassName="bg-brand"
-            thumbClassName="size-4 border-2 border-canvas bg-brand shadow-md ring-2 ring-brand/25 transition-transform duration-150 hover:scale-110 focus-visible:ring-4 focus-visible:ring-brand/35"
-            markers={
-              <div aria-hidden className="pointer-events-none absolute inset-x-2 top-1/2 z-10 h-0 -translate-y-1/2">
-                {volumeMarkers.map(({ label, position }) => (
-                  <span
-                    key={label}
-                    className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-canvas ring-1 ring-border"
-                    style={{ left: `${(position / LOT_VOLUME_SLIDER_MAX) * 100}%` }}
-                  />
-                ))}
-              </div>
-            }
-            min={0}
-            max={LOT_VOLUME_SLIDER_MAX}
-            step={1}
-            value={[volumeSliderPosition]}
-            disabled={!volumeRangeAvailable}
-            onValueChange={(value) => {
-              if (value[0] != null) updateVolumeFromSlider(value[0]);
-            }}
-            onKeyDownCapture={(event) => {
-              const direction = event.key === "ArrowRight" || event.key === "ArrowUp"
-                ? 1
-                : event.key === "ArrowLeft" || event.key === "ArrowDown"
-                  ? -1
-                  : null;
-              if (direction === null) return;
-              event.preventDefault();
-              event.stopPropagation();
-              updateVolumeFromInput(nextLotVolume(
-                Number.isFinite(vol) ? vol : sliderVolume,
-                direction,
-                volumeMinimum,
-                volumeSliderMaximum,
-              ).toFixed(2));
-            }}
-          />
+          <div className="rounded-xl bg-panel-2/60 p-2.5 pb-0">
+            <Input
+              id={volumeId}
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min={volumeMinimum}
+              max={volumeSliderMaximum}
+              disabled={!volumeRangeAvailable}
+              value={volume}
+              onChange={(e) => updateVolumeFromInput(e.target.value)}
+              aria-describedby={volumeHintId}
+              startIcon={<Activity size={13} strokeWidth={2} />}
+              className="h-11 rounded-lg pr-3 text-right font-semibold tabular-nums transition-colors"
+            />
+            <Slider
+              aria-label="Order volume in lots"
+              aria-valuetext={`${fmtAmount(sliderVolume)} lots`}
+              aria-describedby={volumeHintId}
+              className="mt-1 h-10"
+              trackClassName="h-2 bg-panel-3"
+              rangeClassName="bg-brand"
+              thumbClassName="size-4 border-2 border-canvas bg-brand shadow-md ring-2 ring-brand/25 transition-transform duration-150 hover:scale-110 focus-visible:ring-4 focus-visible:ring-brand/35"
+              markers={
+                <div aria-hidden className="pointer-events-none absolute inset-x-2 top-1/2 z-10 h-0 -translate-y-1/2">
+                  {volumeMarkers.map(({ label, position }) => (
+                    <span
+                      key={label}
+                      className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-canvas ring-1 ring-border"
+                      style={{ left: `${(position / LOT_VOLUME_SLIDER_MAX) * 100}%` }}
+                    />
+                  ))}
+                </div>
+              }
+              min={0}
+              max={LOT_VOLUME_SLIDER_MAX}
+              step={1}
+              value={[volumeSliderPosition]}
+              disabled={!volumeRangeAvailable}
+              onValueChange={(value) => {
+                if (value[0] != null) updateVolumeFromSlider(value[0]);
+              }}
+              onKeyDownCapture={(event) => {
+                const direction = event.key === "ArrowRight" || event.key === "ArrowUp"
+                  ? 1
+                  : event.key === "ArrowLeft" || event.key === "ArrowDown"
+                    ? -1
+                    : null;
+                if (direction === null) return;
+                event.preventDefault();
+                event.stopPropagation();
+                updateVolumeFromInput(nextLotVolume(
+                  Number.isFinite(vol) ? vol : sliderVolume,
+                  direction,
+                  volumeMinimum,
+                  volumeSliderMaximum,
+                ).toFixed(2));
+              }}
+            />
+          </div>
           {/* <div aria-hidden className="relative mx-2 h-4 text-[10px] font-medium tabular-nums text-text-faint">
             {volumeMarkers.map(({ label, position }, index) => (
               <span
@@ -749,32 +751,24 @@ export function TradePanel({
       {/* ── CFD leverage ──────────────────────────────────────────────────── */}
       {/* Changed pb-4 to pb-0 for future consistent spacing */}
       {type === "CFD" && (
-        <div className="space-y-2 px-4 pb-0" aria-label="Leverage">
-          <div className="flex items-center justify-between gap-3 rounded-md bg-panel-2/60 px-3 py-2">
-            <div>
-              <p className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Order leverage</p>
-              <p className="text-[9px] text-text-faint">{instrument.symbol} · This order only</p>
+        <div className="space-y-2 px-4 pb-4" aria-label="Leverage">
+          <div className="rounded-xl bg-panel-2/60 p-2.5 pb-0">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Order leverage</p>
+                <p className="text-[9px] text-text-faint">{instrument.symbol} · This order only</p>
+              </div>
+              {leverageStatus === "ready" && leverage?.enabled && leverage.conversionAvailable && (
+                <div className="flex items-center gap-2">
+                  <span className="rounded-md bg-canvas px-2.5 py-1 font-semibold tabular-nums text-text">{Number(selectedLeverage.toFixed(2))}x</span>
+                </div>
+              )}
             </div>
             {leverageStatus === "ready" && leverage?.enabled && leverage.conversionAvailable && (
-              <div className="flex items-center gap-2">
-                <span className="rounded-md bg-canvas px-2.5 py-1 font-semibold tabular-nums text-text">{Number(selectedLeverage.toFixed(2))}x</span>
-              </div>
-            )}
-          </div>
-          {leverageStatus === "loading" && (
-            <p className="text-(length:--term-text-2xs) text-text-faint">Loading leverage settings…</p>
-          )}
-          {leverageStatus === "error" && (
-            <Alert tone="err" className="rounded-md px-3 py-2 text-(length:--term-text-xs)">
-              {leverageError ?? "Unable to load leverage settings."}
-            </Alert>
-          )}
-          {leverageStatus === "ready" && leverage?.enabled && leverage.conversionAvailable && (
-            <>
               <Slider
                 aria-label={`${instrument.symbol} leverage`}
                 aria-valuetext={`${Number(selectedLeverage.toFixed(2))}x`}
-                className="h-10"
+                className="mt-1 h-10"
                 trackClassName="h-2 bg-panel-3"
                 rangeClassName="bg-gradient-to-r from-up via-brand to-down"
                 thumbClassName="size-4 border-2 border-canvas bg-brand shadow-md ring-2 ring-brand/25 transition-transform duration-150 hover:scale-110 focus-visible:ring-4 focus-visible:ring-brand/35"
@@ -809,6 +803,18 @@ export function TradePanel({
                   }
                 }}
               />
+            )}
+          </div>
+          {leverageStatus === "loading" && (
+            <p className="flex items-center space-x-2 text-(length:--term-text-2xs) text-text-faint"><LoaderCircle size={12} className="mr-1 animate-spin" /> Loading leverage settings…</p>
+          )}
+          {leverageStatus === "error" && (
+            <Alert tone="err" className="rounded-md px-3 py-2 text-(length:--term-text-xs)">
+              {leverageError ?? "Unable to load leverage settings."}
+            </Alert>
+          )}
+          {leverageStatus === "ready" && leverage?.enabled && leverage.conversionAvailable && (
+            <>
               {/* <div className="flex justify-between text-(length:--term-text-2xs) tabular-nums text-text-faint">
                 {leverageTicks.map((tick) => <span key={tick}>{Number(tick.toFixed(2))}x</span>)}
               </div>
@@ -870,7 +876,7 @@ export function TradePanel({
             aria-expanded={showSLTP}
             aria-controls={riskControlsId}
             onClick={() => setShowSLTP((v) => !v)}
-            className="flex min-h-9 w-full items-center gap-2 rounded-md text-left text-(length:--term-text-2xs) font-semibold uppercase tracking-wide text-text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-brand"
+            className="flex min-h-9 w-full items-center gap-2 rounded-md text-left text-(length:--term-text-2xs) font-semibold uppercase tracking-wide text-text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-brand bg-primary/10 px-2.5 py-1.5"
           >
             <span className="min-w-0 flex-1 truncate">{t("tpSlTp")}</span>
             <span

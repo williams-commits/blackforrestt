@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Activity, ArrowDownRight, ArrowRight, ArrowUpLeft, ChevronDown, Clock3, Radio } from "lucide-react";
+import { Activity, ArrowDownRight, ArrowRight, ArrowUpLeft, Calculator, ChartNoAxesCombined, ChevronDown, Clock3, Radio } from "lucide-react";
 import { useForexStore } from "@/lib/store";
 import type { OpenPositionController } from "@/hooks/useOpenPosition";
 import { toast } from "@/lib/toast";
@@ -934,10 +934,13 @@ export function TradePanel({
       )}
 
       {/* ── Order summary ──────────────────────────────────────────────────── */}
-      <div className="mx-4 mb-4 space-y-3 rounded-lg bg-panel-2 p-3">
-        <section aria-label="Order estimate" className="space-y-2">
-          <h3 className="text-(length:--term-text-2xs) font-semibold uppercase tracking-wide text-text-faint">Order estimate</h3>
-          <div className="space-y-1.5">
+      <div className="mx-4 mb-4 space-y-4 rounded-xl bg-panel-2 p-3.5 sm:p-4">
+        <section aria-label="Order estimate" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Calculator size={14} strokeWidth={1.8} aria-hidden className="text-brand" />
+            <h3 className="text-(length:--term-text-2xs) font-semibold uppercase tracking-[0.12em] text-text">Order estimate</h3>
+          </div>
+          <div className="space-y-2">
             <SummaryRow
               label="Leverage"
               value={type !== "CFD"
@@ -963,29 +966,32 @@ export function TradePanel({
               </>
             )}
             <SummaryRow label={t("tpSumMargin")} value={`${fmtAmount(margin, 2)} USD`} />
-            <SummaryRow label={t("tpSumCommission")} value={`${fmtNum(commission, 8)} USD`} />
-            <SummaryRow label="Required to open" value={`${fmtAmount(requiredCash, 2)} USD`} valueClass="font-semibold" />
+            <SummaryRow label={t("tpSumCommission")} value={`${fmtAmount(commission, 2)} USD`} />
+            <SummaryRow label="Required to open" value={`${fmtAmount(requiredCash, 2)} USD`} highlight valueClass="font-bold text-brand" />
             <SummaryRow
               label="Minimum to open"
-              value={`${fmtNum(minimumTradeEntryAmount, 2)} USD`}
-              valueClass={!hasMinimumEntry ? "text-down font-semibold" : ""}
+              value={`${fmtAmount(minimumTradeEntryAmount, 2)} USD`}
+              valueClass={!hasMinimumEntry ? "font-semibold text-down" : ""}
             />
           </div>
           {type === "CFD" && (
-            <p className="text-[10px] leading-4 text-text-faint">
-              Uses the {STOP_OUT_LEVEL_PERCENT}% account threshold and assumes other positions stay unchanged, another position may close first.
+            <p className="rounded-md bg-canvas/35 px-2.5 py-2 text-[10px] leading-relaxed text-text-faint">
+              Estimated liquidation uses the {STOP_OUT_LEVEL_PERCENT}% account threshold. Other open positions can affect the result.
             </p>
           )}
         </section>
-        <div className="h-px bg-panel-3" aria-hidden />
-        <section aria-label="Account impact" className="space-y-2">
+        <div className="h-px bg-panel-3/80" aria-hidden />
+        <section aria-label="Account impact" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-(length:--term-text-2xs) font-semibold uppercase tracking-wide text-text-faint">Account impact</h3>
-            <span className="shrink-0 text-(length:--term-text-2xs) tabular-nums text-text-faint">
-              Pip {fmtNum(pipValue, 2)} USD
+            <div className="flex items-center gap-2">
+              <ChartNoAxesCombined size={14} strokeWidth={1.8} aria-hidden className="text-text-muted" />
+              <h3 className="text-(length:--term-text-2xs) font-semibold uppercase tracking-[0.12em] text-text">Account impact</h3>
+            </div>
+            <span className="shrink-0 rounded bg-canvas/45 px-2 py-1 text-(length:--term-text-2xs) tabular-nums text-text-muted">
+              Pip {fmtAmount(pipValue, 2)} USD
             </span>
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <SummaryRow
               label="Session"
               value={sessionLabel}
@@ -996,11 +1002,12 @@ export function TradePanel({
               value={currentQuoteAgeMs == null ? t("tpFreshWaiting") : `${formatQuoteAge(currentQuoteAgeMs)}${quoteFreshnessSuffix}`}
               valueClass={quoteReady ? "text-up font-semibold" : staleQuoteAvailable ? "text-down font-semibold" : "text-text-muted font-semibold"}
             />
-            <SummaryRow label={t("tpSumFreeMargin")} value={`${fmtNum(freeMargin, 2)} USD`} valueClass={!hasFunds ? "text-down font-semibold" : "font-semibold"} />
+            <SummaryRow label={t("tpSumFreeMargin")} value={`${fmtAmount(freeMargin, 2)} USD`} valueClass={!hasFunds ? "font-semibold text-down" : "font-medium"} />
             <SummaryRow
               label="Remaining free margin"
-              value={`${fmtNum(freeMargin - requiredCash, 2)} USD`}
-              valueClass={!hasFunds ? "text-down font-semibold" : "text-up font-medium"}
+              value={`${fmtAmount(freeMargin - requiredCash, 2)} USD`}
+              highlight
+              valueClass={!hasFunds ? "font-bold text-down" : "font-semibold text-up"}
             />
           </div>
         </section>
@@ -1061,11 +1068,11 @@ export function TradePanel({
   );
 }
 
-function SummaryRow({ label, value, valueClass = "" }: { label: string; value: string; valueClass?: string }) {
+function SummaryRow({ label, value, valueClass = "", highlight = false }: { label: string; value: string; valueClass?: string; highlight?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="min-w-0 text-(length:--term-text-xs) text-text-muted">{label}</span>
-      <span className={`min-w-0 wrap-break-words text-right text-(length:--term-text-xs) tabular-nums text-text ${valueClass}`}>{value}</span>
+    <div className={`flex min-w-0 items-center justify-between gap-3 ${highlight ? "rounded-md bg-canvas/45 px-2.5 py-2" : ""}`}>
+      <span className={`min-w-0 flex-1 text-(length:--term-text-xs) ${highlight ? "font-semibold text-text" : "text-text-muted"}`}>{label}</span>
+      <span className={`shrink-0 whitespace-nowrap text-right text-(length:--term-text-xs) tabular-nums text-text ${valueClass}`}>{value}</span>
     </div>
   );
 }

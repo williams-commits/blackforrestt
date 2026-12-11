@@ -5,7 +5,7 @@ import { Activity, ArrowDownRight, ArrowRight, ArrowUpLeft, Calculator, ChartNoA
 import { useForexStore } from "@/lib/store";
 import type { OpenPositionController } from "@/hooks/useOpenPosition";
 import { toast } from "@/lib/toast";
-import { fmtAmount, fmtNum, fmtPrice } from "@/lib/format";
+import { fmtAmount, fmtPrice } from "@/lib/format";
 import type { InstrumentView, PositionSide } from "@/lib/types";
 import {
   estimateCfdProtectionPnl,
@@ -271,10 +271,7 @@ export function TradePanel({
   const selectedVolume = Number.isFinite(vol) && vol >= volumeMinimum && vol <= volumeMaximum
     ? vol.toFixed(2)
     : "";
-  const stopLossTakeProfitStatus = [
-    stopLoss.trim() ? "SL set" : null,
-    takeProfit.trim() ? "TP set" : null,
-  ].filter((value): value is string => value !== null).join(" · ") || "Not set";
+  const protectionLevelsSet = Number(Boolean(stopLoss.trim())) + Number(Boolean(takeProfit.trim()));
   const leverageMaximum = Math.max(1, leverage?.maximum ?? 1);
   const leverageTicks = [...new Set(
     Array.from({ length: 5 }, (_, index) => index === 0
@@ -873,17 +870,21 @@ export function TradePanel({
             aria-expanded={showSLTP}
             aria-controls={riskControlsId}
             onClick={() => setShowSLTP((v) => !v)}
-            className="flex min-h-9 w-full items-center justify-between gap-3 rounded-md text-left text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-brand"
+            className="flex min-h-9 w-full items-center gap-2 rounded-md text-left text-(length:--term-text-2xs) font-semibold uppercase tracking-wide text-text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-brand"
           >
-            <span>{t("tpSlTp")}</span>
-            <span className="ml-auto text-[10px] font-normal normal-case tracking-normal text-text-faint">
-              {stopLossTakeProfitStatus}
+            <span className="min-w-0 flex-1 truncate">{t("tpSlTp")}</span>
+            <span
+              className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium normal-case tracking-normal ${
+                protectionLevelsSet > 0 ? "bg-brand-soft text-brand" : "bg-panel-2 text-text-faint"
+              }`}
+            >
+              {protectionLevelsSet}/2 set
             </span>
             <ChevronDown size={15} strokeWidth={2} aria-hidden className={`shrink-0 transition-transform ${showSLTP ? "rotate-180" : ""}`} />
           </button>
           {showSLTP && (
-            <div id={riskControlsId} className="mt-2 grid grid-cols-2 gap-2">
-              <div>
+            <div id={riskControlsId} className="mt-2 flex w-full flex-col gap-2.5">
+              <div className="w-full min-w-0 rounded-lg bg-panel-2/60 p-2">
                 <div className="relative">
                   <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-(length:--term-text-2xs) font-semibold text-down">{t("tpSlBadge")}</span>
                   <label htmlFor={stopLossId} className="sr-only">{t("tpSlRate")}</label>
@@ -894,16 +895,17 @@ export function TradePanel({
                     value={stopLoss}
                     onChange={(e) => { setStopLoss(e.target.value); clearMessages(); }}
                     placeholder="—"
-                    className="h-11 rounded-lg pl-7 pr-2 text-xs transition-colors"
+                    className="h-10 rounded-md pl-7 pr-2 text-xs font-medium tabular-nums transition-colors"
                   />
                 </div>
-                <p className="mt-1 text-[10px] leading-4 text-text-faint">
-                  Est. P/L: <span className="font-medium tabular-nums text-down">
-                    {stopLossPnl == null ? "—" : `${fmtNum(stopLossPnl, 8)} USD`}
+                <p className="mt-2 flex items-center justify-between gap-1 text-[10px] leading-tight text-text-faint">
+                  <span className="shrink-0">Est. P/L</span>
+                  <span className="whitespace-nowrap font-semibold tabular-nums text-down">
+                    {stopLossPnl == null ? "—" : `${fmtAmount(stopLossPnl, 2)} USD`}
                   </span>
                 </p>
               </div>
-              <div>
+              <div className="w-full min-w-0 rounded-lg bg-panel-2/60 p-2">
                 <div className="relative">
                   <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-(length:--term-text-2xs) font-semibold text-up">{t("tpTpBadge")}</span>
                   <label htmlFor={takeProfitId} className="sr-only">{t("tpTpRate")}</label>
@@ -914,19 +916,20 @@ export function TradePanel({
                     value={takeProfit}
                     onChange={(e) => { setTakeProfit(e.target.value); clearMessages(); }}
                     placeholder="—"
-                    className="h-11 rounded-lg pl-7 pr-2 text-xs transition-colors"
+                    className="h-10 rounded-md pl-7 pr-2 text-xs font-medium tabular-nums transition-colors"
                   />
                 </div>
-                <p className="mt-1 text-[10px] leading-4 text-text-faint">
-                  Est. P/L: <span className={`font-medium tabular-nums ${takeProfitPnl == null ? "text-text-faint" : takeProfitPnl >= 0 ? "text-up" : "text-down"}`}>
-                    {takeProfitPnl == null ? "—" : `${fmtNum(takeProfitPnl, 8)} USD`}
+                <p className="mt-2 flex items-center justify-between gap-1 text-[10px] leading-tight text-text-faint">
+                  <span className="shrink-0">Est. P/L</span>
+                  <span className={`whitespace-nowrap font-semibold tabular-nums ${takeProfitPnl == null ? "text-text-faint" : takeProfitPnl >= 0 ? "text-up" : "text-down"}`}>
+                    {takeProfitPnl == null ? "—" : `${fmtAmount(takeProfitPnl, 2)} USD`}
                   </span>
                 </p>
               </div>
-              <p className="col-span-2 text-[10px] leading-4 text-text-faint">
+              <p className="text-[10px] leading-relaxed text-text-faint">
                 {armed
-                  ? `For ${armed} at the displayed entry price; includes commission, excludes slippage and overnight financing.`
-                  : "Select Buy or Sell above to estimate P/L. Estimates include commission, but exclude slippage and overnight financing."}
+                  ? `At the displayed ${armed} entry price. Includes commission; excludes slippage and overnight financing.`
+                  : "Select a side for an estimate. Includes commission; excludes slippage and overnight financing."}
               </p>
             </div>
           )}

@@ -4,7 +4,6 @@ import { auth } from "@/auth";
 import { Logo } from "@/components/trade/Logo";
 import { AccountShell } from "@/components/account/AccountShell";
 import { AccountUserMenu } from "@/components/account/AccountUserMenu";
-import { TradeSearchButton } from "@/components/GlobalSearchPalette";
 import { MobileTabBar } from "@/components/trade/MobileTabBar";
 import type { InstrumentView } from "@/lib/types";
 import { marketHoursForSymbol } from "@/lib/marketHours";
@@ -178,7 +177,6 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           showAdmin={session?.user?.role === "admin"}
           className="order-3 hidden w-full lg:flex sm:order-0 sm:w-auto"
         />
-        <TradeSearchButton className="ml-auto lg:ml-0" />
         <AccountUserMenu
           userId={user.id}
           displayName={user.name ?? user.email ?? "Trader"}

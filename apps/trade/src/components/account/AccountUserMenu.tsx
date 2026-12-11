@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { signOut } from "next-auth/react";
 import { useTranslations } from "next-intl";
+import { TradeSearchButton } from "@/components/GlobalSearchPalette";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 
 /**
@@ -44,6 +45,7 @@ export function AccountUserMenu({
   return (
     <div className="ml-auto">
       <div className="flex items-center gap-2">
+        <TradeSearchButton />
         {showLanguageSwitcher && <LanguageSwitcher />}
         <ThemeToggle />
         <DropdownMenu>

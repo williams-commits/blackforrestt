@@ -51,6 +51,21 @@ type SpotPortfolio = {
   availableUsd: string;
 };
 
+type SpotTradeHistoryItem = {
+  id: string;
+  symbol: string;
+  name: string;
+  category: InstrumentCategory;
+  side: SpotSide;
+  quantity: string;
+  unitPriceUsd: string;
+  grossAmountUsd: string;
+  feeUsd: string;
+  cashAmountUsd: string;
+  quoteAt: string;
+  createdAt: string;
+};
+
 type SpotSide = "BUY" | "SELL";
 
 const PENDING_KEY = "blckforest:pending-spot-order";
@@ -90,6 +105,11 @@ function storePendingOrder(order: { fingerprint: string; key: string } | null): 
 
 export function SpotClient() {
   const [portfolio, setPortfolio] = useState<SpotPortfolio | null>(null);
+  const [tradeHistory, setTradeHistory] = useState<SpotTradeHistoryItem[]>([]);
+  const [historyCursor, setHistoryCursor] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,11 +146,41 @@ export function SpotClient() {
     }
   }, []);
 
+  const loadTradeHistory = useCallback(async (cursor?: string, append = false) => {
+    if (append) setHistoryLoadingMore(true);
+    else setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const params = new URLSearchParams({ limit: "25" });
+      if (cursor) params.set("cursor", cursor);
+      const response = await fetch(`/api/spot/history?${params.toString()}`, { cache: "no-store" });
+      const payload = await response.json().catch(() => null) as
+        | { trades?: SpotTradeHistoryItem[]; nextCursor?: string | null; error?: string }
+        | null;
+      if (!response.ok) throw new Error(payload?.error ?? "Unable to load spot trade history.");
+      if (!payload || !Array.isArray(payload.trades)) {
+        throw new Error("Spot trade history response was invalid.");
+      }
+      const trades = payload.trades;
+      setTradeHistory((current) => append ? [...current, ...trades] : trades);
+      setHistoryCursor(payload.nextCursor ?? null);
+    } catch (cause) {
+      setHistoryError(cause instanceof Error ? cause.message : "Unable to load spot trade history.");
+    } finally {
+      setHistoryLoading(false);
+      setHistoryLoadingMore(false);
+    }
+  }, []);
+
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => void refresh(true), 15_000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+
+  useEffect(() => {
+    void loadTradeHistory();
+  }, [loadTradeHistory]);
 
   useEffect(() => {
     if (!portfolio) return;
@@ -255,7 +305,7 @@ export function SpotClient() {
       );
       setSide("BUY");
       setQuantity("1");
-      await refresh(true);
+      await Promise.all([refresh(true), loadTradeHistory()]);
       window.dispatchEvent(new CustomEvent("blckforest:counts-changed"));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Spot order could not be completed.");
@@ -546,6 +596,116 @@ export function SpotClient() {
           )}
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <CardTitle className="text-base">Spot trade history</CardTitle>
+              <CardDescription>Completed spot buys and sells, including execution price, fees, and cash movement.</CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Refresh spot trade history"
+              title="Refresh spot trade history"
+              disabled={historyLoading || historyLoadingMore}
+              onClick={() => void loadTradeHistory()}
+            >
+              <RefreshCw size={14} className={historyLoading ? "animate-spin" : undefined} aria-hidden />
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {historyError && (
+            <Alert tone="err" role="alert">
+              <div className="flex w-full items-center justify-between gap-3">
+                <span>{historyError}</span>
+                <Button type="button" size="sm" variant="outline" onClick={() => void loadTradeHistory()}>
+                  Retry
+                </Button>
+              </div>
+            </Alert>
+          )}
+          {historyLoading ? (
+            <div className="flex flex-col gap-2" role="status" aria-label="Loading spot trade history">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          ) : tradeHistory.length === 0 && !historyError ? (
+            <div className="flex flex-col items-center rounded-xl bg-panel-2/30 px-4 py-8 text-center">
+              <span className="flex size-10 items-center justify-center rounded-full bg-panel-2 text-text-muted">
+                <Coins size={17} strokeWidth={1.8} aria-hidden />
+              </span>
+              <p className="mt-2 text-sm font-medium text-text">No spot trades yet</p>
+              <p className="mt-1 max-w-xs text-xs text-text-faint">
+                Completed spot orders will appear here with their execution details.
+              </p>
+            </div>
+          ) : tradeHistory.length > 0 ? (
+            <>
+              <div className="hidden grid-cols-[1.2fr_1.4fr_repeat(5,minmax(0,1fr))] gap-3 px-3 py-2 text-[10px] font-medium uppercase tracking-wide text-text-faint lg:grid">
+                <span>Executed</span>
+                <span>Asset</span>
+                <span className="text-right">Quantity</span>
+                <span className="text-right">Price</span>
+                <span className="text-right">Gross value</span>
+                <span className="text-right">Fee</span>
+                <span className="text-right">Cash flow</span>
+              </div>
+              <div className="flex flex-col gap-2" aria-label="Spot trade history">
+                {tradeHistory.map((trade) => (
+                  <div
+                    key={trade.id}
+                    className="grid grid-cols-2 items-center gap-x-4 gap-y-3 rounded-xl bg-panel-2/40 p-3 lg:grid-cols-[1.2fr_1.4fr_repeat(5,minmax(0,1fr))]"
+                  >
+                    <HistoryMetric label="Executed" value={formatTradeTime(trade.createdAt)} className="hidden lg:block" />
+                    <div className="col-span-2 flex min-w-0 items-center gap-3 lg:col-span-1">
+                      <InstrumentIcon symbol={trade.symbol} size={32} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-text">{trade.symbol}</span>
+                          <Badge variant={trade.side === "BUY" ? "secondary" : "outline"} className="text-[10px]">
+                            {trade.side}
+                          </Badge>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-text-muted">{trade.name}</p>
+                        <p className="mt-0.5 text-[11px] text-text-faint lg:hidden">{formatTradeTime(trade.createdAt)}</p>
+                      </div>
+                    </div>
+                    <HistoryMetric label="Quantity" value={formatQuantity(trade.quantity)} />
+                    <HistoryMetric label="Price" value={formatUsd(trade.unitPriceUsd)} />
+                    <HistoryMetric label="Gross value" value={formatUsd(trade.grossAmountUsd)} />
+                    <HistoryMetric label="Fee" value={formatUsd(trade.feeUsd)} />
+                    <HistoryMetric
+                      label="Cash flow"
+                      value={`${Number(trade.cashAmountUsd) > 0 ? "+" : ""}${formatUsd(trade.cashAmountUsd)}`}
+                      valueTone={trade.side === "BUY" ? "text-down" : "text-up"}
+                    />
+                  </div>
+                ))}
+              </div>
+              {historyCursor && (
+                <div className="flex justify-center pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={historyLoadingMore}
+                    loading={historyLoadingMore}
+                    loadingLabel="Loading more trades"
+                    onClick={() => void loadTradeHistory(historyCursor, true)}
+                  >
+                    Load more trades
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : null}
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -579,6 +739,38 @@ function HoldingMetric({
       {detail && <p className={cn("mt-0.5 truncate text-[11px] tabular-nums", detailTone)}>{detail}</p>}
     </div>
   );
+}
+
+function HistoryMetric({
+  label,
+  value,
+  valueTone = "text-text",
+  className,
+}: {
+  label: string;
+  value: string;
+  valueTone?: string;
+  className?: string;
+}) {
+  return (
+    <div className={cn("min-w-0", className)}>
+      <p className="text-[10px] font-medium uppercase tracking-wide text-text-faint lg:hidden">{label}</p>
+      <p className={cn("truncate text-xs font-medium tabular-nums", valueTone)}>{value}</p>
+    </div>
+  );
+}
+
+function formatTradeTime(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
 }
 
 function SpotMiniChart({

@@ -316,7 +316,7 @@ export function SpotClient() {
       {actionMessage && <Alert tone="ok" role="status">{actionMessage}</Alert>}
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(245px,0.78fr)_minmax(0,2.4fr)] lg:items-start">
-        <Card className="flex h-full flex-col overflow-hidden lg:max-h-130 pt-6 pb-0">
+        <Card className="flex h-full flex-col overflow-hidden lg:max-h-full pt-6 pb-0">
           <CardHeader>
             <CardTitle className="text-base">Spot markets</CardTitle>
             <CardDescription>Approved assets with live market data.</CardDescription>
@@ -441,9 +441,6 @@ export function SpotClient() {
                       ? <><ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Buy {instrument?.symbol ?? "asset"}</>
                       : <><ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Sell {instrument?.symbol ?? "asset"}</>}
                   </Button>
-                  <p className="text-center text-[10px] leading-relaxed text-text-faint">
-                    Spot holdings are internal platform book entries and are not withdrawable to external wallets.
-                  </p>
                 </div>
               </section>
             </div>

@@ -264,9 +264,13 @@ export function SpotClient() {
     }
   };
 
-  const chooseHoldingToSell = (item: SpotHolding) => {
+  const selectMarket = (next: string) => {
     userSelectedMarket.current = true;
-    setSymbol(item.symbol);
+    setSymbol(next);
+  };
+
+  const chooseHoldingToSell = (item: SpotHolding) => {
+    selectMarket(item.symbol);
     setSide("SELL");
     setQuantity(item.quantity);
     setActionMessage(null);
@@ -311,247 +315,240 @@ export function SpotClient() {
       {error && <Alert tone="err" role="alert">{error}</Alert>}
       {actionMessage && <Alert tone="ok" role="status">{actionMessage}</Alert>}
 
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(245px,0.78fr)_minmax(0,2.4fr)]">
-        <Card className="flex min-h-80 flex-col overflow-hidden lg:sticky lg:top-16 lg:h-[calc(100dvh-140px)] lg:min-h-125">
-          <CardHeader className="pb-3">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(245px,0.78fr)_minmax(0,2.4fr)] lg:items-start">
+        <Card className="flex h-full flex-col overflow-hidden lg:max-h-130 pt-6 pb-0">
+          <CardHeader>
             <CardTitle className="text-base">Spot markets</CardTitle>
-            <CardDescription>Choose from assets below for spot trading.</CardDescription>
+            <CardDescription>Approved assets with live market data.</CardDescription>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col p-0">
             <InstrumentSelector
               activeSymbol={symbol}
-              onSelect={(next) => {
-                userSelectedMarket.current = true;
-                setSymbol(next);
-              }}
+              onSelect={selectMarket}
               allowedSymbols={approvedSymbols}
-              heading="Approved"
+              heading="Market"
               emptyMessage={marketEmptyMessage}
             />
           </CardContent>
         </Card>
 
-        <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.9fr)]">
-          <div className="contents">
-            <SpotMiniChart
-              className="order-1 min-w-0"
-              symbol={symbol}
-              name={instrument?.name ?? selectedMarket?.name ?? ""}
-              category={instrument?.category ?? selectedMarket?.category ?? "CRYPTO"}
-              priceUsd={chartPriceUsd}
-              changePct={chartChangePct}
-              dataStatus={chartDataStatus}
-              connection={marketConnection}
-              candles={candles}
-              loading={loading}
-            />
+        <Card className="gap-0 min-w-0 overflow-hidden p-0">
+          <CardContent className="p-0">
+            <div className="grid min-w-0 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.9fr)]">
+              <SpotMiniChart
+                className="lg:min-h-80"
+                symbol={symbol}
+                name={instrument?.name ?? selectedMarket?.name ?? ""}
+                category={instrument?.category ?? selectedMarket?.category ?? "CRYPTO"}
+                priceUsd={chartPriceUsd}
+                changePct={chartChangePct}
+                dataStatus={chartDataStatus}
+                connection={marketConnection}
+                candles={candles}
+                loading={loading}
+              />
 
-            <Card className="order-3 min-w-0">
-              <CardHeader>
-                <div className="flex items-start justify-between gap-2">
+              <section className="flex min-w-0 flex-col gap-4 border-t border-border-soft p-4 sm:p-5 lg:border-l lg:border-t-0">
+                <header className="flex items-start justify-between gap-2">
                   <div>
-                    <CardTitle className="text-base">Your holdings</CardTitle>
-                    <CardDescription>Spot assets, current value, and profit or loss.</CardDescription>
+                    <h2 className="text-base font-semibold text-text">Spot order</h2>
+                    <p className="mt-1 text-sm text-text-muted">Immediate settlement in USD.</p>
                   </div>
+                  <ChipGroup
+                    size="sm"
+                    ariaLabel="Spot order side"
+                    value={side}
+                    onChange={(next) => setSide(next)}
+                    options={[
+                      { value: "BUY", label: "Buy" },
+                      { value: "SELL", label: "Sell" },
+                    ]}
+                  />
+                </header>
+                <div className="flex flex-col gap-3">
+                  {instrument ? (
+                    <div className="flex items-center gap-3 rounded-xl bg-panel-2/50 p-3">
+                      <InstrumentIcon symbol={instrument.symbol} size={36} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <p className="truncate text-sm font-semibold text-text">{instrument.symbol}</p>
+                          <Badge variant="secondary" className="text-[10px]">{instrument.category.toLowerCase()}</Badge>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-text-muted">{instrument.name}</p>
+                        <p className="mt-1 text-xs text-text-faint">
+                          {instrument.marketStatus === "OPEN" ? `${side === "BUY" ? "Ask" : "Bid"} ${formatUsd(unitPrice)}` : "Market closed"}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-panel-2/50 px-3 py-4 text-sm text-text-muted" role="status">
+                      {loading ? "Loading approved assets…" : "Select an approved market to place an order."}
+                    </div>
+                  )}
+
+                  <div>
+                    <Label htmlFor="spot-quantity" className="text-xs font-medium text-text-muted">Quantity</Label>
+                    <Input
+                      id="spot-quantity"
+                      type="number"
+                      inputMode="decimal"
+                      min="0.00000001"
+                      max="1000000000"
+                      step="0.00000001"
+                      value={quantity}
+                      onChange={(event) => setQuantity(event.target.value)}
+                      className="mt-1 h-10 bg-panel-2/50 tabular-nums"
+                      aria-describedby="spot-quantity-help"
+                      startIcon={<Coins size={13} strokeWidth={2} aria-hidden />}
+                    />
+                    <p id="spot-quantity-help" className="mt-1 text-[11px] text-text-faint">
+                      {holding ? `Held: ${formatQuantity(holding.quantity)} ${instrument?.base ?? ""}` : "Fractional quantities supported up to 8 decimal places."}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2 rounded-xl bg-panel-2/50 p-3">
+                    <SummaryLine label="Estimated value" value={formatUsd(estimatedGross)} />
+                    <SummaryLine label={`Spot fee (${feeBps} bps)`} value={formatUsd(estimatedFee)} />
+                    <div className="border-t border-border-soft pt-2">
+                      <SummaryLine
+                        label={side === "BUY" ? "Estimated total" : "Estimated proceeds"}
+                        value={formatUsd(estimatedCash)}
+                        strong
+                      />
+                    </div>
+                  </div>
+
+                  {side === "BUY" && !enoughCash && (
+                    <Alert tone="info">Your available USD balance is below the estimated total.</Alert>
+                  )}
+                  {side === "SELL" && !enoughHolding && (
+                    <Alert tone="info">The sell quantity is greater than your current holding.</Alert>
+                  )}
+                  {instrument && !quoteAvailable && (
+                    <Alert tone="info">A valid executable quote is not currently available for this asset.</Alert>
+                  )}
+
                   <Button
                     type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Refresh holdings"
-                    title="Refresh holdings"
-                    disabled={refreshing}
-                    onClick={() => void refresh(true)}
+                    variant={side === "BUY" ? "buy" : "sell"}
+                    className="h-10 w-full"
+                    loading={submitting}
+                    loadingLabel={side === "BUY" ? "Placing buy order" : "Placing sell order"}
+                    disabled={!canSubmit || loading}
+                    onClick={() => void submit()}
                   >
-                    <RefreshCw size={14} className={refreshing ? "animate-spin" : undefined} aria-hidden />
+                    {side === "BUY"
+                      ? <><ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Buy {instrument?.symbol ?? "asset"}</>
+                      : <><ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Sell {instrument?.symbol ?? "asset"}</>}
                   </Button>
+                  <p className="text-center text-[10px] leading-relaxed text-text-faint">
+                    Spot holdings are internal platform book entries and are not withdrawable to external wallets.
+                  </p>
                 </div>
-              </CardHeader>
-              <CardContent>
-                {loading ? (
-                  <div className="flex flex-col gap-2" role="status" aria-label="Loading spot holdings">
-                    <Skeleton className="h-20 w-full" />
-                    <Skeleton className="h-20 w-full" />
-                  </div>
-                ) : sortedHoldings.length === 0 ? (
-                  <div className="flex flex-col items-center rounded-xl bg-panel-2/30 px-4 py-9 text-center">
-                    <span className="flex size-10 items-center justify-center rounded-full bg-panel-2 text-text-muted">
-                      <Wallet size={17} strokeWidth={1.8} aria-hidden />
-                    </span>
-                    <p className="mt-2 text-sm font-medium text-text">No spot holdings yet</p>
-                    <p className="mt-1 max-w-xs text-xs text-text-faint">
-                      Buy an approved asset and it will appear here with its current value.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    {sortedHoldings.map((item) => (
-                      <div key={item.symbol} className="flex flex-wrap items-center gap-3 rounded-xl bg-panel-2/40 p-3">
-                        <button
-                          type="button"
-                          onClick={() => setSymbol(item.symbol)}
-                          className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-brand"
-                          aria-label={`Select ${item.symbol} spot asset`}
-                        >
-                          <InstrumentIcon symbol={item.symbol} size={34} />
-                          <span className="min-w-0">
-                            <span className="flex items-center gap-2">
-                              <span className="truncate text-sm font-semibold text-text">{item.symbol}</span>
-                              <Badge variant="secondary" className="shrink-0 text-[10px]">{item.category.toLowerCase()}</Badge>
-                            </span>
-                            <span className="mt-0.5 block truncate text-xs text-text-muted">
-                              {item.name} · {formatQuantity(item.quantity)} units
-                            </span>
-                          </span>
-                        </button>
-                        <div className="min-w-28 text-right">
-                          <p className="text-sm font-semibold tabular-nums text-text">{formatUsd(item.marketValueUsd)}</p>
-                          <p className={cn(
-                            "mt-0.5 text-[11px] tabular-nums",
-                            item.unrealizedPnlUsd == null
-                              ? "text-text-faint"
-                              : Number(item.unrealizedPnlUsd) > 0
-                                ? "text-up"
-                                : Number(item.unrealizedPnlUsd) < 0
-                                  ? "text-down"
-                                  : "text-text-faint",
-                          )}>
-                            {item.unrealizedPnlUsd == null ? "Quote unavailable" : `Unrealized ${formatUsd(item.unrealizedPnlUsd)}`}
-                          </p>
-                          <p className={cn(
-                            "mt-0.5 text-[11px] tabular-nums",
-                            Number(item.realizedPnlUsd) > 0
-                              ? "text-up"
-                              : Number(item.realizedPnlUsd) < 0
-                                ? "text-down"
-                                : "text-text-faint",
-                          )}>
-                            Realized {formatUsd(item.realizedPnlUsd)}
-                          </p>
-                        </div>
-                        <div className="flex w-full items-center justify-between gap-3 border-t border-border-soft pt-2 sm:w-auto sm:justify-end sm:border-0 sm:pt-0">
-                          <span className="text-[11px] text-text-faint">
-                            Avg. cost {formatUsd(item.averageCostUsd)} / unit
-                          </span>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={!portfolio?.instruments.some((asset) => asset.symbol === item.symbol)}
-                            onClick={() => chooseHoldingToSell(item)}
-                          >
-                            <ArrowUpFromLine size={13} strokeWidth={2} aria-hidden /> Sell
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+              </section>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
-          <Card className="order-2 h-fit min-w-0 lg:sticky lg:top-16">
-            <CardHeader>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <CardTitle className="text-base">Spot order</CardTitle>
-                  <CardDescription>Immediate settlement in USD.</CardDescription>
-                </div>
-                <ChipGroup
-                  size="sm"
-                  ariaLabel="Spot order side"
-                  value={side}
-                  onChange={(next) => setSide(next)}
-                  options={[
-                    { value: "BUY", label: "Buy" },
-                    { value: "SELL", label: "Sell" },
-                  ]}
-                />
-              </div>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              {instrument ? (
-                <div className="flex items-center gap-3 rounded-xl bg-panel-2/50 p-3">
-                  <InstrumentIcon symbol={instrument.symbol} size={36} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-text">{instrument.symbol}</p>
-                      <Badge variant="secondary" className="text-[10px]">{instrument.category.toLowerCase()}</Badge>
-                    </div>
-                    <p className="mt-0.5 truncate text-xs text-text-muted">{instrument.name}</p>
-                    <p className="mt-1 text-xs text-text-faint">
-                      {instrument.marketStatus === "OPEN" ? `${side === "BUY" ? "Ask" : "Bid"} ${formatUsd(unitPrice)}` : "Market closed"}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-xl bg-panel-2/50 px-3 py-4 text-sm text-text-muted" role="status">
-                  {loading ? "Loading approved assets…" : "Select an approved market to place an order."}
-                </div>
-              )}
-
-              <div>
-                <Label htmlFor="spot-quantity" className="text-xs font-medium text-text-muted">Quantity</Label>
-                <Input
-                  id="spot-quantity"
-                  type="number"
-                  inputMode="decimal"
-                  min="0.00000001"
-                  max="1000000000"
-                  step="0.00000001"
-                  value={quantity}
-                  onChange={(event) => setQuantity(event.target.value)}
-                  className="mt-1 h-10 bg-panel-2/50 tabular-nums"
-                  aria-describedby="spot-quantity-help"
-                  startIcon={<Coins size={13} strokeWidth={2} aria-hidden />}
-                />
-                <p id="spot-quantity-help" className="mt-1 text-[11px] text-text-faint">
-                  {holding ? `Held: ${formatQuantity(holding.quantity)} ${instrument?.base ?? ""}` : "Fractional quantities supported up to 8 decimal places."}
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-2 rounded-xl bg-panel-2/50 p-3">
-                <SummaryLine label="Estimated value" value={formatUsd(estimatedGross)} />
-                <SummaryLine label={`Spot fee (${feeBps} bps)`} value={formatUsd(estimatedFee)} />
-                <div className="border-t border-border-soft pt-2">
-                  <SummaryLine
-                    label={side === "BUY" ? "Estimated total" : "Estimated proceeds"}
-                    value={formatUsd(estimatedCash)}
-                    strong
-                  />
-                </div>
-              </div>
-
-              {side === "BUY" && !enoughCash && (
-                <Alert tone="info">Your available USD balance is below the estimated total.</Alert>
-              )}
-              {side === "SELL" && !enoughHolding && (
-                <Alert tone="info">The sell quantity is greater than your current holding.</Alert>
-              )}
-              {instrument && !quoteAvailable && (
-                <Alert tone="info">A valid executable quote is not currently available for this asset.</Alert>
-              )}
-
+      <Card>
+        <CardHeader>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <CardTitle className="text-base">Spot holdings</CardTitle>
+              <CardDescription>Current value, cost basis, and realized or unrealized performance.</CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary">{sortedHoldings.length} {sortedHoldings.length === 1 ? "asset" : "assets"}</Badge>
               <Button
                 type="button"
-                variant={side === "BUY" ? "buy" : "sell"}
-                className="h-10 w-full"
-                loading={submitting}
-                loadingLabel={side === "BUY" ? "Placing buy order" : "Placing sell order"}
-                disabled={!canSubmit || loading}
-                onClick={() => void submit()}
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Refresh holdings"
+                title="Refresh holdings"
+                disabled={refreshing}
+                onClick={() => void refresh(true)}
               >
-                {side === "BUY"
-                  ? <><ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Buy {instrument?.symbol ?? "asset"}</>
-                  : <><ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Sell {instrument?.symbol ?? "asset"}</>}
+                <RefreshCw size={14} className={refreshing ? "animate-spin" : undefined} aria-hidden />
               </Button>
-              <p className="text-center text-[10px] leading-relaxed text-text-faint">
-                Spot holdings are internal platform book entries and are not withdrawable to external wallets.
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {loading ? (
+            <div className="flex flex-col gap-2" role="status" aria-label="Loading spot holdings">
+              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-20 w-full" />
+            </div>
+          ) : sortedHoldings.length === 0 ? (
+            <div className="flex flex-col items-center rounded-xl bg-panel-2/30 px-4 py-9 text-center">
+              <span className="flex size-10 items-center justify-center rounded-full bg-panel-2 text-text-muted">
+                <Wallet size={17} strokeWidth={1.8} aria-hidden />
+              </span>
+              <p className="mt-2 text-sm font-medium text-text">No spot holdings yet</p>
+              <p className="mt-1 max-w-xs text-xs text-text-faint">
+                Buy an approved asset and it will appear here with its current value.
               </p>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+            </div>
+          ) : (
+            sortedHoldings.map((item) => (
+              <div
+                key={item.symbol}
+                className="grid grid-cols-2 items-center gap-x-4 gap-y-3 rounded-xl bg-panel-2/40 p-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_auto]"
+              >
+                <button
+                  type="button"
+                  onClick={() => selectMarket(item.symbol)}
+                  className="col-span-2 flex min-w-0 items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-brand lg:col-span-1"
+                  aria-label={`Select ${item.symbol} spot asset`}
+                >
+                  <InstrumentIcon symbol={item.symbol} size={34} />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate text-sm font-semibold text-text">{item.symbol}</span>
+                      <Badge variant="secondary" className="shrink-0 text-[10px]">{item.category.toLowerCase()}</Badge>
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-text-muted">{item.name}</span>
+                    <span className="mt-0.5 block text-[11px] text-text-faint">{formatQuantity(item.quantity)} units</span>
+                  </span>
+                </button>
+                <HoldingMetric label="Average cost" value={`${formatUsd(item.averageCostUsd)} / unit`} />
+                <HoldingMetric
+                  label="Market value"
+                  value={formatUsd(item.marketValueUsd)}
+                  detail={item.unrealizedPnlUsd == null ? "Quote unavailable" : `Unrealized ${formatUsd(item.unrealizedPnlUsd)}`}
+                  detailTone={item.unrealizedPnlUsd == null
+                    ? "text-text-faint"
+                    : Number(item.unrealizedPnlUsd) > 0
+                      ? "text-up"
+                      : Number(item.unrealizedPnlUsd) < 0
+                        ? "text-down"
+                        : "text-text-faint"}
+                />
+                <HoldingMetric
+                  label="Realized P/L"
+                  value={formatUsd(item.realizedPnlUsd)}
+                  valueTone={Number(item.realizedPnlUsd) > 0
+                    ? "text-up"
+                    : Number(item.realizedPnlUsd) < 0
+                      ? "text-down"
+                      : "text-text"}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="col-span-2 w-full lg:col-span-1 lg:w-auto"
+                  disabled={!approvedSymbols.includes(item.symbol)}
+                  onClick={() => chooseHoldingToSell(item)}
+                >
+                  <ArrowUpFromLine size={13} strokeWidth={2} aria-hidden /> Sell
+                </Button>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -561,6 +558,28 @@ function SummaryLine({ label, value, strong = false }: { label: string; value: s
     <div className={`flex items-center justify-between gap-3 text-xs ${strong ? "font-semibold text-text" : "text-text-muted"}`}>
       <span>{label}</span>
       <span className="tabular-nums">{value}</span>
+    </div>
+  );
+}
+
+function HoldingMetric({
+  label,
+  value,
+  detail,
+  valueTone = "text-text",
+  detailTone = "text-text-faint",
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+  valueTone?: string;
+  detailTone?: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[10px] font-medium uppercase tracking-wide text-text-faint">{label}</p>
+      <p className={cn("mt-1 truncate text-xs font-semibold tabular-nums", valueTone)}>{value}</p>
+      {detail && <p className={cn("mt-0.5 truncate text-[11px] tabular-nums", detailTone)}>{detail}</p>}
     </div>
   );
 }
@@ -619,65 +638,61 @@ function SpotMiniChart({
       : "text-text-muted";
 
   return (
-    <Card className={cn("overflow-hidden", className)}>
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <CardTitle className="flex items-center gap-2 text-base">
-              {symbol ? <InstrumentIcon symbol={symbol} size={30} /> : <Coins size={18} aria-hidden />}
-              <span className="truncate">{symbol || "Select an asset"}</span>
-              {symbol && <Badge variant="secondary" className="text-[10px]">{category.toLowerCase()}</Badge>}
-            </CardTitle>
-            <CardDescription className="mt-1 truncate">
-              {name || (loading ? "Loading approved markets…" : "Choose an approved asset to preview its market.")}
-            </CardDescription>
+    <section className={cn("flex min-w-0 flex-col p-4 sm:p-5", className)}>
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-base font-semibold leading-none text-text">
+            {symbol ? <InstrumentIcon symbol={symbol} size={30} /> : <Coins size={18} aria-hidden />}
+            <span className="truncate">{symbol || "Select an asset"}</span>
+            {symbol && <Badge variant="secondary" className="text-[10px]">{category.toLowerCase()}</Badge>}
           </div>
-          <div className="shrink-0 text-right">
-            <p className="text-base font-semibold tabular-nums text-text">{formatUsd(priceUsd)}</p>
-            <p className={cn("mt-0.5 text-xs font-medium tabular-nums", changeTone)}>
-              {changePct == null ? "Change unavailable" : `${changePct > 0 ? "+" : ""}${changePct.toFixed(2)}%`}
-            </p>
+          <p className="mt-1 truncate text-sm text-text-muted">
+            {name || (loading ? "Loading approved markets…" : "Choose an approved asset to preview its market.")}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-base font-semibold tabular-nums text-text">{formatUsd(priceUsd)}</p>
+          <p className={cn("mt-0.5 text-xs font-medium tabular-nums", changeTone)}>
+            {changePct == null ? "Change unavailable" : `${changePct > 0 ? "+" : ""}${changePct.toFixed(2)}%`}
+          </p>
+        </div>
+      </header>
+      <div
+        className="relative mt-4 h-56 overflow-hidden rounded-xl bg-panel-2/30 px-2 py-1 sm:h-72 lg:h-auto lg:min-h-0 lg:flex-1"
+        role="img"
+        aria-label={symbol ? `${symbol} recent price chart` : "Select an asset to view its price chart"}
+      >
+        {chart ? (
+          <svg viewBox="0 0 1000 180" preserveAspectRatio="none" className={cn("size-full", chart.rising ? "text-up" : "text-down")}>
+            <path d="M 0 45 H 1000 M 0 90 H 1000 M 0 135 H 1000" className="fill-none stroke-border-soft" strokeWidth="1" />
+            <path d={chart.area} fill="currentColor" opacity="0.1" />
+            <polyline
+              points={chart.line}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        ) : loading || connection === "connecting" ? (
+          <div className="flex size-full flex-col justify-end gap-2 p-2" role="status">
+            <Skeleton className="h-1/2 w-full" />
+            <span className="text-center text-xs text-text-faint">Loading recent price history…</span>
           </div>
-        </div>
-      </CardHeader>
-      <CardContent className="pt-0">
-        <div
-          className="relative h-36 overflow-hidden rounded-xl bg-panel-2/30 px-2 py-1 sm:h-40"
-          role="img"
-          aria-label={symbol ? `${symbol} recent price chart` : "Select an asset to view its price chart"}
-        >
-          {chart ? (
-            <svg viewBox="0 0 1000 180" preserveAspectRatio="none" className={cn("size-full", chart.rising ? "text-up" : "text-down")}>
-              <path d="M 0 45 H 1000 M 0 90 H 1000 M 0 135 H 1000" className="fill-none stroke-border-soft" strokeWidth="1" />
-              <path d={chart.area} fill="currentColor" opacity="0.1" />
-              <polyline
-                points={chart.line}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
-          ) : loading || connection === "connecting" ? (
-            <div className="flex size-full flex-col justify-end gap-2 p-2" role="status">
-              <Skeleton className="h-1/2 w-full" />
-              <span className="text-center text-xs text-text-faint">Loading recent price history…</span>
-            </div>
-          ) : (
-            <div className="flex size-full items-center justify-center px-4 text-center text-xs text-text-faint" role="status">
-              Recent chart history is not available for this asset.
-            </div>
-          )}
-        </div>
-        <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-text-faint">
-          <span>Recent market candles</span>
-          <Badge variant="secondary" className={cn("text-[10px]", statusTone)}>
-            {connection === "open" ? "Live feed" : connection === "connecting" ? "Connecting" : dataStatus.toLowerCase()}
-          </Badge>
-        </div>
-      </CardContent>
-    </Card>
+        ) : (
+          <div className="flex size-full items-center justify-center px-4 text-center text-xs text-text-faint" role="status">
+            Recent chart history is not available for this asset.
+          </div>
+        )}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-text-faint">
+        <span>Recent market candles</span>
+        <Badge variant="secondary" className={cn("text-[10px]", statusTone)}>
+          {connection === "open" ? "Live feed" : connection === "connecting" ? "Connecting" : dataStatus.toLowerCase()}
+        </Badge>
+      </div>
+    </section>
   );
 }

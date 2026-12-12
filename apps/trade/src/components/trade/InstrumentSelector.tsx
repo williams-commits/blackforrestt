@@ -19,7 +19,7 @@ interface Props {
   /** Restrict the global market rail to a caller-provided instrument set. */
   allowedSymbols?: readonly string[];
   heading?: string;
-  emptyMessage?: string;
+  emptyMessage?: React.ReactNode;
   /** Optional control rendered at the right of the header strip (the rail's
    *  collapse toggle in the desktop workstation). */
   headerAction?: React.ReactNode;

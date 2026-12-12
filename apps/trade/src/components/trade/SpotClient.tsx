@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, Coins, RefreshCw, Wallet } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Coins, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/badge";
@@ -335,12 +335,12 @@ export function SpotClient() {
   );
   const visibleHoldings = sortedHoldings.slice(0, visibleHoldingCount);
   const marketEmptyMessage = loading
-    ? "Loading spot-approved markets…"
+    ? <LoadingMessage>Loading spot-approved markets…</LoadingMessage>
     : portfolio?.instruments.length === 0
       ? "No assets are currently approved for spot trading."
       : marketCatalogLoaded
         ? "Approved spot assets are not currently in the live market list."
-        : "Connecting to live markets…";
+        : <LoadingMessage>Connecting to live markets…</LoadingMessage>;
 
   return (
     <div className="space-y-4">
@@ -360,7 +360,9 @@ export function SpotClient() {
           <Wallet size={14} className="text-text-muted" aria-hidden />
           <div>
             <p className="text-[10px] font-medium uppercase tracking-wide text-text-faint">Available USD</p>
-            <p className="text-sm font-semibold tabular-nums text-text">{formatUsd(portfolio?.availableUsd)}</p>
+            <p className="text-sm font-semibold tabular-nums text-text">
+              {loading ? <LoadingMessage className="text-xs font-medium text-text-muted">Loading balance…</LoadingMessage> : formatUsd(portfolio?.availableUsd)}
+            </p>
           </div>
         </div>
       </header>
@@ -435,7 +437,7 @@ export function SpotClient() {
                     </div>
                   ) : (
                     <div className="rounded-xl bg-panel-2/50 px-3 py-4 text-sm text-text-muted" role="status">
-                      {loading ? "Loading approved assets…" : "Select an approved market to place an order."}
+                      {loading ? <LoadingMessage>Loading approved assets…</LoadingMessage> : "Select an approved market to place an order."}
                     </div>
                   )}
 
@@ -491,8 +493,8 @@ export function SpotClient() {
                     onClick={() => void submit()}
                   >
                     {side === "BUY"
-                      ? <><ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Buy {instrument?.symbol ?? "asset"}</>
-                      : <><ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Sell {instrument?.symbol ?? "asset"}</>}
+                      ? <><ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Buy</>
+                      : <><ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Sell</>}
                   </Button>
                 </div>
               </section>
@@ -527,6 +529,7 @@ export function SpotClient() {
         <CardContent className="flex flex-col gap-2">
           {loading ? (
             <div className="flex flex-col gap-2" role="status" aria-label="Loading spot holdings">
+              <LoadingMessage className="justify-center py-1 text-xs text-text-muted">Loading spot holdings…</LoadingMessage>
               <Skeleton className="h-20 w-full" />
               <Skeleton className="h-20 w-full" />
             </div>
@@ -648,6 +651,7 @@ export function SpotClient() {
           )}
           {historyLoading ? (
             <div className="flex flex-col gap-2" role="status" aria-label="Loading spot trade history">
+              <LoadingMessage className="justify-center py-1 text-xs text-text-muted">Loading spot trade history…</LoadingMessage>
               <Skeleton className="h-16 w-full" />
               <Skeleton className="h-16 w-full" />
               <Skeleton className="h-16 w-full" />
@@ -734,6 +738,15 @@ function SummaryLine({ label, value, strong = false }: { label: string; value: s
       <span>{label}</span>
       <span className="tabular-nums">{value}</span>
     </div>
+  );
+}
+
+function LoadingMessage({ children, className }: { children: string; className?: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-2", className)}>
+      <LoaderCircle className="size-4 shrink-0 animate-spin text-brand" aria-hidden />
+      <span>{children}</span>
+    </span>
   );
 }
 
@@ -854,7 +867,7 @@ function SpotMiniChart({
             {symbol && <Badge variant="secondary" className="text-[10px]">{category.toLowerCase()}</Badge>}
           </div>
           <p className="mt-1 truncate text-sm text-text-muted">
-            {name || (loading ? "Loading approved markets…" : "Choose an approved asset to preview its market.")}
+            {name || (loading ? <LoadingMessage>Loading markets…</LoadingMessage> : "Choose an asset to preview its market.")}
           </p>
         </div>
         <div className="shrink-0 text-right">
@@ -886,7 +899,9 @@ function SpotMiniChart({
         ) : loading || connection === "connecting" ? (
           <div className="flex size-full flex-col justify-end gap-2 p-2" role="status">
             <Skeleton className="h-1/2 w-full" />
-            <span className="text-center text-xs text-text-faint">Loading recent price history…</span>
+            <LoadingMessage className="justify-center text-center text-xs text-text-faint">
+              Loading recent price history…
+            </LoadingMessage>
           </div>
         ) : (
           <div className="flex size-full items-center justify-center px-4 text-center text-xs text-text-faint" role="status">

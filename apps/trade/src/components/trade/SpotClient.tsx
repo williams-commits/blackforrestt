@@ -69,6 +69,7 @@ type SpotTradeHistoryItem = {
 type SpotSide = "BUY" | "SELL";
 
 const PENDING_KEY = "blckforest:pending-spot-order";
+const HOLDINGS_PAGE_SIZE = 10;
 
 function formatUsd(value: number | string | null | undefined): string {
   const amount = Number(value);
@@ -110,6 +111,7 @@ export function SpotClient() {
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [visibleHoldingCount, setVisibleHoldingCount] = useState(HOLDINGS_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -331,6 +333,7 @@ export function SpotClient() {
     () => [...(portfolio?.holdings ?? [])].sort((a, b) => a.symbol.localeCompare(b.symbol)),
     [portfolio?.holdings],
   );
+  const visibleHoldings = sortedHoldings.slice(0, visibleHoldingCount);
   const marketEmptyMessage = loading
     ? "Loading spot-approved markets…"
     : portfolio?.instruments.length === 0
@@ -538,7 +541,7 @@ export function SpotClient() {
               </p>
             </div>
           ) : (
-            sortedHoldings.map((item) => (
+            visibleHoldings.map((item) => (
               <div
                 key={item.symbol}
                 className="grid grid-cols-2 items-center gap-x-4 gap-y-3 rounded-xl bg-panel-2/40 p-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_auto]"
@@ -593,6 +596,21 @@ export function SpotClient() {
                 </Button>
               </div>
             ))
+          )}
+          {!loading && visibleHoldingCount < sortedHoldings.length && (
+            <div className="flex flex-col items-center gap-1 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setVisibleHoldingCount((count) => count + HOLDINGS_PAGE_SIZE)}
+              >
+                Load more holdings
+              </Button>
+              <p className="text-[11px] text-text-faint">
+                Showing {visibleHoldings.length} of {sortedHoldings.length}
+              </p>
+            </div>
           )}
         </CardContent>
       </Card>
@@ -649,11 +667,11 @@ export function SpotClient() {
               <div className="hidden grid-cols-[1.2fr_1.4fr_repeat(5,minmax(0,1fr))] gap-3 px-3 py-2 text-[10px] font-medium uppercase tracking-wide text-text-faint lg:grid">
                 <span>Executed</span>
                 <span>Asset</span>
-                <span className="text-right">Quantity</span>
-                <span className="text-right">Price</span>
-                <span className="text-right">Gross value</span>
-                <span className="text-right">Fee</span>
-                <span className="text-right">Cash flow</span>
+                <span>Quantity</span>
+                <span>Price</span>
+                <span>Gross value</span>
+                <span>Fee</span>
+                <span>Cash flow</span>
               </div>
               <div className="flex flex-col gap-2" aria-label="Spot trade history">
                 {tradeHistory.map((trade) => (

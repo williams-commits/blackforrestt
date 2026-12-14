@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronRight, Coins, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
+import { ArrowUpLeft, ArrowDownRight, ChevronDown, ChevronRight, Coins, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/badge";
@@ -75,6 +75,7 @@ type SpotSide = "BUY" | "SELL";
 
 const PENDING_KEY = "blckforest:pending-spot-order";
 const HOLDINGS_PAGE_SIZE = 10;
+const TRADE_HISTORY_PAGE_SIZE = 10;
 
 function formatUsd(value: number | string | null | undefined): string {
   const amount = Number(value);
@@ -116,6 +117,7 @@ export function SpotClient() {
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyRetryRequest, setHistoryRetryRequest] = useState<{ cursor: string | null; append: boolean } | null>(null);
   const [visibleHoldingCount, setVisibleHoldingCount] = useState(HOLDINGS_PAGE_SIZE);
   const [marketSheetOpen, setMarketSheetOpen] = useState(false);
   const [mobileDetail, setMobileDetail] = useState<MobileSpotDetail | null>(null);
@@ -160,8 +162,9 @@ export function SpotClient() {
     if (append) setHistoryLoadingMore(true);
     else setHistoryLoading(true);
     setHistoryError(null);
+    setHistoryRetryRequest(null);
     try {
-      const params = new URLSearchParams({ limit: "25" });
+      const params = new URLSearchParams({ limit: String(TRADE_HISTORY_PAGE_SIZE) });
       if (cursor) params.set("cursor", cursor);
       const response = await fetch(`/api/spot/history?${params.toString()}`, { cache: "no-store" });
       const payload = await response.json().catch(() => null) as
@@ -176,6 +179,7 @@ export function SpotClient() {
       setHistoryCursor(payload.nextCursor ?? null);
     } catch (cause) {
       setHistoryError(cause instanceof Error ? cause.message : "Unable to load spot trade history.");
+      setHistoryRetryRequest({ cursor: cursor ?? null, append });
     } finally {
       setHistoryLoading(false);
       setHistoryLoadingMore(false);
@@ -551,15 +555,15 @@ export function SpotClient() {
                   <Button
                     type="button"
                     variant={side === "BUY" ? "buy" : "sell"}
-                    className="h-10 w-full"
+                    className="h-10 w-full gap-1.5 text-sm font-semibold"
                     loading={submitting}
                     loadingLabel={side === "BUY" ? "Placing buy order" : "Placing sell order"}
                     disabled={!canSubmit || loading}
                     onClick={() => void submit()}
                   >
                     {side === "BUY"
-                      ? <><ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Buy</>
-                      : <><ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Sell</>}
+                      ? <><ArrowUpLeft size={14} strokeWidth={2} aria-hidden /> BUY</>
+                      : <><ArrowDownRight size={14} strokeWidth={2} aria-hidden /> SELL</>}
                   </Button>
                 </div>
               </section>
@@ -695,26 +699,18 @@ export function SpotClient() {
                   disabled={!approvedSymbols.includes(item.symbol)}
                   onClick={() => chooseHoldingToSell(item)}
                 >
-                  <ArrowUpFromLine size={13} strokeWidth={2} aria-hidden /> Sell
+                  <ArrowDownRight size={13} strokeWidth={2} aria-hidden /> Sell
                 </Button>
                 </div>
               </Fragment>
             ))
           )}
           {!loading && visibleHoldingCount < sortedHoldings.length && (
-            <div className="flex flex-col items-center gap-1 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setVisibleHoldingCount((count) => count + HOLDINGS_PAGE_SIZE)}
-              >
-                Load more holdings
-              </Button>
-              <p className="text-[11px] text-text-faint">
-                Showing {visibleHoldings.length} of {sortedHoldings.length}
-              </p>
-            </div>
+            <SpotLoadMore
+              label={`Load ${Math.min(HOLDINGS_PAGE_SIZE, sortedHoldings.length - visibleHoldings.length)} more holdings`}
+              summary={`Showing ${visibleHoldings.length} of ${sortedHoldings.length} holdings`}
+              onClick={() => setVisibleHoldingCount((count) => count + HOLDINGS_PAGE_SIZE)}
+            />
           )}
         </CardContent>
       </Card>
@@ -744,8 +740,17 @@ export function SpotClient() {
             <Alert tone="err" role="alert">
               <div className="flex w-full items-center justify-between gap-3">
                 <span>{historyError}</span>
-                <Button type="button" size="sm" variant="outline" onClick={() => void loadTradeHistory()}>
-                  Retry
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const retryRequest = historyRetryRequest;
+                    void loadTradeHistory(retryRequest?.cursor ?? undefined, retryRequest?.append ?? false);
+                  }}
+                >
+                  <RefreshCw size={13} aria-hidden />
+                  {historyRetryRequest?.append ? "Retry loading more" : "Retry"}
                 </Button>
               </div>
             </Alert>
@@ -837,19 +842,13 @@ export function SpotClient() {
                 ))}
               </div>
               {historyCursor && (
-                <div className="flex justify-center pt-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={historyLoadingMore}
-                    loading={historyLoadingMore}
-                    loadingLabel="Loading more trades"
-                    onClick={() => void loadTradeHistory(historyCursor, true)}
-                  >
-                    Load more trades
-                  </Button>
-                </div>
+                <SpotLoadMore
+                  label="Load more trades"
+                  summary={`${tradeHistory.length} trades loaded · Older activity available`}
+                  loading={historyLoadingMore}
+                  loadingLabel="Loading older trades"
+                  onClick={() => void loadTradeHistory(historyCursor, true)}
+                />
               )}
             </>
           ) : null}
@@ -934,7 +933,7 @@ export function SpotClient() {
                       );
                     }}
                   >
-                    <ArrowUpFromLine size={14} strokeWidth={2} aria-hidden />
+                    <ArrowDownRight size={14} strokeWidth={2} aria-hidden />
                     Select for sell order
                   </Button>
                 </div>
@@ -968,6 +967,38 @@ function SummaryLine({ label, value, strong = false }: { label: string; value: s
     <div className={`flex items-center justify-between gap-3 text-xs ${strong ? "font-semibold text-text" : "text-text-muted"}`}>
       <span>{label}</span>
       <span className="tabular-nums">{value}</span>
+    </div>
+  );
+}
+
+function SpotLoadMore({
+  label,
+  summary,
+  loading = false,
+  loadingLabel,
+  onClick,
+}: {
+  label: string;
+  summary: string;
+  loading?: boolean;
+  loadingLabel?: string;
+  onClick: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 border-t border-border-soft px-3 pt-4">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="min-w-55 border-border-soft bg-panel-2/30 shadow-none hover:bg-panel-2/70"
+        loading={loading}
+        loadingLabel={loadingLabel}
+        onClick={onClick}
+      >
+        <ChevronDown size={14} strokeWidth={2} aria-hidden />
+        {label}
+      </Button>
+      <p className="text-[11px] text-text-faint tabular-nums" aria-live="polite">{summary}</p>
     </div>
   );
 }

@@ -43,7 +43,7 @@ export function TradingSideWorkspace({
     >
       <TabsList
         variant="default"
-        aria-label="Trading workspace"
+        aria-label="Trading"
         className={cn(
           "shrink-0 rounded-none bg-panel",
           compactNavigation

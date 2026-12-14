@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, Coins, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronRight, Coins, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useForexSocket } from "@/hooks/useForexSocket";
 import { useForexStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -66,6 +67,10 @@ type SpotTradeHistoryItem = {
   createdAt: string;
 };
 
+type MobileSpotDetail =
+  | { type: "holding"; item: SpotHolding }
+  | { type: "trade"; item: SpotTradeHistoryItem };
+
 type SpotSide = "BUY" | "SELL";
 
 const PENDING_KEY = "blckforest:pending-spot-order";
@@ -112,6 +117,9 @@ export function SpotClient() {
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [visibleHoldingCount, setVisibleHoldingCount] = useState(HOLDINGS_PAGE_SIZE);
+  const [marketSheetOpen, setMarketSheetOpen] = useState(false);
+  const [mobileDetail, setMobileDetail] = useState<MobileSpotDetail | null>(null);
+  const orderPanelRef = useRef<HTMLElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -370,26 +378,83 @@ export function SpotClient() {
       {error && <Alert tone="err" role="alert">{error}</Alert>}
       {actionMessage && <Alert tone="ok" role="status">{actionMessage}</Alert>}
 
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(245px,0.78fr)_minmax(0,2.4fr)] lg:items-start">
-        <Card className="flex h-full flex-col overflow-hidden lg:max-h-full pt-6 pb-0">
-          <CardHeader>
-            <CardTitle className="text-base">Spot markets</CardTitle>
-            <CardDescription>Approved assets with live market data.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+      <Sheet open={marketSheetOpen} onOpenChange={setMarketSheetOpen}>
+        <SheetTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            className="flex h-auto w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left lg:hidden"
+            aria-label={instrument ? `Change market, selected ${instrument.symbol}` : "Choose spot market"}
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              {symbol
+                ? <InstrumentIcon symbol={symbol} size={36} />
+                : <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-panel-2"><Coins size={16} aria-hidden /></span>}
+              <span className="min-w-0">
+                <span className="block text-[10px] font-medium uppercase tracking-wide text-text-faint">Spot market</span>
+                <span className="mt-0.5 block truncate text-sm font-semibold text-text">
+                  {symbol || (loading ? "Loading approved markets…" : "Choose a market")}
+                </span>
+                <span className="mt-0.5 block truncate text-xs text-text-muted">
+                  {instrument?.name ?? "Only approved spot assets"}
+                </span>
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <span className="text-sm font-semibold tabular-nums text-text">{symbol ? formatUsd(chartPriceUsd) : ""}</span>
+              <ChevronDown size={16} className="text-text-muted" aria-hidden />
+            </span>
+          </Button>
+        </SheetTrigger>
+        <SheetContent
+          side="bottom"
+          className="w-full gap-0 overflow-hidden rounded-t-xl p-0 lg:hidden sm:max-w-none data-[side=bottom]:h-[85dvh] data-[side=bottom]:max-h-[85dvh]"
+        >
+          <SheetHeader className="shrink-0 border-b border-border-soft pb-3 pt-4">
+            <SheetTitle>Spot markets</SheetTitle>
+            <SheetDescription>Choose from assets approved for spot trading.</SheetDescription>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-1 flex-col">
             <InstrumentSelector
               activeSymbol={symbol}
-              onSelect={selectMarket}
+              onSelect={(next) => {
+                selectMarket(next);
+                setMarketSheetOpen(false);
+              }}
               allowedSymbols={approvedSymbols}
-              heading="Market"
+              heading="Approved"
               emptyMessage={marketEmptyMessage}
+              searchInputId="spot-mobile-market-search"
+              idPrefix="spot-mobile"
             />
-          </CardContent>
-        </Card>
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(245px,0.78fr)_minmax(0,2.4fr)] lg:items-stretch">
+        <div className="relative hidden min-h-0 lg:block">
+          <Card className="absolute inset-0 flex min-h-0 flex-col overflow-hidden pt-6 pb-0">
+            <CardHeader>
+              <CardTitle className="text-base">Spot markets</CardTitle>
+              <CardDescription>Approved assets with live market data.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+              <InstrumentSelector
+                activeSymbol={symbol}
+                onSelect={selectMarket}
+                allowedSymbols={approvedSymbols}
+                heading="Market"
+                emptyMessage={marketEmptyMessage}
+                searchInputId="spot-desktop-market-search"
+                idPrefix="spot-desktop"
+              />
+            </CardContent>
+          </Card>
+        </div>
 
         <Card className="gap-0 min-w-0 overflow-hidden p-0">
           <CardContent className="p-0">
-            <div className="grid min-w-0 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.9fr)]">
+            <div className="grid min-w-0 lg:items-stretch lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.9fr)]">
               <SpotMiniChart
                 className="lg:min-h-80"
                 symbol={symbol}
@@ -403,7 +468,7 @@ export function SpotClient() {
                 loading={loading}
               />
 
-              <section className="flex min-w-0 flex-col gap-4 border-t border-border-soft p-4 sm:p-5 lg:border-l lg:border-t-0">
+              <section ref={orderPanelRef} className="flex min-w-0 flex-col gap-4 border-t border-border-soft p-4 sm:p-5 lg:border-l lg:border-t-0">
                 <header className="flex items-start justify-between gap-2">
                   <div>
                     <h2 className="text-base font-semibold text-text">Spot order</h2>
@@ -545,10 +610,45 @@ export function SpotClient() {
             </div>
           ) : (
             visibleHoldings.map((item) => (
-              <div
-                key={item.symbol}
-                className="grid grid-cols-2 items-center gap-x-4 gap-y-3 rounded-xl bg-panel-2/40 p-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_auto]"
-              >
+              <Fragment key={item.symbol}>
+                <button
+                  type="button"
+                  aria-label={`View ${item.symbol} holding details`}
+                  aria-haspopup="dialog"
+                  onClick={() => setMobileDetail({ type: "holding", item })}
+                  className="flex w-full items-center gap-3 rounded-xl bg-panel-2/40 p-3 text-left transition-colors hover:bg-panel-2/70 focus-visible:outline-2 focus-visible:outline-brand lg:hidden"
+                >
+                  <InstrumentIcon symbol={item.symbol} size={38} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-sm font-semibold text-text">{item.symbol}</span>
+                      <Badge variant="secondary" className="shrink-0 text-[10px]">{item.category.toLowerCase()}</Badge>
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-text-muted">{item.name}</span>
+                    <span className="mt-1 block text-[11px] text-text-faint">{formatQuantity(item.quantity)} units</span>
+                  </span>
+                  <span className="max-w-[45%] shrink-0 text-right">
+                    <span className="block text-[10px] font-medium uppercase tracking-wide text-text-faint">Value</span>
+                    <span className="block truncate text-sm font-semibold tabular-nums text-text">{formatUsd(item.marketValueUsd)}</span>
+                    <span className={`mt-1 block truncate text-xs font-medium tabular-nums ${
+                      item.unrealizedPnlUsd == null
+                        ? "text-text-faint"
+                        : Number(item.unrealizedPnlUsd) > 0
+                          ? "text-up"
+                          : Number(item.unrealizedPnlUsd) < 0
+                            ? "text-down"
+                            : "text-text-muted"
+                    }`}>
+                      {item.unrealizedPnlUsd == null
+                        ? "Quote unavailable"
+                        : `P/L ${Number(item.unrealizedPnlUsd) > 0 ? "+" : ""}${formatUsd(item.unrealizedPnlUsd)}`}
+                    </span>
+                  </span>
+                  <ChevronRight size={15} className="shrink-0 text-text-faint" aria-hidden />
+                </button>
+                <div
+                  className="hidden grid-cols-2 items-center gap-x-4 gap-y-3 rounded-xl bg-panel-2/40 p-3 lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_auto]"
+                >
                 <button
                   type="button"
                   onClick={() => selectMarket(item.symbol)}
@@ -597,7 +697,8 @@ export function SpotClient() {
                 >
                   <ArrowUpFromLine size={13} strokeWidth={2} aria-hidden /> Sell
                 </Button>
-              </div>
+                </div>
+              </Fragment>
             ))
           )}
           {!loading && visibleHoldingCount < sortedHoldings.length && (
@@ -679,10 +780,35 @@ export function SpotClient() {
               </div>
               <div className="flex flex-col gap-2" aria-label="Spot trade history">
                 {tradeHistory.map((trade) => (
-                  <div
-                    key={trade.id}
-                    className="grid grid-cols-2 items-center gap-x-4 gap-y-3 rounded-xl bg-panel-2/40 p-3 lg:grid-cols-[1.2fr_1.4fr_repeat(5,minmax(0,1fr))]"
-                  >
+                  <Fragment key={trade.id}>
+                    <button
+                      type="button"
+                      aria-label={`View ${trade.side.toLowerCase()} trade details for ${trade.symbol}`}
+                      aria-haspopup="dialog"
+                      onClick={() => setMobileDetail({ type: "trade", item: trade })}
+                      className="flex w-full items-center gap-3 rounded-xl bg-panel-2/40 p-3 text-left transition-colors hover:bg-panel-2/70 focus-visible:outline-2 focus-visible:outline-brand lg:hidden"
+                    >
+                      <InstrumentIcon symbol={trade.symbol} size={38} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-text">{trade.symbol}</span>
+                          <Badge variant={trade.side === "BUY" ? "secondary" : "outline"} className="text-[10px]">
+                            {trade.side}
+                          </Badge>
+                        </span>
+                        <span className="mt-1 block truncate text-xs text-text-muted">
+                          {formatQuantity(trade.quantity)} units · {formatTradeTime(trade.createdAt)}
+                        </span>
+                      </span>
+                      <span className="max-w-[45%] shrink-0 text-right">
+                        <span className={`block truncate text-sm font-semibold tabular-nums ${trade.side === "BUY" ? "text-down" : "text-up"}`}>
+                          {`${Number(trade.cashAmountUsd) > 0 ? "+" : ""}${formatUsd(trade.cashAmountUsd)}`}
+                        </span>
+                        <span className="mt-1 block text-[11px] text-text-faint">Cash flow</span>
+                      </span>
+                      <ChevronRight size={15} className="shrink-0 text-text-faint" aria-hidden />
+                    </button>
+                    <div className="hidden grid-cols-2 items-center gap-x-4 gap-y-3 rounded-xl bg-panel-2/40 p-3 lg:grid lg:grid-cols-[1.2fr_1.4fr_repeat(5,minmax(0,1fr))]">
                     <HistoryMetric label="Executed" value={formatTradeTime(trade.createdAt)} className="hidden lg:block" />
                     <div className="col-span-2 flex min-w-0 items-center gap-3 lg:col-span-1">
                       <InstrumentIcon symbol={trade.symbol} size={32} />
@@ -706,7 +832,8 @@ export function SpotClient() {
                       value={`${Number(trade.cashAmountUsd) > 0 ? "+" : ""}${formatUsd(trade.cashAmountUsd)}`}
                       valueTone={trade.side === "BUY" ? "text-down" : "text-up"}
                     />
-                  </div>
+                    </div>
+                  </Fragment>
                 ))}
               </div>
               {historyCursor && (
@@ -728,6 +855,110 @@ export function SpotClient() {
           ) : null}
         </CardContent>
       </Card>
+
+      <Sheet
+        open={mobileDetail !== null}
+        onOpenChange={(open) => {
+          if (!open) setMobileDetail(null);
+        }}
+      >
+        <SheetContent
+          side="bottom"
+          className="max-h-[85dvh] w-full gap-0 overflow-y-auto rounded-t-xl p-0 lg:hidden sm:max-w-none"
+        >
+          {mobileDetail && (
+            <>
+              <SheetHeader className="border-b border-border-soft pb-4 pt-5 pr-14">
+                <div className="flex items-center gap-3">
+                  <InstrumentIcon symbol={mobileDetail.item.symbol} size={40} />
+                  <div className="min-w-0">
+                    <SheetTitle className="flex items-center gap-2">
+                      {mobileDetail.item.symbol}
+                      {mobileDetail.type === "trade" && (
+                        <Badge variant={mobileDetail.item.side === "BUY" ? "secondary" : "outline"}>
+                          {mobileDetail.item.side}
+                        </Badge>
+                      )}
+                    </SheetTitle>
+                    <SheetDescription className="mt-1 truncate">
+                      {mobileDetail.item.name}
+                      {mobileDetail.type === "holding" && ` · ${mobileDetail.item.category.toLowerCase()}`}
+                    </SheetDescription>
+                  </div>
+                </div>
+              </SheetHeader>
+
+              {mobileDetail.type === "holding" ? (
+                <div className="flex flex-col gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  <div className="grid grid-cols-2 gap-3">
+                    <HoldingMetric label="Quantity" value={`${formatQuantity(mobileDetail.item.quantity)} units`} />
+                    <HoldingMetric label="Average cost" value={`${formatUsd(mobileDetail.item.averageCostUsd)} / unit`} />
+                    <HoldingMetric label="Cost basis" value={formatUsd(mobileDetail.item.costBasisUsd)} />
+                    <HoldingMetric
+                      label="Market value"
+                      value={formatUsd(mobileDetail.item.marketValueUsd)}
+                      detail={mobileDetail.item.dataStatus === "UNAVAILABLE" ? "Quote unavailable" : undefined}
+                    />
+                    <HoldingMetric
+                      label="Unrealized P/L"
+                      value={mobileDetail.item.unrealizedPnlUsd == null ? "—" : formatUsd(mobileDetail.item.unrealizedPnlUsd)}
+                      valueTone={mobileDetail.item.unrealizedPnlUsd == null
+                        ? "text-text-faint"
+                        : Number(mobileDetail.item.unrealizedPnlUsd) > 0
+                          ? "text-up"
+                          : Number(mobileDetail.item.unrealizedPnlUsd) < 0
+                            ? "text-down"
+                            : "text-text"}
+                    />
+                    <HoldingMetric
+                      label="Realized P/L"
+                      value={formatUsd(mobileDetail.item.realizedPnlUsd)}
+                      valueTone={Number(mobileDetail.item.realizedPnlUsd) > 0
+                        ? "text-up"
+                        : Number(mobileDetail.item.realizedPnlUsd) < 0
+                          ? "text-down"
+                          : "text-text"}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="sell"
+                    className="h-11 w-full"
+                    disabled={!approvedSymbols.includes(mobileDetail.item.symbol)}
+                    onClick={() => {
+                      chooseHoldingToSell(mobileDetail.item);
+                      setMobileDetail(null);
+                      window.setTimeout(
+                        () => orderPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
+                        250,
+                      );
+                    }}
+                  >
+                    <ArrowUpFromLine size={14} strokeWidth={2} aria-hidden />
+                    Select for sell order
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  <HistoryMetric label="Executed" value={formatTradeTime(mobileDetail.item.createdAt)} />
+                  <HistoryMetric label="Quantity" value={`${formatQuantity(mobileDetail.item.quantity)} units`} />
+                  <HistoryMetric label="Price per unit" value={formatUsd(mobileDetail.item.unitPriceUsd)} />
+                  <HistoryMetric label="Gross value" value={formatUsd(mobileDetail.item.grossAmountUsd)} />
+                  <HistoryMetric label="Fee" value={formatUsd(mobileDetail.item.feeUsd)} />
+                  <HistoryMetric
+                    label="Cash flow"
+                    value={`${Number(mobileDetail.item.cashAmountUsd) > 0 ? "+" : ""}${formatUsd(mobileDetail.item.cashAmountUsd)}`}
+                    valueTone={mobileDetail.item.side === "BUY" ? "text-down" : "text-up"}
+                  />
+                  <div className="col-span-2 rounded-lg bg-panel-2/50 p-3">
+                    <HistoryMetric label="Quote time" value={formatTradeTime(mobileDetail.item.quoteAt)} />
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

@@ -20,6 +20,8 @@ interface Props {
   allowedSymbols?: readonly string[];
   heading?: string;
   emptyMessage?: React.ReactNode;
+  searchInputId?: string;
+  idPrefix?: string;
   /** Optional control rendered at the right of the header strip (the rail's
    *  collapse toggle in the desktop workstation). */
   headerAction?: React.ReactNode;
@@ -54,6 +56,8 @@ export function InstrumentSelector({
   allowedSymbols,
   heading,
   emptyMessage,
+  searchInputId = "watchlist-search",
+  idPrefix = "market",
   headerAction,
 }: Props) {
   const router = useRouter();
@@ -236,9 +240,9 @@ export function InstrumentSelector({
             <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
             <path d="m21 21-4.3-4.3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
-          <label htmlFor="watchlist-search" className="sr-only">{t("amSearchSr")}</label>
+          <label htmlFor={searchInputId} className="sr-only">{t("amSearchSr")}</label>
           <Input
-            id="watchlist-search"
+            id={searchInputId}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -261,12 +265,13 @@ export function InstrumentSelector({
           const items = grouped.get(cat) ?? [];
           if (items.length === 0) return null;
           const collapsed = collapsedCategories.has(cat) && query.trim() === "";
+          const categoryId = `${idPrefix}-category-${cat.toLowerCase()}`;
           return (
             <li key={cat}>
               <button
                 type="button"
                 aria-expanded={!collapsed}
-                aria-controls={`market-category-${cat.toLowerCase()}`}
+                aria-controls={categoryId}
                 onClick={() => toggleCategory(cat)}
                 className="sticky top-0 z-10 flex w-full items-center gap-1 bg-panel-2/60 px-1.5 py-1 text-left text-(length:--term-text-2xs) font-semibold uppercase tracking-wide text-text-faint transition-colors hover:bg-panel-2 hover:text-text-muted focus-visible:outline-2 focus-visible:outline-brand"
               >
@@ -278,7 +283,7 @@ export function InstrumentSelector({
                 <span>                {t(CATEGORY_TRANSLATION_KEY[cat])}</span>
                 <span className="ml-auto tabular-nums">{items.length}</span>
               </button>
-              <div id={`market-category-${cat.toLowerCase()}`} className={collapsed ? "hidden" : undefined}>
+              <div id={categoryId} className={collapsed ? "hidden" : undefined}>
                 {items.map((i) => row(i))}
               </div>
             </li>

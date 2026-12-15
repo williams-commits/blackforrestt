@@ -43,10 +43,10 @@ export function StatCard({
       >
         {icon && <IdentityTile tone="brand">{icon}</IdentityTile>}
         <span className="min-w-0 flex-1">
-          <span className="flex min-w-0 items-baseline justify-between gap-3">
-            <span className={`min-w-0 flex-1 truncate text-muted-foreground ${labelClass}`}>{label}</span>
+          <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <span className={`min-w-0 max-w-full wrap-break-words text-muted-foreground ${labelClass}`}>{label}</span>
             {value != null && (
-              <span className={`max-w-[60%] shrink-0 wrap-break-words text-right leading-tight tabular-nums ${valueClass} ${toneClass}`}>
+              <span className={`min-w-0 max-w-full wrap-break-words text-right leading-tight tabular-nums ${valueClass} ${toneClass}`}>
                 {value}
               </span>
             )}
@@ -63,10 +63,10 @@ export function StatCard({
       <CardContent className={`flex items-start gap-3 ${size === "compact" ? "p-3" : "p-4"}`}>
         {icon && <IdentityTile tone="brand">{icon}</IdentityTile>}
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-baseline justify-between gap-3">
-            <CardDescription className={`min-w-0 flex-1 truncate leading-tight ${labelClass}`}>{label}</CardDescription>
+          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <CardDescription className={`min-w-0 max-w-full wrap-break-words leading-tight ${labelClass}`}>{label}</CardDescription>
             {value != null && (
-              <div className={`max-w-[60%] shrink-0 wrap-break-words text-right leading-tight tabular-nums ${valueClass} ${toneClass}`}>
+              <div className={`min-w-0 max-w-full wrap-break-words text-right leading-tight tabular-nums ${valueClass} ${toneClass}`}>
                 {value}
               </div>
             )}

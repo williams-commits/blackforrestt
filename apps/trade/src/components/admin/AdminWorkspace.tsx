@@ -42,6 +42,7 @@ import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { SymbolLink } from "@/components/trade/SymbolLink";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/StatCard";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/Textarea";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -525,34 +526,16 @@ function OverviewPanel() {
 }
 
 function OverviewStatCard({ label, value, icon }: { label: string; value: number; icon?: React.ReactNode }) {
-  return (
-    <Card className="glass-stat-surface shadow-panel">
-      <CardContent className="flex items-start gap-3 p-4">
-        {icon && <IdentityTile tone="brand">{icon}</IdentityTile>}
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <p className="mt-1 text-2xl font-semibold leading-none tabular-nums">{value.toLocaleString("en-US")}</p>
-        </div>
-      </CardContent>
-    </Card>
-  );
+  return <StatCard label={label} value={value.toLocaleString("en-US")} icon={icon} />;
 }
 
 function AdminSummaryCard({ label, value, detail, valueClassName, icon: Icon }: { label: string; value: string; detail?: string; valueClassName?: string; icon: LucideIcon }) {
-  return (
-    <Card className="glass-stat-surface gap-2 py-4 shadow-panel">
-      <CardHeader className="px-4 py-0">
-        <CardTitle className="flex items-center gap-2 text-sm">
-          <Icon size={15} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
-          {label}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="px-4">
-        <p className={cn("text-lg font-semibold leading-tight", valueClassName)}>{value}</p>
-        {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
-      </CardContent>
-    </Card>
-  );
+  const tone = valueClassName?.includes("text-up")
+    ? "up"
+    : valueClassName?.includes("text-down")
+      ? "down"
+      : "default";
+  return <StatCard label={label} value={value} tone={tone} hint={detail} icon={<Icon size={15} strokeWidth={1.8} aria-hidden />} />;
 }
 
 function formatAdminValue(value: string): string {
@@ -1207,7 +1190,7 @@ function UserBalanceDialog({
 }
 
 function MetricCard({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-xl bg-muted/30 p-3"><div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div><div className="mt-1 text-lg font-semibold tnum">{value}</div></div>;
+  return <StatCard label={label} value={value} size="compact" />;
 }
 
 function formatUsd(value: string | number): string {
@@ -2704,23 +2687,22 @@ function HealthPanel() {
 }
 
 function HealthCard({ name, status, latencyMs, detail, error }: { name: string; status: string; latencyMs?: number; detail?: string; error?: string | null }) {
-  const tone = status === "UP" ? "text-up" : status === "STARTING" || status === "SIMULATED" ? "text-primary" : "text-down";
+  const tone = status === "UP" ? "up" : status === "STARTING" || status === "SIMULATED" ? "warn" : "down";
   const dot = status === "UP" ? "bg-up" : status === "STARTING" || status === "SIMULATED" ? "bg-brand" : "bg-down";
   return (
-    <Card className="py-5">
-      <CardContent className="grid gap-1.5 px-5">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold">{name}</p>
-          <span className="flex items-center gap-1.5">
-            <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
-            <span className={`text-xs font-bold ${tone}`}>{status}</span>
-          </span>
+    <StatCard
+      label={name}
+      value={<span className="inline-flex items-center gap-1.5"><span className={`size-2 rounded-full ${dot}`} aria-hidden />{status}</span>}
+      tone={tone}
+      icon={<HeartPulse size={15} strokeWidth={1.8} aria-hidden />}
+      hint={
+        <div className="grid gap-1">
+          {latencyMs != null && <p className="font-medium tabular-nums text-foreground">{latencyMs}<span className="ml-0.5 text-[10px] font-normal text-muted-foreground">ms</span></p>}
+          {detail && <p>{detail}</p>}
+          {error && <p className="text-down">{error}</p>}
         </div>
-        {latencyMs != null && <p className="mt-1 text-lg font-semibold tabular-nums">{latencyMs}<span className="ml-0.5 text-xs font-normal text-muted-foreground">ms</span></p>}
-        {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
-        {error && <p className="text-xs text-down">{error}</p>}
-      </CardContent>
-    </Card>
+      }
+    />
   );
 }
 

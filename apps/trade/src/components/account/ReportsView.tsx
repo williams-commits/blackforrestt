@@ -1,8 +1,9 @@
 "use client";
 
-import { CalendarDays, TrendingDown, TrendingUp } from "lucide-react";
+import { CalendarDays, ChartNoAxesCombined, Coins, Percent, TrendingDown, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { CsvExportButton } from "@/components/ui/CsvExport";
 import { SymbolLink } from "@/components/trade/SymbolLink";
@@ -10,7 +11,7 @@ import { fmtDate, fmtDateTime } from "@/lib/dates";
 import { fmtAmount } from "@/lib/format";
 import { DateInput } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent } from "@/components/ui/card";
+import { StatCard } from "@/components/ui/StatCard";
 import { RecordList, type RecordDetailMeta } from "@/components/ui/RecordList";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -111,12 +112,24 @@ export function ReportsView({ rows, server }: { rows: ReportRow[]; server?: Repo
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <SummaryCard label="Net P&L" value={fmtSigned(stats.net)} unit="USD" valueClass={stats.net >= 0 ? "text-up" : "text-down"} />
-        <SummaryCard label="Win Rate" value={`${stats.winRate.toFixed(1)}%`} sub={`${stats.trades} trades`} />
+        <SummaryCard
+          label="Net P&L"
+          value={fmtSigned(stats.net)}
+          unit="USD"
+          valueClass={stats.net >= 0 ? "text-up" : "text-down"}
+          icon={<ChartNoAxesCombined size={15} strokeWidth={1.8} aria-hidden />}
+        />
+        <SummaryCard
+          label="Win Rate"
+          value={`${stats.winRate.toFixed(1)}%`}
+          sub={`${stats.trades} trades`}
+          icon={<Percent size={15} strokeWidth={1.8} aria-hidden />}
+        />
         <SummaryCard
           label="Profit Factor"
           value={stats.trades === 0 ? "—" : stats.profitFactor == null ? "∞" : stats.profitFactor.toFixed(2)}
           sub={stats.trades === 0 ? "No closed trades" : profitFactorLabel}
+          icon={<TrendingUp size={15} strokeWidth={1.8} aria-hidden />}
         />
         <TradingCostsCard swap={stats.totalSwap} commission={stats.totalComm} />
       </div>
@@ -318,32 +331,39 @@ function ReportPageLink({ server, page, disabled, children }: { server: ReportSe
   );
 }
 
-function SummaryCard({ label, value, unit, valueClass = "", sub }: { label: string; value: string; unit?: string; valueClass?: string; sub?: string }) {
+function SummaryCard({
+  label,
+  value,
+  unit,
+  valueClass = "",
+  sub,
+  icon,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+  valueClass?: string;
+  sub?: string;
+  icon?: ReactNode;
+}) {
+  const tone = valueClass.includes("text-up") ? "up" : valueClass.includes("text-down") ? "down" : "default";
   return (
-    <Card className="glass-stat-surface gap-0 py-4">
-      <CardContent className="grid content-start gap-1 px-4">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>
-        <div className={`wrap-break-words text-lg font-semibold leading-tight tracking-tight tabular-nums sm:text-xl ${valueClass}`}>
-          {value}
-          {unit && <span className="ml-1 text-xs font-medium tracking-normal text-muted-foreground">{unit}</span>}
-        </div>
-        {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
-      </CardContent>
-    </Card>
+    <StatCard
+      label={label}
+      value={<>{value}{unit && <span className="ml-1 text-xs font-medium text-muted-foreground">{unit}</span>}</>}
+      tone={tone}
+      hint={sub}
+      icon={icon}
+    />
   );
 }
 
 function TradingCostsCard({ swap, commission }: { swap: number; commission: number }) {
   return (
-    <Card className="glass-stat-surface gap-0 py-4">
-      <CardContent className="grid content-start gap-2 px-4">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Trading costs</div>
-        <div className="grid gap-1.5">
-          <CostRow label="Swap" value={swap} />
-          <CostRow label="Commission" value={-commission} />
-        </div>
-      </CardContent>
-    </Card>
+    <StatCard label="Trading costs" icon={<Coins size={15} strokeWidth={1.8} aria-hidden />}>
+      <CostRow label="Swap" value={swap} />
+      <CostRow label="Commission" value={-commission} />
+    </StatCard>
   );
 }
 
@@ -360,32 +380,21 @@ function CostRow({ label, value }: { label: string; value: number }) {
 
 function ExtremCard({ title, row, positive, emptyLabel = "—" }: { title: string; row: ReportRow | null; positive: boolean; emptyLabel?: string }) {
   return (
-    <Card className="gap-0 py-4">
-      <CardContent className="grid gap-3 px-4">
-        <div className={`flex items-center gap-2 text-sm font-semibold ${positive ? "text-up" : "text-down"}`}>
-          {positive ? <TrendingUp size={15} aria-hidden /> : <TrendingDown size={15} aria-hidden />}
-          <span>{title}</span>
-        </div>
-        {row ? (
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-sm font-medium"><SymbolLink symbol={row.symbol} /></div>
-              <div className="mt-0.5 text-xs text-muted-foreground">{row.type} · {row.side} · {fmtAmount(row.volume)} lots</div>
-              <div className="mt-1 text-xs text-muted-foreground">Closed {fmtDateTime(row.closedAt)}</div>
-            </div>
-            <div className={`shrink-0 text-right text-lg font-semibold tabular-nums ${positive ? "text-up" : "text-down"}`}>
-              {fmtSigned(row.netProfit)}
-              <span className="ml-1 text-xs font-medium text-muted-foreground">USD</span>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 py-1 text-sm text-muted-foreground">
-            {positive ? <TrendingUp size={16} aria-hidden /> : <TrendingDown size={16} aria-hidden />}
-            {emptyLabel}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <StatCard
+      label={title}
+      icon={positive ? <TrendingUp size={15} strokeWidth={1.8} aria-hidden /> : <TrendingDown size={15} strokeWidth={1.8} aria-hidden />}
+      value={row
+        ? <>{fmtSigned(row.netProfit)} <span className="text-xs font-medium text-muted-foreground">USD</span></>
+        : emptyLabel}
+      tone={row ? positive ? "up" : "down" : "default"}
+      hint={row ? (
+        <>
+          <div className="text-sm font-medium"><SymbolLink symbol={row.symbol} /></div>
+          <div className="mt-0.5">{row.type} · {row.side} · {fmtAmount(row.volume)} lots</div>
+          <div className="mt-1">Closed {fmtDateTime(row.closedAt)}</div>
+        </>
+      ) : emptyLabel}
+    />
   );
 }
 

@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/Input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { IdentityTile } from "@/components/ui/Initial";
+import { StatCard } from "@/components/ui/StatCard";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { SectionHeader } from "./SectionHeader";
 
@@ -388,20 +388,7 @@ function SummaryCard({
   detail: string;
   icon: ReactNode;
 }) {
-  return (
-    <Card className="glass-stat-surface gap-0 py-0 shadow-panel">
-      <CardContent className="flex items-start gap-3 p-4">
-        <IdentityTile tone="brand">{icon}</IdentityTile>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-baseline justify-between gap-3">
-            <CardDescription className="truncate text-xs font-medium">{label}</CardDescription>
-            <p className="shrink-0 text-2xl font-semibold leading-none tabular-nums">{value}</p>
-          </div>
-          <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{detail}</p>
-        </div>
-      </CardContent>
-    </Card>
-  );
+  return <StatCard label={label} value={value} hint={detail} icon={icon} />;
 }
 
 function isAdminSpotHoldingsResponse(value: unknown): value is AdminSpotHoldingsResponse {

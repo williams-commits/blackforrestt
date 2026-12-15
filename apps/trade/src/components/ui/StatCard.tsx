@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
+import { Card, CardContent, CardDescription } from "@/components/ui/card";
+import { IdentityTile } from "@/components/ui/Initial";
 
-/**
- * Unified stat card — label, value, optional tone and hint.
- * Replaces the four divergent stat-card variants across the portal and admin.
- */
+type StatCardTone = "default" | "up" | "down" | "warn";
+type StatCardSize = "default" | "compact";
+
 export function StatCard({
   label,
   value,
@@ -11,39 +12,69 @@ export function StatCard({
   hint,
   icon,
   onClick,
+  size = "default",
+  children,
 }: {
   label: string;
-  value: ReactNode;
-  tone?: "default" | "up" | "down" | "warn";
+  value?: ReactNode;
+  tone?: StatCardTone;
   hint?: ReactNode;
   icon?: ReactNode;
   onClick?: () => void;
+  size?: StatCardSize;
+  children?: ReactNode;
 }) {
   const toneClass =
     tone === "up" ? "text-up" : tone === "down" ? "text-down" : tone === "warn" ? "text-primary" : "text-foreground";
-  const body = (
-    <>
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-lg font-semibold tabular-nums leading-tight ${toneClass}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-    </>
-  );
+  const labelClass = size === "compact"
+    ? "text-[10px] font-medium uppercase leading-tight tracking-wide"
+    : "text-xs font-medium";
+  const valueClass = size === "compact"
+    ? "text-sm font-semibold"
+    : "text-xl font-semibold";
+  const hintClass = size === "compact" ? "text-[10px]" : "text-xs";
+
   if (onClick) {
     return (
       <button
         type="button"
         onClick={onClick}
-        className="bevel-surface glass-stat-surface flex w-full items-start gap-2.5 rounded-xl bg-card p-4 text-left transition-colors hover:bg-accent/50"
+        className="bevel-surface glass-stat-surface flex w-full items-start gap-3 rounded-xl bg-card p-4 text-left shadow-panel transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {icon && <span className="mt-0.5 shrink-0">{icon}</span>}
-        <span className="min-w-0 flex-1">{body}</span>
+        {icon && <IdentityTile tone="brand">{icon}</IdentityTile>}
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-baseline justify-between gap-3">
+            <span className={`min-w-0 flex-1 truncate text-muted-foreground ${labelClass}`}>{label}</span>
+            {value != null && (
+              <span className={`max-w-[60%] shrink-0 wrap-break-words text-right leading-tight tabular-nums ${valueClass} ${toneClass}`}>
+                {value}
+              </span>
+            )}
+          </span>
+          {hint != null && <span className={`mt-1 block leading-snug text-muted-foreground ${hintClass}`}>{hint}</span>}
+          {children != null && <span className="mt-2 block">{children}</span>}
+        </span>
       </button>
     );
   }
+
   return (
-    <div className="bevel-surface glass-stat-surface flex items-start gap-2.5 rounded-xl bg-card p-5">
-      {icon && <span className="mt-0.5 shrink-0">{icon}</span>}
-      <div className="min-w-0 flex-1">{body}</div>
-    </div>
+    <Card className="bevel-surface glass-stat-surface gap-0 rounded-xl bg-card py-0 shadow-panel">
+      <CardContent className={`flex items-start gap-3 ${size === "compact" ? "p-3" : "p-4"}`}>
+        {icon && <IdentityTile tone="brand">{icon}</IdentityTile>}
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-baseline justify-between gap-3">
+            <CardDescription className={`min-w-0 flex-1 truncate leading-tight ${labelClass}`}>{label}</CardDescription>
+            {value != null && (
+              <div className={`max-w-[60%] shrink-0 wrap-break-words text-right leading-tight tabular-nums ${valueClass} ${toneClass}`}>
+                {value}
+              </div>
+            )}
+          </div>
+          {hint != null && <div className={`mt-1 min-w-0 leading-snug text-muted-foreground ${hintClass}`}>{hint}</div>}
+          {children != null && <div className="mt-2 grid gap-1.5">{children}</div>}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

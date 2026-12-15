@@ -141,21 +141,21 @@ export function TransactionsTab({ transactions }: { transactions: Txn[] }) {
           value={<>{totals.net >= 0 ? "+" : ""}{fmtAmount(totals.net)} <span className="text-sm font-medium text-muted-foreground">USD</span></>}
           tone={totals.net > 0 ? "up" : totals.net < 0 ? "down" : "default"}
           hint="Completed transactions"
-          icon={<Repeat size={16} strokeWidth={1.75} aria-hidden className="text-text-muted" />}
+          icon={<Repeat size={16} strokeWidth={1.75} aria-hidden className="text-brand" />}
         />
         <StatCard
           label="Deposits"
           value={<>{fmtAmount(totals.monthDeposits)} <span className="text-sm font-medium text-muted-foreground">USD</span></>}
           tone={totals.monthDeposits > 0 ? "up" : "default"}
           hint="This month"
-          icon={<ArrowDownToLine size={16} strokeWidth={1.75} aria-hidden className="text-text-muted" />}
+          icon={<ArrowDownToLine size={16} strokeWidth={1.75} aria-hidden className="text-brand" />}
         />
         <StatCard
           label="Withdrawals"
           value={<>{fmtAmount(totals.monthWithdrawals)} <span className="text-sm font-medium text-muted-foreground">USD</span></>}
           tone={totals.monthWithdrawals > 0 ? "down" : "default"}
           hint="This month"
-          icon={<ArrowUpFromLine size={16} strokeWidth={1.75} aria-hidden className="text-text-muted" />}
+          icon={<ArrowUpFromLine size={16} strokeWidth={1.75} aria-hidden className="text-brand" />}
         />
       </div>
 

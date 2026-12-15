@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/Alert";
+import { StatCard } from "@/components/ui/StatCard";
 
 interface ReconciliationStatus {
   activeBlocks: { scope: "TRADE" | "WITHDRAW"; reason: string; createdAt: string }[];
@@ -28,16 +29,17 @@ export function AccountReconciliationStatus({ status }: { status: Reconciliation
         <Badge variant="secondary" role="status" className={`border ${stateClass}`}>{state}</Badge>
       </div>
 
-      <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Metric label="Open cases" value={String(status.openCaseCount)} alert={status.openCaseCount > 0} />
-        <Metric label="Critical cases" value={String(status.criticalCaseCount)} alert={status.criticalCaseCount > 0} />
-        <Metric label="Payment mismatches" value={String(status.paymentMismatchCount)} alert={status.paymentMismatchCount > 0} />
-        <Metric
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatCard label="Open cases" value={String(status.openCaseCount)} tone={status.openCaseCount > 0 ? "down" : "default"} size="compact" />
+        <StatCard label="Critical cases" value={String(status.criticalCaseCount)} tone={status.criticalCaseCount > 0 ? "down" : "default"} size="compact" />
+        <StatCard label="Payment mismatches" value={String(status.paymentMismatchCount)} tone={status.paymentMismatchCount > 0 ? "down" : "default"} size="compact" />
+        <StatCard
           label="Last check"
           value={status.lastRun?.completedAt ? new Date(status.lastRun.completedAt).toLocaleString("en-US") : status.lastRun?.status ?? "Not run"}
-          alert={status.lastRun?.status === "FAILED"}
+          tone={status.lastRun?.status === "FAILED" ? "down" : "default"}
+          size="compact"
         />
-      </dl>
+      </div>
 
       {status.activeBlocks.length > 0 && (
         <Alert tone="err" className="mt-4">
@@ -50,15 +52,6 @@ export function AccountReconciliationStatus({ status }: { status: Reconciliation
         </Alert>
       )}
     </section>
-  );
-}
-
-function Metric({ label, value, alert = false }: { label: string; value: string; alert?: boolean }) {
-  return (
-    <div className="rounded border border-border bg-muted/50 p-2.5">
-      <dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt>
-      <dd className={`mt-1 text-xs font-semibold ${alert ? "text-down" : "text-foreground"}`}>{value}</dd>
-    </div>
   );
 }
 

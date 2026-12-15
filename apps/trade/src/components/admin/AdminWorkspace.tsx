@@ -5,6 +5,8 @@ import { KycReview } from "./KycReview";
 import { PaymentsReview, type PaymentRequestRow } from "./PaymentsReview";
 import { ReconciliationReview } from "./ReconciliationReview";
 import { AdminUserActions } from "./AdminUserActions";
+import { AdminSpotWorkspace } from "./AdminSpotWorkspace";
+import { UserSpotHoldingsPanel } from "./UserSpotHoldingsPanel";
 import { AdminMessages } from "./AdminMessages";
 import { GroupsPanel } from "./GroupsPanel";
 import { useAdminPersistentState } from "./useAdminPersistentState";
@@ -51,6 +53,7 @@ type TabKey =
   | "kyc"
   | "payments"
   | "ledger"
+  | "spot"
   | "executions"
   | "reconciliation"
   | "support"
@@ -147,6 +150,7 @@ const TAB_DEFINITIONS: Array<{ key: TabKey; label: string; permission: Permissio
   { key: "kyc", label: "KYC", permission: "KYC_READ" },
   { key: "payments", label: "Payments", permission: "PAYMENT_READ" },
   { key: "ledger", label: "Ledger", permission: "LEDGER_READ" },
+  { key: "spot", label: "Spot", permission: "USER_READ" },
   { key: "executions", label: "Executions", permission: "EXECUTION_READ" },
   { key: "reconciliation", label: "Reconciliation", permission: "RECONCILIATION_READ" },
   { key: "support", label: "Support", permission: "SUPPORT_READ" },
@@ -161,7 +165,7 @@ const TAB_DEFINITIONS: Array<{ key: TabKey; label: string; permission: Permissio
 /** Sidebar grouping — mirrors how an operations team thinks about the console. */
 const NAV_SECTIONS: Array<{ label: string; tabs: TabKey[] }> = [
   { label: "Operations", tabs: ["overview", "users", "groups"] },
-  { label: "Finance", tabs: ["kyc", "payments", "ledger", "executions", "reconciliation"] },
+  { label: "Finance", tabs: ["kyc", "payments", "ledger", "spot", "executions", "reconciliation"] },
   { label: "Risk & Compliance", tabs: ["risk", "audit", "changes"] },
   { label: "Platform", tabs: ["support", "messages", "instruments", "health"] },
 ];
@@ -363,6 +367,7 @@ export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
       {tab === "kyc" && <KycPanel canDecide={can("KYC_DECIDE")} canAccess={can("KYC_DOCUMENT_ACCESS")} />}
       {tab === "payments" && <PaymentsPanel canPrepare={can("PAYMENT_PREPARE")} canApprove={can("PAYMENT_APPROVE")} simpleApproval={simpleApproval} />}
       {tab === "ledger" && <LedgerPanel />}
+      {tab === "spot" && <AdminSpotWorkspace />}
       {tab === "executions" && <ExecutionsPanel canManage={can("EXECUTION_MANAGE")} />}
       {tab === "reconciliation" && <ReconciliationReview canManage={can("RECONCILIATION_MANAGE")} />}
       {tab === "messages" && <AdminMessages chatWith={chatWith} onChatHandled={() => setChatWith(null)} />}
@@ -872,17 +877,20 @@ function PaginatedUsers({
         { label: "Location", value: [u.kyc?.city, u.kyc?.country].filter(Boolean).join(", ") || "—" },
       ]}
       renderDetailExtra={(u) => (
-        (canManage || canAdjustBalance) ? (
-          <AdminUserActions
-            user={u as unknown as ManagedUserRow}
-            onChanged={onChanged}
-            onOpenChat={(usr) => onOpenChat(users.find((c) => c.id === usr.id) ?? u)}
-            onManageBalance={canAdjustBalance && onManageBalance ? (usr) => onManageBalance(users.find((c) => c.id === usr.id) ?? u) : undefined}
-            onEditSettings={canAdjustBalance && onEditSettings ? (usr) => onEditSettings(users.find((c) => c.id === usr.id) ?? u) : undefined}
-            onProposeRole={onProposeRole ? (usr, action) => onProposeRole(users.find((c) => c.id === usr.id) ?? u, action) : undefined}
-            canManage={canManage}
-          />
-        ) : undefined
+        <div className="mt-4 flex flex-col gap-4">
+          <UserSpotHoldingsPanel key={u.id} userId={u.id} />
+          {(canManage || canAdjustBalance) && (
+            <AdminUserActions
+              user={u as unknown as ManagedUserRow}
+              onChanged={onChanged}
+              onOpenChat={(usr) => onOpenChat(users.find((c) => c.id === usr.id) ?? u)}
+              onManageBalance={canAdjustBalance && onManageBalance ? (usr) => onManageBalance(users.find((c) => c.id === usr.id) ?? u) : undefined}
+              onEditSettings={canAdjustBalance && onEditSettings ? (usr) => onEditSettings(users.find((c) => c.id === usr.id) ?? u) : undefined}
+              onProposeRole={onProposeRole ? (usr, action) => onProposeRole(users.find((c) => c.id === usr.id) ?? u, action) : undefined}
+              canManage={canManage}
+            />
+          )}
+        </div>
       )}
       emptyTitle={emptyLabel ?? "No users found."}
     />

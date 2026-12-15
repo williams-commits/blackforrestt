@@ -116,6 +116,7 @@ export const ADMIN_TAB_ICONS: Record<string, LucideIcon> = {
   kyc: IdCard,
   payments: CreditCard,
   ledger: BookOpenText,
+  spot: CandlestickChart,
   executions: CandlestickChart,
   reconciliation: Scale,
   support: LifeBuoy,

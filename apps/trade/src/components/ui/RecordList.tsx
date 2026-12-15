@@ -25,6 +25,7 @@ const RECORD_TITLE_ICONS: Record<string, LucideIcon> = {
   "Transaction history": ArrowLeftRight,
   Postings: BookOpenText,
   "Positions by user": UsersRound,
+  "User Spot positions": CandlestickChart,
   Symbols: CandlestickChart,
   Rules: ShieldAlert,
   Events: ScrollText,

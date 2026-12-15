@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Prisma, type InstrumentCategory, type SpotTradeSide } from "@prisma/client";
+import { Prisma, type Instrument, type InstrumentCategory, type SpotTradeSide } from "@prisma/client";
 import { hub } from "./engine/hub";
 import { isUserBlocked } from "./reconciliation";
 import { resolveUserSettings } from "./userSettings";
@@ -36,6 +36,139 @@ export interface SpotTradeInput {
   idempotencyKey: string;
 }
 
+type SpotHoldingRecord = Prisma.SpotHoldingGetPayload<{ include: { instrument: true } }>;
+type SpotInstrumentRecord = Pick<Instrument, "symbol" | "name" | "category" | "base" | "quote" | "digits" | "spotFeeBps">;
+
+function spotInstrumentView(instrument: SpotInstrumentRecord) {
+  const quote = hub.spotQuote(instrument.symbol);
+  const conversion = quote?.quoteToAccountRate;
+  const usable = quote && conversion != null && conversion > 0 &&
+    quote.marketData.data_status !== "UNAVAILABLE" &&
+    quote.marketData.data_status !== "UNKNOWN";
+
+  return {
+    symbol: instrument.symbol,
+    name: instrument.name,
+    category: instrument.category,
+    base: instrument.base,
+    quoteCurrency: instrument.quote,
+    digits: instrument.digits,
+    feeBps: instrument.spotFeeBps.toFixed(4),
+    bidUsd: usable ? money(new Decimal(quote.bid).mul(conversion)).toFixed(8) : null,
+    askUsd: usable ? money(new Decimal(quote.ask).mul(conversion)).toFixed(8) : null,
+    marketStatus: quote?.marketHours.isOpen ? "OPEN" : "CLOSED",
+    dataStatus: quote?.marketData.data_status ?? "UNAVAILABLE",
+  };
+}
+
+function spotHoldingView(holding: SpotHoldingRecord) {
+  const asset = spotInstrumentView(holding.instrument);
+  const bid = asset.bidUsd == null ? null : new Decimal(asset.bidUsd);
+  const marketValue = bid ? money(holding.quantity.mul(bid)) : null;
+  const costBasis = money(holding.quantity.mul(holding.averageCostUsd));
+
+  return {
+    symbol: holding.symbol,
+    name: holding.instrument.name,
+    category: holding.instrument.category,
+    quantity: holding.quantity.toFixed(8),
+    averageCostUsd: holding.averageCostUsd.toFixed(8),
+    costBasisUsd: costBasis.toFixed(8),
+    realizedPnlUsd: holding.realizedPnlUsd.toFixed(8),
+    bidUsd: asset.bidUsd,
+    marketValueUsd: marketValue?.toFixed(8) ?? null,
+    unrealizedPnlUsd: marketValue ? money(marketValue.sub(costBasis)).toFixed(8) : null,
+    dataStatus: asset.dataStatus,
+  };
+}
+
+export async function getSpotHoldings(userId: string) {
+  const holdings = await prisma.spotHolding.findMany({
+    where: { userId, quantity: { gt: new Decimal(0) } },
+    include: { instrument: true },
+    orderBy: { symbol: "asc" },
+  });
+  return holdings.map(spotHoldingView);
+}
+
+export async function getAdminSpotHoldings({
+  query,
+  category,
+  cursor,
+  limit,
+}: {
+  query?: string;
+  category?: Extract<InstrumentCategory, "STOCK" | "CRYPTO">;
+  cursor?: string;
+  limit: number;
+}) {
+  const searchTerms = query?.split(/\s+/).filter(Boolean).slice(0, 5) ?? [];
+  const where: Prisma.SpotHoldingWhereInput = {
+    quantity: { gt: new Decimal(0) },
+    ...(category ? { instrument: { is: { category } } } : {}),
+    ...(searchTerms.length
+      ? {
+          AND: searchTerms.map((term) => ({
+            OR: [
+              { symbol: { contains: term, mode: "insensitive" as const } },
+              { instrument: { is: { name: { contains: term, mode: "insensitive" as const } } } },
+              {
+                user: {
+                  is: {
+                    OR: [
+                      { id: { contains: term, mode: "insensitive" as const } },
+                      { name: { contains: term, mode: "insensitive" as const } },
+                      { email: { contains: term, mode: "insensitive" as const } },
+                      { accountNo: { contains: term } },
+                    ],
+                  },
+                },
+              },
+            ],
+          })),
+        }
+      : {}),
+  };
+  const [page, total, userGroups, assetGroups] = await Promise.all([
+    prisma.spotHolding.findMany({
+      where,
+      include: {
+        instrument: true,
+        user: { select: { id: true, name: true, email: true, accountNo: true } },
+      },
+      orderBy: { id: "asc" },
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    }),
+    prisma.spotHolding.count({ where }),
+    prisma.spotHolding.groupBy({ by: ["userId"], where }),
+    prisma.spotHolding.groupBy({ by: ["symbol"], where }),
+  ]);
+  const hasMore = page.length > limit;
+  const holdings = page.slice(0, limit);
+
+  return {
+    holdings: holdings.map(({ user, ...holding }) => ({
+      id: holding.id,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        accountNo: user.accountNo,
+      },
+      ...spotHoldingView(holding),
+      updatedAt: holding.updatedAt.toISOString(),
+    })),
+    total,
+    summary: {
+      activePositions: total,
+      accountsHolding: userGroups.length,
+      assetsHeld: assetGroups.length,
+    },
+    nextCursor: hasMore ? holdings.at(-1)?.id ?? null : null,
+  };
+}
+
 export async function getSpotPortfolio(userId: string) {
   const [instruments, holdings, balances] = await Promise.all([
     prisma.instrument.findMany({
@@ -49,47 +182,8 @@ export async function getSpotPortfolio(userId: string) {
     }),
     prisma.$transaction((tx) => userLedgerBalances(tx, userId, "USD")),
   ]);
-  const instrumentView = (instrument: (typeof instruments)[number]) => {
-    const quote = hub.spotQuote(instrument.symbol);
-    const conversion = quote?.quoteToAccountRate;
-    const usable = quote && conversion != null && conversion > 0 &&
-      quote.marketData.data_status !== "UNAVAILABLE" &&
-      quote.marketData.data_status !== "UNKNOWN";
-    return {
-      symbol: instrument.symbol,
-      name: instrument.name,
-      category: instrument.category,
-      base: instrument.base,
-      quoteCurrency: instrument.quote,
-      digits: instrument.digits,
-      feeBps: instrument.spotFeeBps.toFixed(4),
-      bidUsd: usable ? money(new Decimal(quote.bid).mul(conversion)).toFixed(8) : null,
-      askUsd: usable ? money(new Decimal(quote.ask).mul(conversion)).toFixed(8) : null,
-      marketStatus: quote?.marketHours.isOpen ? "OPEN" : "CLOSED",
-      dataStatus: quote?.marketData.data_status ?? "UNAVAILABLE",
-    };
-  };
-
-  const instrumentData = instruments.map(instrumentView);
-  const portfolioHoldings = holdings.map((holding) => {
-    const asset = instrumentView(holding.instrument);
-    const bid = asset.bidUsd == null ? null : new Decimal(asset.bidUsd);
-    const marketValue = bid ? money(holding.quantity.mul(bid)) : null;
-    const costBasis = money(holding.quantity.mul(holding.averageCostUsd));
-    return {
-      symbol: holding.symbol,
-      name: holding.instrument.name,
-      category: holding.instrument.category,
-      quantity: holding.quantity.toFixed(8),
-      averageCostUsd: holding.averageCostUsd.toFixed(8),
-      costBasisUsd: costBasis.toFixed(8),
-      realizedPnlUsd: holding.realizedPnlUsd.toFixed(8),
-      bidUsd: asset.bidUsd,
-      marketValueUsd: marketValue?.toFixed(8) ?? null,
-      unrealizedPnlUsd: marketValue ? money(marketValue.sub(costBasis)).toFixed(8) : null,
-      dataStatus: asset.dataStatus,
-    };
-  });
+  const instrumentData = instruments.map(spotInstrumentView);
+  const portfolioHoldings = holdings.map(spotHoldingView);
 
   return {
     instruments: instrumentData,

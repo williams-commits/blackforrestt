@@ -28,12 +28,22 @@ interface UserSpotHoldingsResponse {
   error?: string;
 }
 
-export function UserSpotHoldingsPanel({ userId }: { userId: string }) {
+export function UserSpotHoldingsPanel({
+  userId,
+  category,
+}: {
+  userId: string;
+  category?: "STOCK" | "CRYPTO";
+}) {
   const [holdings, setHoldings] = useState<UserSpotHolding[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const totals = useMemo(() => holdings.reduce((summary, holding) => {
+  const visibleHoldings = useMemo(
+    () => category ? holdings.filter((holding) => holding.category === category) : holdings,
+    [category, holdings],
+  );
+  const totals = useMemo(() => visibleHoldings.reduce((summary, holding) => {
     summary.costBasis += Number(holding.costBasisUsd);
     summary.realizedPnl += Number(holding.realizedPnlUsd);
     if (holding.marketValueUsd != null) {
@@ -45,7 +55,7 @@ export function UserSpotHoldingsPanel({ userId }: { userId: string }) {
       summary.markedPositions += 1;
     }
     return summary;
-  }, { costBasis: 0, marketValue: 0, unrealizedPnl: 0, realizedPnl: 0, pricedPositions: 0, markedPositions: 0 }), [holdings]);
+  }, { costBasis: 0, marketValue: 0, unrealizedPnl: 0, realizedPnl: 0, pricedPositions: 0, markedPositions: 0 }), [visibleHoldings]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -81,10 +91,14 @@ export function UserSpotHoldingsPanel({ userId }: { userId: string }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <CardTitle className="text-sm">Spot holdings</CardTitle>
-            <CardDescription>Current positions, cost basis, and marked performance.</CardDescription>
+            <CardDescription>
+              {category
+                ? `Current ${category.toLowerCase()} Spot positions, cost basis, and marked performance.`
+                : "Current positions, cost basis, and marked performance."}
+            </CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {!loading && !error && <Badge variant="secondary">{holdings.length} {holdings.length === 1 ? "asset" : "assets"}</Badge>}
+            {!loading && !error && <Badge variant="secondary">{visibleHoldings.length} {visibleHoldings.length === 1 ? "asset" : "assets"}</Badge>}
             <Button
               type="button"
               variant="ghost"
@@ -121,29 +135,33 @@ export function UserSpotHoldingsPanel({ userId }: { userId: string }) {
             </div>
           </Alert>
         )}
-        {!loading && !error && holdings.length === 0 && (
+        {!loading && !error && visibleHoldings.length === 0 && (
           <div className="flex flex-col items-center rounded-xl bg-muted/30 px-4 py-6 text-center">
             <span className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
               <Coins size={16} aria-hidden />
             </span>
             <p className="mt-2 text-sm font-medium">No active spot holdings</p>
-            <p className="mt-1 text-xs text-muted-foreground">This user does not currently hold spot assets.</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {category
+                ? `This user does not currently hold ${category.toLowerCase()} Spot assets.`
+                : "This user does not currently hold spot assets."}
+            </p>
           </div>
         )}
-        {!loading && !error && holdings.length > 0 && (
+        {!loading && !error && visibleHoldings.length > 0 && (
           <>
             <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
               <PortfolioMetric label="Cost basis" value={formatUsd(totals.costBasis.toFixed(8))} />
               <PortfolioMetric
                 label="Known market value"
                 value={formatUsd(totals.marketValue.toFixed(8))}
-                detail={pricedDetail(totals.pricedPositions, holdings.length)}
+                detail={pricedDetail(totals.pricedPositions, visibleHoldings.length)}
                 icon={<Coins size={13} aria-hidden />}
               />
               <PortfolioMetric
-                label={totals.markedPositions === holdings.length ? "Unrealized P/L" : "Known unrealized P/L"}
+                label={totals.markedPositions === visibleHoldings.length ? "Unrealized P/L" : "Known unrealized P/L"}
                 value={formatUsd(totals.unrealizedPnl.toFixed(8))}
-                detail={pricedDetail(totals.markedPositions, holdings.length)}
+                detail={pricedDetail(totals.markedPositions, visibleHoldings.length)}
                 tone={pnlTone(totals.unrealizedPnl)}
                 icon={totals.unrealizedPnl >= 0
                   ? <TrendingUp size={13} aria-hidden />
@@ -159,7 +177,7 @@ export function UserSpotHoldingsPanel({ userId }: { userId: string }) {
               />
             </div>
             <div className="flex flex-col divide-y divide-border/60 overflow-hidden rounded-xl bg-muted/20">
-              {holdings.map((holding) => (
+              {visibleHoldings.map((holding) => (
                 <div key={holding.symbol} className="grid min-w-0 gap-3 p-3 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,2fr)] sm:items-center">
                   <div className="flex min-w-0 items-center gap-3">
                     <InstrumentIcon symbol={holding.symbol} size={36} />

@@ -103,23 +103,27 @@ export async function getAdminSpotHoldings({
   limit: number;
 }) {
   const searchTerms = query?.split(/\s+/).filter(Boolean).slice(0, 5) ?? [];
-  const where: Prisma.SpotHoldingWhereInput = {
+  const activeHoldingWhere: Prisma.SpotHoldingWhereInput = {
     quantity: { gt: new Decimal(0) },
     ...(category ? { instrument: { is: { category } } } : {}),
+  };
+  const where: Prisma.UserWhereInput = {
+    spotHoldings: { some: activeHoldingWhere },
     ...(searchTerms.length
       ? {
           AND: searchTerms.map((term) => ({
             OR: [
-              { symbol: { contains: term, mode: "insensitive" as const } },
-              { instrument: { is: { name: { contains: term, mode: "insensitive" as const } } } },
+              { id: { contains: term, mode: "insensitive" as const } },
+              { name: { contains: term, mode: "insensitive" as const } },
+              { email: { contains: term, mode: "insensitive" as const } },
+              { accountNo: { contains: term } },
               {
-                user: {
-                  is: {
+                spotHoldings: {
+                  some: {
+                    ...activeHoldingWhere,
                     OR: [
-                      { id: { contains: term, mode: "insensitive" as const } },
-                      { name: { contains: term, mode: "insensitive" as const } },
-                      { email: { contains: term, mode: "insensitive" as const } },
-                      { accountNo: { contains: term } },
+                      { symbol: { contains: term, mode: "insensitive" as const } },
+                      { instrument: { is: { name: { contains: term, mode: "insensitive" as const } } } },
                     ],
                   },
                 },
@@ -129,43 +133,58 @@ export async function getAdminSpotHoldings({
         }
       : {}),
   };
-  const [page, total, userGroups, assetGroups] = await Promise.all([
-    prisma.spotHolding.findMany({
+  const [page, total] = await Promise.all([
+    prisma.user.findMany({
       where,
       include: {
-        instrument: true,
-        user: { select: { id: true, name: true, email: true, accountNo: true } },
+        spotHoldings: {
+          where: activeHoldingWhere,
+          include: { instrument: true },
+          orderBy: { symbol: "asc" },
+        },
       },
       orderBy: { id: "asc" },
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     }),
-    prisma.spotHolding.count({ where }),
-    prisma.spotHolding.groupBy({ by: ["userId"], where }),
-    prisma.spotHolding.groupBy({ by: ["symbol"], where }),
+    prisma.user.count({ where }),
   ]);
   const hasMore = page.length > limit;
-  const holdings = page.slice(0, limit);
+  const accounts = page.slice(0, limit);
 
   return {
-    holdings: holdings.map(({ user, ...holding }) => ({
-      id: holding.id,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        accountNo: user.accountNo,
-      },
-      ...spotHoldingView(holding),
-      updatedAt: holding.updatedAt.toISOString(),
-    })),
-    total,
-    summary: {
-      activePositions: total,
-      accountsHolding: userGroups.length,
-      assetsHeld: assetGroups.length,
-    },
-    nextCursor: hasMore ? holdings.at(-1)?.id ?? null : null,
+    accounts: accounts.map((account) => {
+      const holdings = account.spotHoldings.map(spotHoldingView);
+      const pricedHoldings = holdings.filter((holding) => holding.marketValueUsd != null);
+      const markedHoldings = holdings.filter((holding) => holding.unrealizedPnlUsd != null);
+      const sum = (values: Array<string | null>) => values.reduce(
+        (total, value) => total.add(value == null ? 0 : new Decimal(value)),
+        new Decimal(0),
+      );
+
+      return {
+        user: {
+          id: account.id,
+          name: account.name,
+          email: account.email,
+          accountNo: account.accountNo,
+        },
+        positionCount: holdings.length,
+        assetSymbols: holdings.map((holding) => holding.symbol),
+        costBasisUsd: sum(holdings.map((holding) => holding.costBasisUsd)).toFixed(8),
+        realizedPnlUsd: sum(holdings.map((holding) => holding.realizedPnlUsd)).toFixed(8),
+        marketValueUsd: pricedHoldings.length
+          ? sum(pricedHoldings.map((holding) => holding.marketValueUsd)).toFixed(8)
+          : null,
+        unrealizedPnlUsd: markedHoldings.length
+          ? sum(markedHoldings.map((holding) => holding.unrealizedPnlUsd)).toFixed(8)
+          : null,
+        pricedPositions: pricedHoldings.length,
+        markedPositions: markedHoldings.length,
+      };
+    }),
+    totalAccounts: total,
+    nextCursor: hasMore ? accounts.at(-1)?.id ?? null : null,
   };
 }
 

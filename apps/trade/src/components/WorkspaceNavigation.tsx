@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { ArrowLeftRight, CandlestickChart, Shield, UserRound } from "lucide-react";
+import { ArrowLeftRight, Coins, Shield, UserRound } from "lucide-react";
 
 type Workspace = "trade" | "spot" | "account" | "admin";
 
 const WORKSPACES = [
-  { key: "trade", href: "/trade", label: "Trade", compactLabel: "Trade", Icon: ArrowLeftRight },
-  { key: "spot", href: "/spot", label: "Spot", compactLabel: "Spot", Icon: CandlestickChart },
   { key: "account", href: "/account", label: "Account", compactLabel: "Account", Icon: UserRound },
+  { key: "trade", href: "/trade", label: "Trade", compactLabel: "Trade", Icon: ArrowLeftRight },
+  { key: "spot", href: "/spot", label: "Spot", compactLabel: "Spot", Icon: Coins },
   { key: "admin", href: "/admin", label: "Admin", compactLabel: "Admin", Icon: Shield },
 ] as const;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, CandlestickChart, ChartNoAxesCombined, ChevronDown, LogOut, Menu, Settings, Shield, Sun, User } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Coins, ChartNoAxesCombined, ChevronDown, LogOut, Menu, Settings, Shield, Sun, User } from "lucide-react";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -188,9 +188,9 @@ function WorkspaceMenu({ showAdmin }: { showAdmin: boolean }) {
         <DropdownMenuContent align="start" className="w-56">
           <DropdownMenuLabel>{t("abMenuWorkspace")}</DropdownMenuLabel>
           <MenuLink href="/markets" icon={<ChartNoAxesCombined size={14} strokeWidth={2} aria-hidden />} label={t("abMenuMarkets")} />
-          <MenuLink href="/trade" icon={<ArrowLeftRight size={14} strokeWidth={2} aria-hidden />} label={t("abMenuTrade")} />
-          <MenuLink href="/spot" icon={<CandlestickChart size={14} strokeWidth={2} aria-hidden />} label="Spot" />
           <MenuLink href="/account" icon={<AccountIcon />} label={t("abMenuAccount")} />
+          <MenuLink href="/trade" icon={<ArrowLeftRight size={14} strokeWidth={2} aria-hidden />} label={t("abMenuTrade")} />
+          <MenuLink href="/spot" icon={<Coins size={14} strokeWidth={2} aria-hidden />} label="Spot" />
           {showAdmin && <MenuLink href="/admin" icon={<AdminIcon />} label={t("aumAdmin")} />}
         </DropdownMenuContent>
       </DropdownMenu>

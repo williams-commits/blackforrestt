@@ -435,9 +435,9 @@ export function SpotClient() {
         </SheetContent>
       </Sheet>
 
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(245px,0.78fr)_minmax(0,2.4fr)] lg:items-stretch">
-        <div className="relative hidden min-h-0 lg:block">
-          <Card className="absolute inset-0 flex min-h-0 flex-col overflow-hidden pt-6 pb-0">
+      <div className="grid min-w-0 gap-0 overflow-hidden lg:grid-cols-[minmax(245px,0.78fr)_minmax(0,2.4fr)] lg:items-stretch lg:rounded-xl lg:border lg:border-border-soft">
+        <div className="relative hidden min-h-0 border-border-soft lg:block lg:border-r">
+          <Card className="absolute inset-0 flex min-h-0 flex-col overflow-hidden pt-6 pb-0 lg:rounded-none lg:border-0 lg:shadow-none">
             <CardHeader>
               <CardTitle className="text-base">Spot markets</CardTitle>
               <CardDescription>Approved assets with live market data.</CardDescription>
@@ -456,7 +456,7 @@ export function SpotClient() {
           </Card>
         </div>
 
-        <Card className="gap-0 min-w-0 overflow-hidden p-0">
+        <Card className="gap-0 min-w-0 overflow-hidden p-0 lg:rounded-none lg:border-0 lg:shadow-none">
           <CardContent className="p-0">
             <div className="grid min-w-0 lg:items-stretch lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.9fr)]">
               <SpotMiniChart
@@ -1135,7 +1135,7 @@ function SpotMiniChart({
         <div className="shrink-0 text-right">
           <p className="text-base font-semibold tabular-nums text-text">{formatUsd(priceUsd)}</p>
           <p className={cn("mt-0.5 text-xs font-medium tabular-nums", changeTone)}>
-            {changePct == null ? "Change unavailable" : `${changePct > 0 ? "+" : ""}${changePct.toFixed(2)}%`}
+            {changePct == null ? "—" : `${changePct > 0 ? "+" : ""}${changePct.toFixed(2)}%`}
           </p>
         </div>
       </header>

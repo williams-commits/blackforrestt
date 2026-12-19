@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BriefcaseBusiness, Check, CircleDollarSign, Pencil, Plus, RefreshCw, Search, UsersRound, UserRound, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BriefcaseBusiness, CalendarDays, Check, CircleDollarSign, FileText, Hash, Pencil, Percent, Plus, RefreshCw, Search, Tag, UsersRound, UserRound, X } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { SimpleDialog } from "@/components/ui/Dialog";
@@ -133,7 +133,16 @@ function ProductFields({
   const textField = (
     key: Exclude<keyof ProductForm, "available">,
     label: string,
-    props: { type?: string; min?: string; max?: string; step?: string; required?: boolean; disabled?: boolean } = {},
+    props: {
+      type?: string;
+      min?: string;
+      max?: string;
+      step?: string;
+      required?: boolean;
+      disabled?: boolean;
+      placeholder?: string;
+      startIcon?: ReactNode;
+    } = {},
   ) => (
     <div key={key} className="flex flex-col gap-1.5">
       <Label htmlFor={`${idPrefix}-${String(key)}`}>{label}</Label>
@@ -145,6 +154,8 @@ function ProductFields({
         step={props.step}
         required={props.required}
         disabled={props.disabled}
+        placeholder={props.placeholder}
+        startIcon={props.startIcon}
         value={form[key]}
         onChange={(event) => onChange(key, event.target.value)}
       />
@@ -159,8 +170,8 @@ function ProductFields({
           <p className="mt-0.5 text-xs text-muted-foreground">Set the name and customer-facing description.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          {textField("code", "Product code", { required: true, disabled: !allowCode })}
-          {textField("name", "Name", { required: true })}
+          {textField("code", "Product code", { required: true, disabled: !allowCode, placeholder: "e.g. BF-ETF-01", startIcon: <Hash size={13} strokeWidth={2} aria-hidden /> })}
+          {textField("name", "Name", { required: true, placeholder: "e.g. Global Growth Fund", startIcon: <Tag size={13} strokeWidth={2} aria-hidden /> })}
           <div className="flex flex-col gap-1.5 sm:col-span-2">
             <Label htmlFor={`${idPrefix}-description`}>Description <span className="font-normal text-muted-foreground">· optional</span></Label>
             <Textarea
@@ -169,7 +180,8 @@ function ProductFields({
               maxLength={2000}
               value={form.description}
               onChange={(event) => onChange("description", event.target.value)}
-              placeholder="Explain the investment approach and terms."
+              placeholder="Describe the investment strategy and key terms."
+              startIcon={<FileText size={13} strokeWidth={2} aria-hidden />}
             />
           </div>
         </div>
@@ -181,11 +193,11 @@ function ProductFields({
           <p className="mt-0.5 text-xs text-muted-foreground">Rate and lock period are snapshotted for each enrollment.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          {textField("minInvestmentUsd", "Minimum investment (USD)", { type: "number", min: "0.00000001", step: "0.00000001", required: true })}
-          {textField("maxInvestmentUsd", "Maximum investment (USD)", { type: "number", min: "0.00000001", step: "0.00000001", required: true })}
-          {textField("capacityUsd", "Capacity (USD)", { type: "number", min: "0.00000001", step: "0.00000001" })}
-          {textField("dailyRatePercent", "Daily profit rate (%)", { type: "number", min: "0.0001", max: "100", step: "0.0001", required: true })}
-          {textField("lockPeriodDays", "Lock period (days)", { type: "number", min: "0", max: "3650", step: "1", required: true })}
+          {textField("minInvestmentUsd", "Minimum investment (USD)", { type: "number", min: "0.00000001", step: "0.00000001", required: true, placeholder: "e.g. 100", startIcon: <CircleDollarSign size={13} strokeWidth={2} aria-hidden /> })}
+          {textField("maxInvestmentUsd", "Maximum investment (USD)", { type: "number", min: "0.00000001", step: "0.00000001", required: true, placeholder: "e.g. 10000", startIcon: <CircleDollarSign size={13} strokeWidth={2} aria-hidden /> })}
+          {textField("capacityUsd", "Capacity (USD)", { type: "number", min: "0.00000001", step: "0.00000001", placeholder: "Leave blank for unlimited", startIcon: <CircleDollarSign size={13} strokeWidth={2} aria-hidden /> })}
+          {textField("dailyRatePercent", "Daily profit rate (%)", { type: "number", min: "0.0001", max: "100", step: "0.0001", required: true, placeholder: "e.g. 0.25", startIcon: <Percent size={13} strokeWidth={2} aria-hidden /> })}
+          {textField("lockPeriodDays", "Lock period (days)", { type: "number", min: "0", max: "3650", step: "1", required: true, placeholder: "e.g. 30", startIcon: <CalendarDays size={13} strokeWidth={2} aria-hidden /> })}
         </div>
       </section>
 
@@ -659,6 +671,8 @@ export function AdminEtfWorkspace() {
                   step="0.00000001"
                   value={enrollmentAmount}
                   onChange={(event) => setEnrollmentAmount(event.target.value)}
+                  placeholder="e.g. 100"
+                  startIcon={<CircleDollarSign size={13} strokeWidth={2} aria-hidden />}
                 />
               </div>
             </div>

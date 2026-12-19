@@ -27,7 +27,7 @@ import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { useTranslations } from "next-intl";
 
 interface Props {
-  current?: "trade" | "spot" | "etfs";
+  current?: "trade" | "spot" | "etfs" | "account";
   depositUiEnabled?: boolean;
   disabledPaymentMethods?: string[];
   walletAddresses?: WalletAddressEntry[];

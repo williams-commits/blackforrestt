@@ -551,6 +551,21 @@ html.dim .terminal-ui {
    the whole workspace while viewport units (dvh/vh) still fill the screen, so
    the layout stays a fixed-viewport app. MacBook-class widths are untouched. */
 @media (min-width: 1800px) and (min-height: 1000px) {
+  .professional-chart-panel {
+    zoom: 1.1;
+    width: 90.9091vw;
+    height: 90.9091dvh;
+  }
+}
+
+@media (min-width: 2400px) and (min-height: 1300px) {
+  .professional-chart-panel {
+    zoom: 1.25;
+    width: 80vw;
+    height: 80dvh;
+  }
+}
+/* @media (min-width: 1800px) and (min-height: 1000px) {
   .trade-workspace {
     zoom: 1.1;
     width: 90.9091vw;
@@ -564,7 +579,7 @@ html.dim .terminal-ui {
     width: 80vw;
     height: 80dvh;
   }
-}
+} */
 
 /* Accessible foregrounds for saturated trading actions. The bright brand
    hue remains for filled surfaces, while smaller text uses a deeper tone in

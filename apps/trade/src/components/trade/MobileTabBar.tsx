@@ -91,7 +91,7 @@ function MobileTabBarInner({
             <button
               type="button"
               onClick={() => setWorkspaceMenuOpen(true)}
-              aria-label="Open workspace navigation"
+              aria-label="Open Trade Hub navigation"
               aria-haspopup="dialog"
               aria-expanded={workspaceMenuOpen}
               className={cn(
@@ -100,7 +100,7 @@ function MobileTabBarInner({
               )}
             >
               <BriefcaseBusiness size={13} strokeWidth={2} aria-hidden />
-              Workspaces
+              Trade Hub
             </button>
           </li>
           <li className="px-1">
@@ -125,7 +125,7 @@ function MobileTabBarInner({
           className="terminal-ui max-h-[85dvh] gap-0 rounded-t-2xl border-t border-border-soft p-0 md:hidden"
         >
           <SheetHeader className="shrink-0 border-b border-border-soft px-4 py-3">
-            <SheetTitle>Workspaces</SheetTitle>
+            <SheetTitle>Trade Hub</SheetTitle>
             <SheetDescription>Choose Account, Trade, Spot, or ETFs.</SheetDescription>
           </SheetHeader>
           <div className="flex min-h-0 flex-col gap-2 overflow-y-auto p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
@@ -168,7 +168,7 @@ function MobileTabBarInner({
   );
 }
 
-/** Phone bottom navigation (<md): Markets, Workspaces, and Overview. The
+/** Phone bottom navigation (<md): Markets, Trade Hub, and Overview. The
  *  centralized workspace picker contains Account, Trade, Spot, and ETFs. */
 export function MobileTabBar({
   marginWarningPercent = 125,

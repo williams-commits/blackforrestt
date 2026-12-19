@@ -1,9 +1,8 @@
 import { redirect } from "next/navigation";
 import { prisma, resolveUserId } from "@/server/db";
 import { auth } from "@/auth";
-import { Logo } from "@/components/trade/Logo";
+import { AccountBar } from "@/components/trade/AccountBar";
 import { AccountShell } from "@/components/account/AccountShell";
-import { AccountUserMenu } from "@/components/account/AccountUserMenu";
 import { MobileTabBar } from "@/components/trade/MobileTabBar";
 import type { InstrumentView } from "@/lib/types";
 import { marketHoursForSymbol } from "@/lib/marketHours";
@@ -12,7 +11,6 @@ import { ADDRESS_DOCUMENT_TYPES, IDENTITY_DOCUMENT_TYPES } from "@/lib/kyc";
 import { currentBrandProfile } from "@/lib/branding";
 import { resolveUserSettings } from "@/server/userSettings";
 import { adminMessageThreads, countUnreadDirectMessages } from "@/server/adminUserManagement";
-import { WorkspaceNavigation } from "@/components/WorkspaceNavigation";
 import {
   customerFinanceDescription,
   customerFinanceReference,
@@ -174,24 +172,14 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="account-flat terminal-ui min-h-screen">
-      <header className="sticky top-0 z-20 flex min-h-12 flex-wrap items-center gap-3 border-b border-border-soft bg-card px-3 py-2 sm:flex-nowrap sm:px-4">
-        <Logo />
-        {/* Workspace navigation is available on tablets and desktop; phones
-            use the shared bottom workspace menu. */}
-        <WorkspaceNavigation
-          current="account"
-          showAdmin={session?.user?.role === "admin"}
-          className="order-3 hidden w-full md:flex sm:order-0 sm:w-auto"
-        />
-        <AccountUserMenu
-          userId={user.id}
-          displayName={user.name ?? user.email ?? "Trader"}
-          email={user.email ?? ""}
-          accountNo={user.accountNo}
-          isAdmin={session?.user?.role === "admin"}
-          showLanguageSwitcher
-        />
-      </header>
+      <AccountBar
+        current="account"
+        depositUiEnabled={settings.deposits.uiEnabled}
+        disabledPaymentMethods={["CARD", "BANK_TRANSFER", "CRYPTO"].filter(
+          (method) => !settings.deposits.allowedMethods.includes(method),
+        )}
+        walletAddresses={settings.deposits.walletAddresses}
+      />
 
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-360 px-4 py-8 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:px-6 sm:py-8 md:pb-6 lg:px-8">
         <AccountShell

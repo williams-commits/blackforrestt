@@ -16,7 +16,8 @@ const productSchema = z.object({
   minInvestmentUsd: usd,
   maxInvestmentUsd: usd,
   capacityUsd: usd.nullable().optional(),
-  dailyRatePercent: usd,
+  startingPriceUsd: usd,
+  dailyPriceGrowthPercent: usd,
   lockPeriodDays: z.number().int().min(0).max(3650),
 });
 

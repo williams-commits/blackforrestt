@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { isUserBlocked } from "./reconciliation";
 import { resolveUserSettings } from "./userSettings";
@@ -13,12 +13,16 @@ import {
   refreshLedgerProjections,
   userLedgerBalances,
 } from "./ledger";
-import { calculateEtfDailyProfit, dueEtfAccrualDays, ETF_DAY_MS } from "./etfMath";
+import {
+  calculateEtfPositionValue,
+  calculateEtfPriceAfterDays,
+  dueEtfPriceDays,
+  ETF_DAY_MS,
+} from "./etfMath";
 
 const { Decimal } = Prisma;
 const MAX_USD_AMOUNT = new Decimal("1000000000");
-const MIN_DAILY_RATE_PERCENT = new Decimal("0.0001");
-const MAX_DAILY_RATE_PERCENT = new Decimal("100");
+const MAX_PRICE_CATCH_UP_DAYS = 3650;
 
 export class EtfInvestmentError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) {
@@ -35,15 +39,31 @@ export interface EtfProductInput {
   minInvestmentUsd: string;
   maxInvestmentUsd: string;
   capacityUsd: string | null;
-  dailyRatePercent: string;
+  startingPriceUsd: string;
+  dailyPriceGrowthPercent: string;
   lockPeriodDays: number;
 }
 
-export type EtfProductUpdateInput = Omit<EtfProductInput, "code">;
+export type EtfProductUpdateInput = Omit<EtfProductInput, "code" | "startingPriceUsd">;
 
 type EnrollmentWithProduct = Prisma.EtfEnrollmentGetPayload<{
   include: { product: true };
 }>;
+
+type NormalizedProductFields = {
+  name: string;
+  description: string | null;
+  available: boolean;
+  minInvestmentUsd: Prisma.Decimal;
+  maxInvestmentUsd: Prisma.Decimal;
+  capacityUsd: Prisma.Decimal | null;
+  dailyPriceGrowthPercent: Prisma.Decimal;
+  lockPeriodDays: number;
+};
+
+type NormalizedProductCreate = NormalizedProductFields & {
+  startingPriceUsd: Prisma.Decimal;
+};
 
 function invalid(message: string): never {
   throw new EtfInvestmentError(message, 400, "INVALID_ETF_INPUT");
@@ -62,25 +82,29 @@ function parsePositiveUsd(value: string, label: string): Prisma.Decimal {
   return amount;
 }
 
-function parseRate(value: string): Prisma.Decimal {
-  let rate: Prisma.Decimal;
+function parseGrowthPercent(value: string): Prisma.Decimal {
+  let growth: Prisma.Decimal;
   try {
-    rate = new Decimal(value);
+    growth = new Decimal(value);
   } catch {
-    return invalid("Daily profit rate must be a valid percentage.");
+    return invalid("Daily price growth must be a valid percentage.");
   }
   if (
-    !rate.isFinite() ||
-    rate.lessThan(MIN_DAILY_RATE_PERCENT) ||
-    rate.greaterThan(MAX_DAILY_RATE_PERCENT) ||
-    rate.decimalPlaces() > 8
+    !growth.isFinite() ||
+    growth.isNegative() ||
+    growth.greaterThan(100) ||
+    growth.decimalPlaces() > 8
   ) {
-    return invalid("Daily profit rate must be between 0.0001% and 100%, with at most 8 decimal places.");
+    return invalid("Daily price growth must be between 0% and 100%, with at most 8 decimal places.");
   }
-  return rate;
+  return growth;
 }
 
-function normalizeProductInput(input: EtfProductInput | EtfProductUpdateInput) {
+function normalizeProductInput(input: EtfProductInput): NormalizedProductCreate;
+function normalizeProductInput(input: EtfProductUpdateInput): NormalizedProductFields;
+function normalizeProductInput(
+  input: EtfProductInput | EtfProductUpdateInput,
+): NormalizedProductCreate | NormalizedProductFields {
   const minInvestmentUsd = parsePositiveUsd(input.minInvestmentUsd, "Minimum investment");
   const maxInvestmentUsd = parsePositiveUsd(input.maxInvestmentUsd, "Maximum investment");
   const capacityUsd = input.capacityUsd == null || input.capacityUsd.trim() === ""
@@ -101,16 +125,52 @@ function normalizeProductInput(input: EtfProductInput | EtfProductUpdateInput) {
   if (name.length < 2 || name.length > 120) return invalid("Product name must be between 2 and 120 characters.");
   if (description && description.length > 2000) return invalid("Description cannot exceed 2,000 characters.");
 
-  return {
+  const fields: NormalizedProductFields = {
     name,
     description,
     available: input.available,
     minInvestmentUsd,
     maxInvestmentUsd,
     capacityUsd,
-    dailyRatePercent: parseRate(input.dailyRatePercent),
+    dailyPriceGrowthPercent: parseGrowthPercent(input.dailyPriceGrowthPercent),
     lockPeriodDays: input.lockPeriodDays,
   };
+  return "startingPriceUsd" in input
+    ? { ...fields, startingPriceUsd: parsePositiveUsd(input.startingPriceUsd, "Starting price") }
+    : fields;
+}
+
+async function applyDueEtfPriceUpdates(
+  tx: Prisma.TransactionClient,
+  product: Prisma.EtfProductGetPayload<Record<string, never>>,
+  now: Date,
+) {
+  const daysDue = dueEtfPriceDays(product.nextPriceAt, now);
+  if (daysDue === 0) return product;
+  if (daysDue > MAX_PRICE_CATCH_UP_DAYS) {
+    throw new Error(`ETF ${product.code} price is overdue by more than ${MAX_PRICE_CATCH_UP_DAYS} days.`);
+  }
+
+  const snapshots: Prisma.EtfPriceSnapshotCreateManyInput[] = [];
+  let price = product.currentPriceUsd;
+  for (let day = 0; day < daysDue; day += 1) {
+    price = calculateEtfPriceAfterDays(price, product.dailyPriceGrowthPercent, 1);
+    snapshots.push({
+      id: randomUUID(),
+      productId: product.id,
+      priceUsd: price,
+      dailyGrowthPercent: product.dailyPriceGrowthPercent,
+      effectiveAt: new Date(product.nextPriceAt.getTime() + day * ETF_DAY_MS),
+    });
+  }
+  await tx.etfPriceSnapshot.createMany({ data: snapshots });
+  return tx.etfProduct.update({
+    where: { id: product.id },
+    data: {
+      currentPriceUsd: price,
+      nextPriceAt: new Date(product.nextPriceAt.getTime() + daysDue * ETF_DAY_MS),
+    },
+  });
 }
 
 function productView(
@@ -126,7 +186,10 @@ function productView(
     minInvestmentUsd: product.minInvestmentUsd.toFixed(8),
     maxInvestmentUsd: product.maxInvestmentUsd.toFixed(8),
     capacityUsd: product.capacityUsd?.toFixed(8) ?? null,
-    dailyRatePercent: product.dailyRatePercent.toFixed(8),
+    startingPriceUsd: product.startingPriceUsd.toFixed(8),
+    currentPriceUsd: product.currentPriceUsd.toFixed(8),
+    dailyPriceGrowthPercent: product.dailyPriceGrowthPercent.toFixed(8),
+    nextPriceAt: product.nextPriceAt.toISOString(),
     lockPeriodDays: product.lockPeriodDays,
     committedUsd: committedUsd.toFixed(8),
     remainingCapacityUsd: product.capacityUsd == null
@@ -141,6 +204,12 @@ function productView(
 
 function enrollmentView(enrollment: EnrollmentWithProduct) {
   const unlocksAt = new Date(enrollment.openedAt.getTime() + enrollment.lockPeriodDays * ETF_DAY_MS);
+  const currentPriceUsd = enrollment.status === "CLOSED"
+    ? enrollment.closePriceUsd ?? enrollment.entryPriceUsd
+    : enrollment.product.currentPriceUsd;
+  const currentValueUsd = enrollment.status === "CLOSED"
+    ? enrollment.closeValueUsd ?? enrollment.principalUsd
+    : calculateEtfPositionValue(enrollment.units, currentPriceUsd);
   return {
     id: enrollment.id,
     product: {
@@ -149,15 +218,24 @@ function enrollmentView(enrollment: EnrollmentWithProduct) {
       name: enrollment.product.name,
     },
     principalUsd: enrollment.principalUsd.toFixed(8),
-    dailyRatePercent: enrollment.dailyRatePercent.toFixed(8),
+    units: enrollment.units.toFixed(24),
+    entryPriceUsd: enrollment.entryPriceUsd.toFixed(8),
+    currentPriceUsd: currentPriceUsd.toFixed(8),
+    currentValueUsd: currentValueUsd.toFixed(8),
+    unrealizedPnlUsd: enrollment.status === "OPEN"
+      ? money(currentValueUsd.sub(enrollment.principalUsd)).toFixed(8)
+      : "0.00000000",
+    realizedPnlUsd: enrollment.status === "CLOSED"
+      ? money(currentValueUsd.sub(enrollment.principalUsd)).toFixed(8)
+      : null,
+    dailyPriceGrowthPercent: enrollment.product.dailyPriceGrowthPercent.toFixed(8),
     lockPeriodDays: enrollment.lockPeriodDays,
     source: enrollment.source,
     status: enrollment.status,
     openedAt: enrollment.openedAt.toISOString(),
     unlocksAt: unlocksAt.toISOString(),
-    nextAccrualAt: enrollment.nextAccrualAt.toISOString(),
-    accruedDays: enrollment.accruedDays,
     profitPaidUsd: enrollment.profitPaidUsd.toFixed(8),
+    closePriceUsd: enrollment.closePriceUsd?.toFixed(8) ?? null,
     closedAt: enrollment.closedAt?.toISOString() ?? null,
   };
 }
@@ -214,6 +292,135 @@ export async function getAdminEtfProducts() {
   };
 }
 
+function etfHoldingMark(enrollment: {
+  principalUsd: Prisma.Decimal;
+  units: Prisma.Decimal;
+  product: { code: string; currentPriceUsd: Prisma.Decimal };
+}) {
+  const marketValueUsd = calculateEtfPositionValue(enrollment.units, enrollment.product.currentPriceUsd);
+  return {
+    marketValueUsd,
+    unrealizedPnlUsd: money(marketValueUsd.sub(enrollment.principalUsd)),
+  };
+}
+
+export async function getAdminEtfHoldings({
+  query,
+  cursor,
+  limit,
+}: {
+  query?: string;
+  cursor?: string;
+  limit: number;
+}) {
+  const searchTerms = query?.split(/\s+/).filter(Boolean).slice(0, 5) ?? [];
+  const activeEnrollment: Prisma.EtfEnrollmentWhereInput = { status: "OPEN" };
+  const where: Prisma.UserWhereInput = {
+    etfEnrollments: { some: activeEnrollment },
+    ...(searchTerms.length
+      ? {
+          AND: searchTerms.map((term) => ({
+            OR: [
+              { id: { contains: term, mode: "insensitive" as const } },
+              { name: { contains: term, mode: "insensitive" as const } },
+              { email: { contains: term, mode: "insensitive" as const } },
+              { accountNo: { contains: term } },
+              {
+                etfEnrollments: {
+                  some: {
+                    ...activeEnrollment,
+                    product: {
+                      is: {
+                        OR: [
+                          { code: { contains: term, mode: "insensitive" as const } },
+                          { name: { contains: term, mode: "insensitive" as const } },
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          })),
+        }
+      : {}),
+  };
+  const [page, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      include: {
+        etfEnrollments: {
+          where: activeEnrollment,
+          include: { product: true },
+          orderBy: [{ openedAt: "desc" }, { id: "desc" }],
+        },
+      },
+      orderBy: { id: "asc" },
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    }),
+    prisma.user.count({ where }),
+  ]);
+  const hasMore = page.length > limit;
+  const accounts = page.slice(0, limit);
+  return {
+    accounts: accounts.map((account) => {
+      const holdings = account.etfEnrollments.map((enrollment) => {
+        const mark = etfHoldingMark(enrollment);
+        return {
+          productCode: enrollment.product.code,
+          productName: enrollment.product.name,
+          principalUsd: enrollment.principalUsd,
+          marketValueUsd: mark.marketValueUsd,
+          unrealizedPnlUsd: mark.unrealizedPnlUsd,
+        };
+      });
+      const sum = (values: Prisma.Decimal[]) => values.reduce((total, value) => total.add(value), money(0));
+      return {
+        user: {
+          id: account.id,
+          name: account.name,
+          email: account.email,
+          accountNo: account.accountNo,
+        },
+        holdingCount: holdings.length,
+        productCodes: Array.from(new Set(holdings.map((holding) => holding.productCode))),
+        productNames: Array.from(new Set(holdings.map((holding) => holding.productName))),
+        principalUsd: sum(holdings.map((holding) => holding.principalUsd)).toFixed(8),
+        marketValueUsd: sum(holdings.map((holding) => holding.marketValueUsd)).toFixed(8),
+        unrealizedPnlUsd: sum(holdings.map((holding) => holding.unrealizedPnlUsd)).toFixed(8),
+      };
+    }),
+    totalAccounts: total,
+    nextCursor: hasMore ? accounts.at(-1)?.id ?? null : null,
+  };
+}
+
+export async function getAdminEtfHoldingsForUser(userId: string) {
+  const enrollments = await prisma.etfEnrollment.findMany({
+    where: { userId, status: "OPEN" },
+    include: { product: true },
+    orderBy: [{ openedAt: "desc" }, { id: "desc" }],
+  });
+  const holdings = enrollments.map((enrollment) => {
+    const mark = etfHoldingMark(enrollment);
+    return {
+      id: enrollment.id,
+      product: { code: enrollment.product.code, name: enrollment.product.name },
+      principalUsd: enrollment.principalUsd.toFixed(8),
+      units: enrollment.units.toFixed(24),
+      entryPriceUsd: enrollment.entryPriceUsd.toFixed(8),
+      currentPriceUsd: enrollment.product.currentPriceUsd.toFixed(8),
+      marketValueUsd: mark.marketValueUsd.toFixed(8),
+      unrealizedPnlUsd: mark.unrealizedPnlUsd.toFixed(8),
+      profitPaidUsd: enrollment.profitPaidUsd.toFixed(8),
+      openedAt: enrollment.openedAt.toISOString(),
+      unlocksAt: new Date(enrollment.openedAt.getTime() + enrollment.lockPeriodDays * ETF_DAY_MS).toISOString(),
+    };
+  });
+  return { holdings };
+}
+
 export async function createEtfProduct(actorId: string, input: EtfProductInput) {
   const code = input.code.trim().toUpperCase();
   if (!/^[A-Z0-9][A-Z0-9-]{1,15}$/.test(code)) {
@@ -221,7 +428,25 @@ export async function createEtfProduct(actorId: string, input: EtfProductInput) 
   }
   const data = normalizeProductInput(input);
   return withSerializableRetry(async (tx) => {
-    const product = await tx.etfProduct.create({ data: { code, ...data } });
+    const now = new Date();
+    const product = await tx.etfProduct.create({
+      data: {
+        code,
+        ...data,
+        currentPriceUsd: data.startingPriceUsd,
+        dailyRatePercent: data.dailyPriceGrowthPercent,
+        nextPriceAt: new Date(now.getTime() + ETF_DAY_MS),
+        createdAt: now,
+      },
+    });
+    await tx.etfPriceSnapshot.create({
+      data: {
+        productId: product.id,
+        priceUsd: product.startingPriceUsd,
+        dailyGrowthPercent: 0,
+        effectiveAt: now,
+      },
+    });
     await appendAuditEvent(tx, {
       actorId,
       domain: "CONFIGURATION",
@@ -231,7 +456,8 @@ export async function createEtfProduct(actorId: string, input: EtfProductInput) 
       metadata: {
         code,
         available: product.available,
-        dailyRatePercent: product.dailyRatePercent.toFixed(8),
+        startingPriceUsd: product.startingPriceUsd.toFixed(8),
+        dailyPriceGrowthPercent: product.dailyPriceGrowthPercent.toFixed(8),
         capacityUsd: product.capacityUsd?.toFixed(8) ?? null,
       },
     });
@@ -246,6 +472,7 @@ export async function updateEtfProduct(
 ) {
   const data = normalizeProductInput(input);
   return withSerializableRetry(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`etf-product:${productId}`}))`;
     const previous = await tx.etfProduct.findUnique({ where: { id: productId } });
     if (!previous) throw new EtfInvestmentError("ETF product not found.", 404, "ETF_NOT_FOUND");
     const product = await tx.etfProduct.update({ where: { id: productId }, data });
@@ -258,12 +485,12 @@ export async function updateEtfProduct(
       metadata: {
         previous: {
           available: previous.available,
-          dailyRatePercent: previous.dailyRatePercent.toFixed(8),
+          dailyPriceGrowthPercent: previous.dailyPriceGrowthPercent.toFixed(8),
           lockPeriodDays: previous.lockPeriodDays,
         },
         current: {
           available: product.available,
-          dailyRatePercent: product.dailyRatePercent.toFixed(8),
+          dailyPriceGrowthPercent: product.dailyPriceGrowthPercent.toFixed(8),
           lockPeriodDays: product.lockPeriodDays,
         },
       },
@@ -348,12 +575,18 @@ async function openEtfEnrollment(input: {
       }
 
       const openedAt = new Date();
+      const units = principalUsd.div(product.currentPriceUsd).toDecimalPlaces(24, Prisma.Decimal.ROUND_HALF_EVEN);
+      if (!units.greaterThan(0)) {
+        throw new EtfInvestmentError("Investment amount is too small to purchase ETF units at the current price.", 400, "INVESTMENT_TOO_SMALL");
+      }
       const enrollment = await tx.etfEnrollment.create({
         data: {
           productId: product.id,
           userId: input.userId,
           principalUsd,
-          dailyRatePercent: product.dailyRatePercent,
+          units,
+          entryPriceUsd: product.currentPriceUsd,
+          dailyRatePercent: product.dailyPriceGrowthPercent,
           lockPeriodDays: product.lockPeriodDays,
           source: input.source,
           enrolledById: input.actorId,
@@ -375,7 +608,9 @@ async function openEtfEnrollment(input: {
         metadata: {
           productCode: product.code,
           principalUsd: principalUsd.toFixed(8),
-          dailyRatePercent: product.dailyRatePercent.toFixed(8),
+          units: units.toFixed(24),
+          entryPriceUsd: product.currentPriceUsd.toFixed(8),
+          dailyPriceGrowthPercent: product.dailyPriceGrowthPercent.toFixed(8),
           source: input.source,
         },
         lines: [
@@ -406,6 +641,8 @@ async function openEtfEnrollment(input: {
           productId: product.id,
           productCode: product.code,
           principalUsd: principalUsd.toFixed(8),
+          units: units.toFixed(24),
+          entryPriceUsd: product.currentPriceUsd.toFixed(8),
           source: input.source,
         },
       });
@@ -447,125 +684,56 @@ async function ensureEtfInvestedAccount(tx: Prisma.TransactionClient, userId: st
   return balances.accounts.etfInvested;
 }
 
-async function accrueDueProfit(
-  tx: Prisma.TransactionClient,
-  enrollment: EnrollmentWithProduct,
-  now: Date,
-  actorId: string | null,
-) {
-  const daysDue = dueEtfAccrualDays(enrollment.nextAccrualAt, now);
-  if (daysDue === 0) return { daysDue, profitUsd: money(0), nextAccrualAt: enrollment.nextAccrualAt };
-
-  const dailyProfit = calculateEtfDailyProfit(enrollment.principalUsd, enrollment.dailyRatePercent);
-  const profitUsd = money(dailyProfit.mul(daysDue));
-  const firstAccrualAt = enrollment.nextAccrualAt;
-  const lastAccrualAt = new Date(firstAccrualAt.getTime() + (daysDue - 1) * ETF_DAY_MS);
-  const nextAccrualAt = new Date(firstAccrualAt.getTime() + daysDue * ETF_DAY_MS);
-
-  if (profitUsd.greaterThan(0)) {
-    const balances = await userLedgerBalances(tx, enrollment.userId, "USD");
-    const expense = await ensureSystemAccount(tx, "ETF_PROFIT_EXPENSE", "USD");
-    const periodKey = `${firstAccrualAt.getTime()}:${daysDue}`;
-    await postLedgerTransaction(tx, {
-      reference: `ETF_PROFIT:${enrollment.id}:${periodKey}`,
-      kind: "ETF_PROFIT",
-      description: `${enrollment.product.code} ETF daily profit`,
-      createdBy: actorId,
-      userId: enrollment.userId,
-      sourceType: "EtfEnrollment",
-      sourceId: enrollment.id,
-      effectiveAt: lastAccrualAt,
-      metadata: {
-        productCode: enrollment.product.code,
-        principalUsd: enrollment.principalUsd.toFixed(8),
-        dailyRatePercent: enrollment.dailyRatePercent.toFixed(8),
-        days: daysDue,
-        profitUsd: profitUsd.toFixed(8),
-        periodStart: firstAccrualAt.toISOString(),
-        periodEnd: lastAccrualAt.toISOString(),
-      },
-      lines: [
-        { accountId: expense.id, direction: "DEBIT", amount: profitUsd, asset: "USD" },
-        { accountId: balances.accounts.available.id, direction: "CREDIT", amount: profitUsd, asset: "USD" },
-      ],
-    });
-    await tx.transaction.create({
-      data: {
-        userId: enrollment.userId,
-        type: "ETF_PROFIT",
-        status: "COMPLETED",
-        amount: profitUsd,
-        asset: "USD",
-        description: `${enrollment.product.code} daily ETF profit · ${daysDue} day${daysDue === 1 ? "" : "s"}`,
-        reference: `ETF-PROFIT:${enrollment.id}:${periodKey}`,
-      },
-    });
-    await appendAuditEvent(tx, {
-      actorId,
-      domain: "LEDGER",
-      action: "ETF_DAILY_PROFIT_CREDITED",
-      entityType: "EtfEnrollment",
-      entityId: enrollment.id,
-      metadata: {
-        userId: enrollment.userId,
-        productCode: enrollment.product.code,
-        days: daysDue,
-        profitUsd: profitUsd.toFixed(8),
-        periodStart: firstAccrualAt.toISOString(),
-        periodEnd: lastAccrualAt.toISOString(),
-      },
-    });
-  }
-
-  await tx.etfEnrollment.update({
-    where: { id: enrollment.id },
-    data: {
-      accruedDays: { increment: daysDue },
-      profitPaidUsd: money(enrollment.profitPaidUsd.add(profitUsd)),
-      nextAccrualAt,
-    },
-  });
-  return { daysDue, profitUsd, nextAccrualAt };
-}
-
-export async function accrueEtfEnrollment(enrollmentId: string, now = new Date()) {
-  return withSerializableRetry(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`etf-enrollment:${enrollmentId}`}))`;
-    const enrollment = await tx.etfEnrollment.findUnique({
-      where: { id: enrollmentId },
-      include: { product: true },
-    });
-    if (!enrollment || enrollment.status !== "OPEN") return null;
-    const accrual = await accrueDueProfit(tx, enrollment, now, null);
-    if (accrual.daysDue === 0) return null;
-    await refreshLedgerProjections(tx, enrollment.userId, "USD");
-    return { userId: enrollment.userId, profitUsd: accrual.profitUsd.toFixed(8) };
-  }, { operation: `accrue ETF enrollment ${enrollmentId}`, timeoutMs: 30_000 });
-}
-
-export async function runEtfProfitAccrualPass(now = new Date()) {
-  const due = await prisma.etfEnrollment.findMany({
-    where: { status: "OPEN", nextAccrualAt: { lte: now } },
-    orderBy: [{ nextAccrualAt: "asc" }, { id: "asc" }],
+export async function runEtfDailyPriceUpdatePass(now = new Date()) {
+  const due = await prisma.etfProduct.findMany({
+    where: { nextPriceAt: { lte: now } },
+    orderBy: [{ nextPriceAt: "asc" }, { id: "asc" }],
     take: 100,
     select: { id: true },
   });
-  const userIds = new Set<string>();
-  let processedEnrollmentCount = 0;
+  const updatedProductIds: string[] = [];
   let failureCount = 0;
-  for (const enrollment of due) {
+  for (const product of due) {
     try {
-      const result = await accrueEtfEnrollment(enrollment.id, now);
-      if (result) {
-        processedEnrollmentCount += 1;
-        userIds.add(result.userId);
-      }
+      const updatedProductId = await withSerializableRetry(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`etf-product:${product.id}`}))`;
+        const current = await tx.etfProduct.findUnique({ where: { id: product.id } });
+        if (!current || dueEtfPriceDays(current.nextPriceAt, now) === 0) return null;
+        const updated = await applyDueEtfPriceUpdates(tx, current, now);
+        return updated.id;
+      }, { operation: `update ETF price ${product.id}`, timeoutMs: 30_000 });
+      if (updatedProductId) updatedProductIds.push(updatedProductId);
     } catch (error) {
       failureCount += 1;
-      console.error(`ETF profit accrual failed for enrollment ${enrollment.id}:`, error);
+      console.error(`ETF daily price update failed for product ${product.id}:`, error);
     }
   }
-  return { processedEnrollmentCount, failureCount, userIds: Array.from(userIds) };
+
+  const affectedUsers = updatedProductIds.length
+    ? await prisma.etfEnrollment.findMany({
+        where: { status: "OPEN", productId: { in: updatedProductIds } },
+        select: { userId: true },
+        distinct: ["userId"],
+      })
+    : [];
+  const userIds: string[] = [];
+  for (const { userId } of affectedUsers) {
+    try {
+      await withSerializableRetry(
+        (tx) => refreshLedgerProjections(tx, userId, "USD"),
+        { operation: `ETF price equity projection for ${userId}`, timeoutMs: 30_000 },
+      );
+      userIds.push(userId);
+    } catch (error) {
+      failureCount += 1;
+      console.error(`ETF price equity projection failed for user ${userId}:`, error);
+    }
+  }
+  return {
+    updatedProductCount: updatedProductIds.length,
+    failureCount,
+    userIds,
+  };
 }
 
 export async function closeEtfEnrollment(input: {
@@ -612,8 +780,11 @@ export async function closeEtfEnrollment(input: {
       if (now < unlocksAt) {
         throw new EtfInvestmentError(`This investment can be closed after ${unlocksAt.toISOString()}.`, 409, "ETF_LOCKED");
       }
-      const accrual = await accrueDueProfit(tx, enrollment, now, input.userId);
-
+      const currentValueUsd = calculateEtfPositionValue(enrollment.units, enrollment.product.currentPriceUsd);
+      const priceProfitUsd = money(currentValueUsd.sub(enrollment.principalUsd));
+      if (priceProfitUsd.isNegative()) {
+        throw new EtfInvestmentError("ETF market value is below the invested principal and cannot be settled automatically.", 409, "ETF_MARKET_VALUE_INVALID");
+      }
       const balances = await userLedgerBalances(tx, input.userId, "USD");
       const investedBalance = await ledgerAccountBalance(tx, balances.accounts.etfInvested.id);
       if (investedBalance.lessThan(enrollment.principalUsd)) {
@@ -630,13 +801,50 @@ export async function closeEtfEnrollment(input: {
         metadata: {
           productCode: enrollment.product.code,
           principalUsd: enrollment.principalUsd.toFixed(8),
-          profitPaidUsd: money(enrollment.profitPaidUsd.add(accrual.profitUsd)).toFixed(8),
+          closePriceUsd: enrollment.product.currentPriceUsd.toFixed(8),
+          units: enrollment.units.toFixed(24),
+          closeValueUsd: currentValueUsd.toFixed(8),
+          priceProfitUsd: priceProfitUsd.toFixed(8),
         },
         lines: [
           { accountId: balances.accounts.etfInvested.id, direction: "DEBIT", amount: enrollment.principalUsd, asset: "USD" },
           { accountId: balances.accounts.available.id, direction: "CREDIT", amount: enrollment.principalUsd, asset: "USD" },
         ],
       });
+      if (priceProfitUsd.greaterThan(0)) {
+        const expense = await ensureSystemAccount(tx, "ETF_PROFIT_EXPENSE", "USD");
+        await postLedgerTransaction(tx, {
+          reference: `ETF_PROFIT:${enrollment.id}:close`,
+          kind: "ETF_PROFIT",
+          description: `${enrollment.product.code} ETF price appreciation`,
+          createdBy: input.userId,
+          userId: input.userId,
+          sourceType: "EtfEnrollment",
+          sourceId: enrollment.id,
+          metadata: {
+            productCode: enrollment.product.code,
+            entryPriceUsd: enrollment.entryPriceUsd.toFixed(8),
+            closePriceUsd: enrollment.product.currentPriceUsd.toFixed(8),
+            units: enrollment.units.toFixed(24),
+            priceProfitUsd: priceProfitUsd.toFixed(8),
+          },
+          lines: [
+            { accountId: expense.id, direction: "DEBIT", amount: priceProfitUsd, asset: "USD" },
+            { accountId: balances.accounts.available.id, direction: "CREDIT", amount: priceProfitUsd, asset: "USD" },
+          ],
+        });
+        await tx.transaction.create({
+          data: {
+            userId: input.userId,
+            type: "ETF_PROFIT",
+            status: "COMPLETED",
+            amount: priceProfitUsd,
+            asset: "USD",
+            description: `${enrollment.product.code} ETF price appreciation`,
+            reference: `ETF-PROFIT:${enrollment.id}:close`,
+          },
+        });
+      }
       await tx.transaction.create({
         data: {
           userId: input.userId,
@@ -656,6 +864,9 @@ export async function closeEtfEnrollment(input: {
           closedById: input.userId,
           closeIdempotencyKey: key,
           closeFingerprint: fingerprint,
+          closePriceUsd: enrollment.product.currentPriceUsd,
+          closeValueUsd: currentValueUsd,
+          profitPaidUsd: money(enrollment.profitPaidUsd.add(priceProfitUsd)),
         },
         include: { product: true },
       });
@@ -669,7 +880,10 @@ export async function closeEtfEnrollment(input: {
         metadata: {
           productCode: enrollment.product.code,
           principalUsd: enrollment.principalUsd.toFixed(8),
-          profitPaidUsd: money(enrollment.profitPaidUsd.add(accrual.profitUsd)).toFixed(8),
+          closePriceUsd: enrollment.product.currentPriceUsd.toFixed(8),
+          closeValueUsd: currentValueUsd.toFixed(8),
+          priceProfitUsd: priceProfitUsd.toFixed(8),
+          profitPaidUsd: money(enrollment.profitPaidUsd.add(priceProfitUsd)).toFixed(8),
         },
       });
       const projection = await refreshLedgerProjections(tx, input.userId, "USD");

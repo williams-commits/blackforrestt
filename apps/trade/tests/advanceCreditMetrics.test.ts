@@ -38,3 +38,20 @@ test("spot market value contributes to equity but not available or free margin",
   assert.equal(depreciated.equity.toFixed(2), "24900.00");
   assert.equal(appreciated.free.toFixed(2), "23000.00");
 });
+
+test("ETF price appreciation contributes to equity but not balance or free margin", () => {
+  const amount = (value: number) => new Prisma.Decimal(value);
+  const metrics = computeMetrics({
+    balance: amount(5_000),
+    credit: amount(0),
+    etfUnrealizedPnlUsd: amount(125),
+    available: amount(0),
+    positions: [],
+    margins: [],
+  });
+
+  assert.equal(metrics.balance.toFixed(2), "5000.00");
+  assert.equal(metrics.etfUnrealizedPnlUsd.toFixed(2), "125.00");
+  assert.equal(metrics.equity.toFixed(2), "5125.00");
+  assert.equal(metrics.free.toFixed(2), "0.00");
+});

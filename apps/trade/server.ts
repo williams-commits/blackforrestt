@@ -9,7 +9,7 @@ import { attachWebSocketServer } from "./src/server/ws/server.js";
 import { prisma } from "./src/server/db.js";
 import { closeRedis } from "./src/server/redis.js";
 import { maintenanceScheduler } from "./src/server/maintenance.js";
-import { etfProfitScheduler } from "./src/server/etfProfitScheduler.js";
+import { etfPriceScheduler } from "./src/server/etfPriceScheduler.js";
 import { emailDispatcher } from "./src/server/email/service.js";
 
 const dev = process.env.NODE_ENV !== "production";
@@ -27,7 +27,7 @@ async function main(): Promise<void> {
     await hub.init();
     emailDispatcher.start();
     maintenanceScheduler.start();
-    etfProfitScheduler.start();
+    etfPriceScheduler.start();
   } catch (error) {
     console.error("⚠️ Hub failed to initialize (is the database migrated and seeded?):", error);
     if (!dev) throw new Error("Production startup aborted because the trading engine is not ready.", { cause: error });
@@ -57,7 +57,7 @@ async function main(): Promise<void> {
     console.log(`\n${signal} received, shutting down…`);
     const forceExit = setTimeout(() => process.exit(1), 20_000);
     try {
-      await etfProfitScheduler.stop();
+      await etfPriceScheduler.stop();
       await prisma.$disconnect();
       closeRedis();
       server.close();

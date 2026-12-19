@@ -347,15 +347,29 @@ async function checkAllUsers(): Promise<PendingCase[]> {
 async function checkUserProjection(userId: string): Promise<PendingCase[]> {
   return withSerializableRetry(async (tx) => {
     const balances = await userLedgerBalances(tx, userId, "USD");
-    const [wallet, metrics, openTotals] = await Promise.all([
+    const [wallet, metrics, openTotals, openEtfEnrollments] = await Promise.all([
       tx.wallet.findUnique({ where: { userId_asset: { userId, asset: "USD" } } }),
       tx.accountMetrics.findUnique({ where: { userId } }),
       tx.position.aggregate({
         where: { userId, status: "OPEN" },
         _sum: { profit: true, swap: true },
       }),
+      tx.etfEnrollment.findMany({
+        where: { userId, status: "OPEN" },
+        select: {
+          principalUsd: true,
+          units: true,
+          product: { select: { currentPriceUsd: true } },
+        },
+      }),
     ]);
     const floating = money(money(openTotals._sum.profit ?? 0).add(openTotals._sum.swap ?? 0));
+    const etfUnrealizedPnlUsd = money(openEtfEnrollments.reduce(
+      (total, enrollment) => total.add(
+        money(enrollment.units.mul(enrollment.product.currentPriceUsd)).sub(enrollment.principalUsd),
+      ),
+      money(0),
+    ));
     const credit = await userAdvanceBalance(tx, userId, "USD");
     const expectedLocked = money(balances.margin.add(balances.withdrawalPending));
     const cases: PendingCase[] = [];
@@ -383,7 +397,9 @@ async function checkUserProjection(userId: string): Promise<PendingCase[]> {
       cases.push(critical(userId, "ACCOUNT_METRICS", "Account metrics projection is missing."));
     } else {
       const expectedBalance = money(balances.total);
-      const expectedEquity = money(expectedBalance.add(floating).add(metrics.spotMarketValueUsd));
+      const expectedEquity = money(
+        expectedBalance.add(floating).add(metrics.spotMarketValueUsd).add(etfUnrealizedPnlUsd),
+      );
       const expectedFree = money(balances.available.add(floating));
       if (!metrics.balance.equals(expectedBalance)) {
         cases.push(critical(userId, "ACCOUNT_METRICS", "Account balance does not equal total client liability.", expectedBalance.toFixed(8), metrics.balance.toFixed(8)));
@@ -397,8 +413,11 @@ async function checkUserProjection(userId: string): Promise<PendingCase[]> {
       if (!metrics.floatingPl.equals(floating)) {
         cases.push(critical(userId, "ACCOUNT_METRICS", "Floating P&L does not equal open-position marks.", floating.toFixed(8), metrics.floatingPl.toFixed(8)));
       }
+      if (!metrics.etfUnrealizedPnlUsd.equals(etfUnrealizedPnlUsd)) {
+        cases.push(critical(userId, "ACCOUNT_METRICS", "ETF unrealized P&L does not equal open ETF price marks.", etfUnrealizedPnlUsd.toFixed(8), metrics.etfUnrealizedPnlUsd.toFixed(8)));
+      }
       if (!metrics.equity.equals(expectedEquity)) {
-        cases.push(critical(userId, "ACCOUNT_METRICS", "Equity does not equal balance plus CFD floating P&L plus spot market value.", expectedEquity.toFixed(8), metrics.equity.toFixed(8)));
+        cases.push(critical(userId, "ACCOUNT_METRICS", "Equity does not equal balance plus CFD floating P&L, spot market value, and ETF unrealized P&L.", expectedEquity.toFixed(8), metrics.equity.toFixed(8)));
       }
       if (!metrics.free.equals(expectedFree)) {
         cases.push(critical(userId, "ACCOUNT_METRICS", "Free margin does not equal available funds plus floating P&L.", expectedFree.toFixed(8), metrics.free.toFixed(8)));

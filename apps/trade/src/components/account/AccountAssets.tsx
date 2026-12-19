@@ -270,16 +270,22 @@ export function AccountAssets({
           ariaLabel="ETF holdings"
           title="ETF holdings"
           count={`${openEtfEnrollments.length}`}
-          description="Open managed ETF enrollments and their credited profit."
+          description="Open ETF units marked to current prices, with unrealized performance and any previously credited profit."
           rows={openEtfEnrollments}
           rowKey={(enrollment) => enrollment.id}
           leading={(enrollment) => ({
             icon: <BriefcaseBusiness size={18} strokeWidth={1.8} aria-hidden />,
             title: enrollment.product.name,
-            secondary: `${enrollment.product.code} · ${fmtAmount(Number(enrollment.dailyRatePercent), 4)}% daily`,
+            secondary: `${enrollment.product.code} · ${fmtAmount(Number(enrollment.dailyPriceGrowthPercent), 4)}% daily price growth`,
           })}
           columns={[
             { key: "principalUsd", label: "Principal", sortable: true, align: "right", render: (enrollment) => formatUsd(enrollment.principalUsd) },
+            { key: "currentValueUsd", label: "Market value", sortable: true, align: "right", render: (enrollment) => formatUsd(enrollment.currentValueUsd) },
+            { key: "unrealizedPnlUsd", label: "Unrealized P/L", sortable: true, align: "right", render: (enrollment) => (
+              <span className={`font-semibold tabular-nums ${Number(enrollment.unrealizedPnlUsd) >= 0 ? "text-up" : "text-down"}`}>
+                {formatUsd(enrollment.unrealizedPnlUsd)}
+              </span>
+            ) },
             { key: "profitPaidUsd", label: "Profit paid", sortable: true, align: "right", render: (enrollment) => formatUsd(enrollment.profitPaidUsd) },
             { key: "unlocksAt", label: "Unlock date", sortable: true, align: "right", render: (enrollment) => (
               <span className="text-xs text-muted-foreground tabular-nums">{fmtDateTime(new Date(enrollment.unlocksAt))}</span>
@@ -288,6 +294,8 @@ export function AccountAssets({
           ]}
           sortValue={(enrollment, key) => {
             if (key === "principalUsd") return Number(enrollment.principalUsd);
+            if (key === "currentValueUsd") return Number(enrollment.currentValueUsd);
+            if (key === "unrealizedPnlUsd") return Number(enrollment.unrealizedPnlUsd);
             if (key === "profitPaidUsd") return Number(enrollment.profitPaidUsd);
             if (key === "unlocksAt") return new Date(enrollment.unlocksAt).getTime();
             return enrollment.status;
@@ -304,9 +312,14 @@ export function AccountAssets({
           )}
           renderDetailMeta={(enrollment): RecordDetailMeta[] => [
             { label: "Product code", value: enrollment.product.code },
+            { label: "Invested principal", value: formatUsd(enrollment.principalUsd) },
+            { label: "ETF units", value: fmtAmount(Number(enrollment.units), 8) },
+            { label: "Entry price", value: formatUsd(enrollment.entryPriceUsd) },
+            { label: "Current price", value: formatUsd(enrollment.currentPriceUsd) },
+            { label: "Market value", value: formatUsd(enrollment.currentValueUsd) },
+            { label: "Unrealized P/L", value: formatUsd(enrollment.unrealizedPnlUsd) },
+            { label: "Daily price growth", value: `${fmtAmount(Number(enrollment.dailyPriceGrowthPercent), 4)}%` },
             { label: "Profit credited", value: formatUsd(enrollment.profitPaidUsd) },
-            { label: "Daily rate", value: `${fmtAmount(Number(enrollment.dailyRatePercent), 4)}%` },
-            { label: "Accrued days", value: String(enrollment.accruedDays) },
             { label: "Opened", value: fmtDateTime(new Date(enrollment.openedAt)) },
             { label: "Unlocks", value: fmtDateTime(new Date(enrollment.unlocksAt)) },
           ]}

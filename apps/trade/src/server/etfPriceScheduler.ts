@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { hub } from "./engine/hub";
 import { getRedis } from "./redis";
-import { runEtfProfitAccrualPass } from "./etfInvestments";
+import { runEtfDailyPriceUpdatePass } from "./etfInvestments";
 
 const INTERVAL_MS = 60_000;
-const LOCK_KEY = "etf-profit:scheduler:leader";
+const LOCK_KEY = "etf-price:scheduler:leader";
 const LOCK_LEASE_MS = 120_000;
 
 const RENEW_SCRIPT = `
@@ -21,7 +21,7 @@ end
 return 0
 `;
 
-class EtfProfitScheduler {
+class EtfPriceScheduler {
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<void> | null = null;
   private stopping = false;
@@ -33,7 +33,7 @@ class EtfProfitScheduler {
     startup.unref?.();
     this.timer = setInterval(() => void this.runPass(), INTERVAL_MS);
     this.timer.unref?.();
-    console.info(`ETF profit scheduler started (interval ${INTERVAL_MS}ms).`);
+    console.info(`ETF daily price scheduler started (interval ${INTERVAL_MS}ms).`);
   }
 
   async stop(): Promise<void> {
@@ -55,7 +55,7 @@ class EtfProfitScheduler {
     if (this.running) return this.running;
     const pending = this.runWithLease()
       .catch((error) => {
-        console.error("ETF profit scheduler pass failed:", error);
+        console.error("ETF daily price scheduler pass failed:", error);
       })
       .finally(() => {
         if (this.running === pending) this.running = null;
@@ -69,7 +69,7 @@ class EtfProfitScheduler {
     try {
       redis = await getRedis();
     } catch (error) {
-      console.error("ETF profit scheduler could not connect to Redis:", error);
+      console.error("ETF price scheduler could not connect to Redis:", error);
       return;
     }
 
@@ -89,7 +89,7 @@ class EtfProfitScheduler {
         })
         .catch((error) => {
           leaseLost = true;
-          console.error("ETF profit scheduler lease renewal failed:", error);
+          console.error("ETF price scheduler lease renewal failed:", error);
         })
         .finally(() => {
           renewing = false;
@@ -98,7 +98,7 @@ class EtfProfitScheduler {
     renewal.unref?.();
 
     try {
-      const summary = await runEtfProfitAccrualPass();
+      const summary = await runEtfDailyPriceUpdatePass();
       await Promise.all(summary.userIds.map(async (userId) => {
         try {
           await hub.publishAccountMetrics(userId);
@@ -107,33 +107,33 @@ class EtfProfitScheduler {
         }
       }));
       if (summary.failureCount > 0) {
-        console.error("ETF profit accrual pass completed with failures.", {
-          processedEnrollmentCount: summary.processedEnrollmentCount,
+        console.error("ETF daily price pass completed with failures.", {
+          updatedProductCount: summary.updatedProductCount,
           failureCount: summary.failureCount,
         });
       }
       if (leaseLost) {
-        throw new Error("ETF profit scheduler lost its distributed lease.");
+        throw new Error("ETF price scheduler lost its distributed lease.");
       }
     } catch (error) {
-      console.error("ETF profit scheduler pass failed:", error);
+      console.error("ETF daily price scheduler pass failed:", error);
     } finally {
       clearInterval(renewal);
       try {
         await redis.eval(RELEASE_SCRIPT, { keys: [LOCK_KEY], arguments: [token] });
       } catch (error) {
-        console.error("ETF profit scheduler could not release its lease:", error);
+        console.error("ETF price scheduler could not release its lease:", error);
       }
     }
   }
 }
 
 const globalForScheduler = globalThis as unknown as {
-  __blckforest_etf_profit_scheduler?: EtfProfitScheduler;
+  __blckforest_etf_price_scheduler?: EtfPriceScheduler;
 };
-export const etfProfitScheduler =
-  globalForScheduler.__blckforest_etf_profit_scheduler ?? new EtfProfitScheduler();
+export const etfPriceScheduler =
+  globalForScheduler.__blckforest_etf_price_scheduler ?? new EtfPriceScheduler();
 if (process.env.NODE_ENV !== "production") {
-  globalForScheduler.__blckforest_etf_profit_scheduler = etfProfitScheduler;
+  globalForScheduler.__blckforest_etf_price_scheduler = etfPriceScheduler;
 }
 

@@ -436,6 +436,23 @@ export async function userLedgerBalances(tx: Tx, userId: string, asset = "USD") 
   };
 }
 
+async function userEtfUnrealizedPnl(tx: Tx, userId: string) {
+  const enrollments = await tx.etfEnrollment.findMany({
+    where: { userId, status: "OPEN" },
+    select: {
+      principalUsd: true,
+      units: true,
+      product: { select: { currentPriceUsd: true } },
+    },
+  });
+  return money(enrollments.reduce(
+    (total, enrollment) => total.add(
+      money(enrollment.units.mul(enrollment.product.currentPriceUsd)).sub(enrollment.principalUsd),
+    ),
+    money(0),
+  ));
+}
+
 export async function refreshLedgerProjections(
   tx: Tx,
   userId: string,
@@ -468,7 +485,8 @@ export async function refreshLedgerProjections(
   const spotMarketValueUsd = money(
     options.spotMarketValueUsd ?? existingSpotValue?.spotMarketValueUsd ?? 0,
   );
-  const equity = money(balance.add(floating).add(spotMarketValueUsd));
+  const etfUnrealizedPnlUsd = await userEtfUnrealizedPnl(tx, userId);
+  const equity = money(balance.add(floating).add(spotMarketValueUsd).add(etfUnrealizedPnlUsd));
   const free = money(balances.available.add(floating));
   const marginLevel = balances.margin.greaterThan(0)
     ? equity.div(balances.margin).mul(100).toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_EVEN)
@@ -501,6 +519,7 @@ export async function refreshLedgerProjections(
       balance,
       credit,
       spotMarketValueUsd,
+      etfUnrealizedPnlUsd,
       equity,
       margin: money(balances.margin),
       marginLevel,
@@ -512,6 +531,7 @@ export async function refreshLedgerProjections(
       balance,
       credit,
       spotMarketValueUsd,
+      etfUnrealizedPnlUsd,
       equity,
       margin: money(balances.margin),
       marginLevel,
@@ -548,19 +568,35 @@ export async function getTrialBalance() {
 export async function verifyUserAccountingProjection(userId: string, asset = "USD") {
   return prisma.$transaction(async (tx) => {
     const balances = await userLedgerBalances(tx, userId, asset);
-    const [wallet, metrics, openTotals] = await Promise.all([
+    const [wallet, metrics, openTotals, openEtfEnrollments] = await Promise.all([
       tx.wallet.findUnique({ where: { userId_asset: { userId, asset } } }),
       tx.accountMetrics.findUnique({ where: { userId } }),
       tx.position.aggregate({
         where: { userId, status: "OPEN" },
         _sum: { profit: true, swap: true },
       }),
+      tx.etfEnrollment.findMany({
+        where: { userId, status: "OPEN" },
+        select: {
+          principalUsd: true,
+          units: true,
+          product: { select: { currentPriceUsd: true } },
+        },
+      }),
     ]);
     const floating = money(openTotals._sum.profit ?? 0).add(openTotals._sum.swap ?? 0);
+    const etfUnrealizedPnlUsd = money(openEtfEnrollments.reduce(
+      (total, enrollment) => total.add(
+        money(enrollment.units.mul(enrollment.product.currentPriceUsd)).sub(enrollment.principalUsd),
+      ),
+      money(0),
+    ));
     const credit = await userAdvanceBalance(tx, userId, asset);
     const expectedLocked = money(balances.margin.add(balances.withdrawalPending));
     const expectedBalance = money(balances.total);
-    const expectedEquity = money(expectedBalance.add(floating).add(metrics?.spotMarketValueUsd ?? 0));
+    const expectedEquity = money(
+      expectedBalance.add(floating).add(metrics?.spotMarketValueUsd ?? 0).add(etfUnrealizedPnlUsd),
+    );
     const expectedFree = money(balances.available.add(floating));
     const violations: string[] = [];
 
@@ -588,8 +624,11 @@ export async function verifyUserAccountingProjection(userId: string, asset = "US
       if (!metrics.floatingPl.equals(floating)) {
         violations.push("floating P&L does not equal open-position marks");
       }
+      if (!metrics.etfUnrealizedPnlUsd.equals(etfUnrealizedPnlUsd)) {
+        violations.push("ETF unrealized P&L does not equal open ETF price marks");
+      }
       if (!metrics.equity.equals(expectedEquity)) {
-        violations.push("equity does not equal balance plus CFD floating P&L plus spot market value");
+        violations.push("equity does not equal balance plus CFD floating P&L, spot market value, and ETF unrealized P&L");
       }
       if (!metrics.free.equals(expectedFree)) {
         violations.push("free margin does not equal available funds plus floating P&L");

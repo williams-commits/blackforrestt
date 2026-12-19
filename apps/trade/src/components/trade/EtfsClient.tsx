@@ -21,7 +21,10 @@ interface EtfProduct {
   minInvestmentUsd: string;
   maxInvestmentUsd: string;
   capacityUsd: string | null;
-  dailyRatePercent: string;
+  startingPriceUsd: string;
+  currentPriceUsd: string;
+  dailyPriceGrowthPercent: string;
+  nextPriceAt: string;
   lockPeriodDays: number;
   remainingCapacityUsd: string | null;
 }
@@ -30,14 +33,20 @@ interface EtfEnrollment {
   id: string;
   product: { id: string; code: string; name: string };
   principalUsd: string;
-  dailyRatePercent: string;
+  units: string;
+  entryPriceUsd: string;
+  currentPriceUsd: string;
+  currentValueUsd: string;
+  unrealizedPnlUsd: string;
+  realizedPnlUsd: string | null;
+  dailyPriceGrowthPercent: string;
   lockPeriodDays: number;
   source: "USER" | "ADMIN";
   status: "OPEN" | "CLOSED";
   openedAt: string;
   unlocksAt: string;
-  accruedDays: number;
   profitPaidUsd: string;
+  closePriceUsd: string | null;
   closedAt: string | null;
 }
 
@@ -175,7 +184,7 @@ export function EtfsClient() {
           </div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">ETFs</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Enroll in available products, receive simple daily profit credits, and close after the stated lock period.
+            Buy fractional ETF units at the current price. Configured daily price growth is reflected in your holding value and settled when you close after the lock period.
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => void refresh(true)} disabled={refreshing}>
@@ -201,12 +210,12 @@ export function EtfsClient() {
         ariaLabel="ETF product"
         title="Available products"
         count={portfolio?.products.length ?? 0}
-        description="Rate and terms are fixed when you enroll. Select a product to review details and invest."
+        description="Prices update daily at the configured growth rate. Select a product to review its price and investment terms."
         rows={portfolio?.products ?? []}
         rowKey={(product) => product.id}
         search={{
           placeholder: "Search product name, code, or terms",
-          text: (product) => `${product.name} ${product.code} ${product.description ?? ""} ${product.dailyRatePercent} ${product.lockPeriodDays}`,
+          text: (product) => `${product.name} ${product.code} ${product.description ?? ""} ${product.currentPriceUsd} ${product.dailyPriceGrowthPercent} ${product.lockPeriodDays}`,
         }}
         leading={(product) => ({
           icon: <BriefcaseBusiness size={16} aria-hidden />,
@@ -216,11 +225,18 @@ export function EtfsClient() {
         })}
         columns={[
           {
-            key: "dailyRatePercent",
-            label: "Daily rate",
+            key: "currentPriceUsd",
+            label: "Current price",
             sortable: true,
             align: "right",
-            render: (product) => <span className="font-semibold tabular-nums text-up">{formatRate(product.dailyRatePercent)}</span>,
+            render: (product) => <span className="font-semibold tabular-nums">{formatUsd(product.currentPriceUsd)}</span>,
+          },
+          {
+            key: "dailyPriceGrowthPercent",
+            label: "Daily growth",
+            sortable: true,
+            align: "right",
+            render: (product) => <span className="font-semibold tabular-nums text-up">{formatRate(product.dailyPriceGrowthPercent)}</span>,
           },
           {
             key: "minInvestmentUsd",
@@ -246,14 +262,15 @@ export function EtfsClient() {
         ]}
         sortValue={(product, key) => {
           switch (key) {
-            case "dailyRatePercent": return Number(product.dailyRatePercent);
+            case "currentPriceUsd": return Number(product.currentPriceUsd);
+            case "dailyPriceGrowthPercent": return Number(product.dailyPriceGrowthPercent);
             case "minInvestmentUsd": return Number(product.minInvestmentUsd);
             case "remainingCapacityUsd": return product.remainingCapacityUsd === null ? Number.POSITIVE_INFINITY : Number(product.remainingCapacityUsd);
             case "lockPeriodDays": return product.lockPeriodDays;
             default: return "";
           }
         }}
-        initialSort={{ key: "dailyRatePercent", direction: "desc" }}
+        initialSort={{ key: "dailyPriceGrowthPercent", direction: "desc" }}
         loading={loading && !portfolio}
         detailTitle="ETF product details"
         renderDetailHero={(product) => (
@@ -261,11 +278,16 @@ export function EtfsClient() {
             <IdentityTile size="lg" tone="brand"><BriefcaseBusiness size={20} aria-hidden /></IdentityTile>
             <div className="text-sm font-semibold">{product.name}</div>
             <Badge variant="outline" className="font-mono">{product.code}</Badge>
-            <div className="text-2xl font-semibold tabular-nums text-up">{formatRate(product.dailyRatePercent)} <span className="text-sm font-normal text-muted-foreground">daily</span></div>
+            <div className="text-2xl font-semibold tabular-nums">{formatUsd(product.currentPriceUsd)} <span className="text-sm font-normal text-muted-foreground">per unit</span></div>
+            <div className="text-sm font-semibold tabular-nums text-up">{formatRate(product.dailyPriceGrowthPercent)} daily price growth</div>
           </div>
         )}
         renderDetailMeta={(product): RecordDetailMeta[] => [
           { label: "Description", value: product.description || "No product description." },
+          { label: "Starting price", value: formatUsd(product.startingPriceUsd) },
+          { label: "Current price", value: formatUsd(product.currentPriceUsd) },
+          { label: "Daily price growth", value: formatRate(product.dailyPriceGrowthPercent) },
+          { label: "Next price update", value: new Date(product.nextPriceAt).toLocaleString() },
           { label: "Investment range", value: `${formatUsd(product.minInvestmentUsd)} – ${formatUsd(product.maxInvestmentUsd)}` },
           { label: "Capacity remaining", value: formatUsd(product.remainingCapacityUsd) },
           { label: "Lock period", value: `${product.lockPeriodDays} days` },
@@ -319,7 +341,7 @@ export function EtfsClient() {
         ariaLabel="ETF investment"
         title="Your investments"
         count={`${visibleEnrollments.length} of ${enrollments.length}`}
-        description="Daily profit is credited to available USD after each complete 24-hour period."
+        description="Open investments show current unrealized price movement. Appreciation is credited when the investment closes."
         rows={visibleEnrollments}
         rowKey={(item) => item.id}
         search={{
@@ -359,18 +381,28 @@ export function EtfsClient() {
             render: (item) => <span className="tabular-nums">{formatUsd(item.principalUsd)}</span>,
           },
           {
-            key: "profitPaidUsd",
-            label: "Profit paid",
+            key: "currentValueUsd",
+            label: "Market / close value",
             sortable: true,
             align: "right",
-            render: (item) => <span className="font-semibold tabular-nums text-up">{formatUsd(item.profitPaidUsd)}</span>,
+            render: (item) => <span className="font-semibold tabular-nums">{formatUsd(item.currentValueUsd)}</span>,
           },
           {
-            key: "accruedDays",
-            label: "Accrued days",
+            key: "unrealizedPnlUsd",
+            label: "Unrealized / realized P/L",
             sortable: true,
             align: "right",
-            render: (item) => <span className="tabular-nums">{item.accruedDays}</span>,
+            render: (item) => {
+              const pnl = Number(item.status === "OPEN" ? item.unrealizedPnlUsd : item.realizedPnlUsd ?? "0");
+              return <span className={`font-semibold tabular-nums ${pnl >= 0 ? "text-up" : "text-down"}`}>{formatUsd(pnl.toFixed(8))}</span>;
+            },
+          },
+          {
+            key: "profitPaidUsd",
+            label: "Profit credited",
+            sortable: true,
+            align: "right",
+            render: (item) => <span className="tabular-nums">{formatUsd(item.profitPaidUsd)}</span>,
           },
           {
             key: "status",
@@ -388,8 +420,9 @@ export function EtfsClient() {
         sortValue={(item, key) => {
           switch (key) {
             case "principalUsd": return Number(item.principalUsd);
+            case "currentValueUsd": return Number(item.currentValueUsd);
+            case "unrealizedPnlUsd": return Number(item.status === "OPEN" ? item.unrealizedPnlUsd : item.realizedPnlUsd ?? "0");
             case "profitPaidUsd": return Number(item.profitPaidUsd);
-            case "accruedDays": return item.accruedDays;
             case "status": return item.status;
             case "openedAt": return new Date(item.openedAt).getTime();
             default: return "";
@@ -403,14 +436,19 @@ export function EtfsClient() {
             <IdentityTile size="lg" tone={item.status === "OPEN" ? "brand" : "muted"}><TrendingUp size={20} aria-hidden /></IdentityTile>
             <div className="text-sm font-semibold">{item.product.name}</div>
             <div className="font-mono text-xs text-muted-foreground">{item.product.code}</div>
-            <div className="text-2xl font-semibold tabular-nums">{formatUsd(item.principalUsd)}</div>
+            <div className="text-2xl font-semibold tabular-nums">{formatUsd(item.currentValueUsd)}</div>
+            <div className="text-sm text-muted-foreground">{item.status === "OPEN" ? "Current market value" : "Value at close"}</div>
             <RecordStatusChip tone={item.status === "OPEN" ? "brand" : "muted"}>{item.status}</RecordStatusChip>
           </div>
         )}
         renderDetailMeta={(item): RecordDetailMeta[] => [
-          { label: "Daily rate", value: formatRate(item.dailyRatePercent) },
-          { label: "Profit paid", value: formatUsd(item.profitPaidUsd) },
-          { label: "Accrual days", value: item.accruedDays.toLocaleString("en-US") },
+          { label: "Invested principal", value: formatUsd(item.principalUsd) },
+          { label: "ETF units", value: Number(item.units).toLocaleString("en-US", { maximumFractionDigits: 8 }) },
+          { label: "Entry price", value: formatUsd(item.entryPriceUsd) },
+          { label: item.status === "OPEN" ? "Current price" : "Close price", value: formatUsd(item.currentPriceUsd) },
+          { label: item.status === "OPEN" ? "Unrealized P/L" : "Realized P/L", value: formatUsd(item.status === "OPEN" ? item.unrealizedPnlUsd : item.realizedPnlUsd) },
+          { label: "Daily price growth", value: formatRate(item.dailyPriceGrowthPercent) },
+          { label: "Profit credited", value: formatUsd(item.profitPaidUsd) },
           { label: "Opened", value: new Date(item.openedAt).toLocaleString() },
           { label: "Unlocks", value: new Date(item.unlocksAt).toLocaleString() },
           { label: "Enrollment source", value: item.source === "ADMIN" ? "Admin enrolled" : "Self enrolled" },
@@ -441,7 +479,7 @@ export function EtfsClient() {
       <ConfirmDialog
         open={closeTarget !== null}
         title="Close ETF investment?"
-        message={closeTarget ? `Return ${formatUsd(closeTarget.principalUsd)} principal from ${closeTarget.product.name} to available USD. Any profit due through the close time will be credited first.` : ""}
+        message={closeTarget ? `Sell ${Number(closeTarget.units).toLocaleString("en-US", { maximumFractionDigits: 8 })} units of ${closeTarget.product.name} at the latest daily price. The current value of ${formatUsd(closeTarget.currentValueUsd)} will be returned to available USD, including any price appreciation.` : ""}
         confirmLabel="Close investment"
         busy={closing}
         onConfirm={() => void closeEnrollment()}

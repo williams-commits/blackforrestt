@@ -11,9 +11,11 @@ import { Label } from "@/components/ui/label";
 import { RecordList, RecordStatusChip, type RecordDetailMeta } from "@/components/ui/RecordList";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatCard } from "@/components/ui/StatCard";
+import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "@/components/ui/Tabs";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/Textarea";
 import { SectionHeader } from "./SectionHeader";
+import { AdminEtfHoldingsWorkspace } from "./AdminEtfHoldingsWorkspace";
 
 interface EtfProduct {
   id: string;
@@ -24,7 +26,10 @@ interface EtfProduct {
   minInvestmentUsd: string;
   maxInvestmentUsd: string;
   capacityUsd: string | null;
-  dailyRatePercent: string;
+  startingPriceUsd: string;
+  currentPriceUsd: string;
+  dailyPriceGrowthPercent: string;
+  nextPriceAt: string;
   lockPeriodDays: number;
   committedUsd: string;
   remainingCapacityUsd: string | null;
@@ -43,7 +48,8 @@ interface ProductForm {
   minInvestmentUsd: string;
   maxInvestmentUsd: string;
   capacityUsd: string;
-  dailyRatePercent: string;
+  startingPriceUsd: string;
+  dailyPriceGrowthPercent: string;
   lockPeriodDays: string;
 }
 
@@ -62,7 +68,8 @@ const EMPTY_FORM: ProductForm = {
   minInvestmentUsd: "",
   maxInvestmentUsd: "",
   capacityUsd: "",
-  dailyRatePercent: "",
+  startingPriceUsd: "100",
+  dailyPriceGrowthPercent: "",
   lockPeriodDays: "0",
 };
 const EMPTY_PRODUCTS: EtfProduct[] = [];
@@ -77,7 +84,8 @@ function productForm(product: EtfProduct): ProductForm {
     minInvestmentUsd: product.minInvestmentUsd,
     maxInvestmentUsd: product.maxInvestmentUsd,
     capacityUsd: product.capacityUsd ?? "",
-    dailyRatePercent: product.dailyRatePercent,
+    startingPriceUsd: product.startingPriceUsd,
+    dailyPriceGrowthPercent: product.dailyPriceGrowthPercent,
     lockPeriodDays: String(product.lockPeriodDays),
   };
 }
@@ -99,7 +107,7 @@ function productUpdatePayload(form: ProductForm) {
     minInvestmentUsd: form.minInvestmentUsd,
     maxInvestmentUsd: form.maxInvestmentUsd,
     capacityUsd: form.capacityUsd || null,
-    dailyRatePercent: form.dailyRatePercent,
+    dailyPriceGrowthPercent: form.dailyPriceGrowthPercent,
     lockPeriodDays: Number(form.lockPeriodDays),
   };
 }
@@ -189,14 +197,15 @@ function ProductFields({
 
       <section className="flex flex-col gap-3" aria-labelledby={`${idPrefix}-terms-heading`}>
         <div>
-          <h3 id={`${idPrefix}-terms-heading`} className="text-sm font-semibold">Investment terms</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">Rate and lock period are snapshotted for each enrollment.</p>
+          <h3 id={`${idPrefix}-terms-heading`} className="text-sm font-semibold">Pricing and investment terms</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">The configured growth is applied to the price once every 24 hours. Starting price is fixed after creation.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {textField("minInvestmentUsd", "Minimum investment (USD)", { type: "number", min: "0.00000001", step: "0.00000001", required: true, placeholder: "e.g. 100", startIcon: <CircleDollarSign size={13} strokeWidth={2} aria-hidden /> })}
           {textField("maxInvestmentUsd", "Maximum investment (USD)", { type: "number", min: "0.00000001", step: "0.00000001", required: true, placeholder: "e.g. 10000", startIcon: <CircleDollarSign size={13} strokeWidth={2} aria-hidden /> })}
           {textField("capacityUsd", "Capacity (USD)", { type: "number", min: "0.00000001", step: "0.00000001", placeholder: "Leave blank for unlimited", startIcon: <CircleDollarSign size={13} strokeWidth={2} aria-hidden /> })}
-          {textField("dailyRatePercent", "Daily profit rate (%)", { type: "number", min: "0.0001", max: "100", step: "0.0001", required: true, placeholder: "e.g. 0.25", startIcon: <Percent size={13} strokeWidth={2} aria-hidden /> })}
+          {textField("startingPriceUsd", "Starting price per unit (USD)", { type: "number", min: "0.00000001", step: "0.00000001", required: true, disabled: !allowCode, placeholder: "e.g. 100", startIcon: <CircleDollarSign size={13} strokeWidth={2} aria-hidden /> })}
+          {textField("dailyPriceGrowthPercent", "Daily price growth (%)", { type: "number", min: "0", max: "100", step: "0.0001", required: true, placeholder: "e.g. 0.25", startIcon: <Percent size={13} strokeWidth={2} aria-hidden /> })}
           {textField("lockPeriodDays", "Lock period (days)", { type: "number", min: "0", max: "3650", step: "1", required: true, placeholder: "e.g. 30", startIcon: <CalendarDays size={13} strokeWidth={2} aria-hidden /> })}
         </div>
       </section>
@@ -235,6 +244,7 @@ export function AdminEtfWorkspace() {
   const [customerSearchBusy, setCustomerSearchBusy] = useState(false);
   const [enrollmentAmount, setEnrollmentAmount] = useState("");
   const [availabilityFilter, setAvailabilityFilter] = useState<ProductAvailabilityFilter>("ALL");
+  const [holdingsRefreshToken, setHoldingsRefreshToken] = useState(0);
   const pendingEnrollmentKeys = useRef(new Map<string, string>());
 
   const refresh = useCallback(async (silent = false) => {
@@ -358,6 +368,7 @@ export function AdminEtfWorkspace() {
       setSelectedCustomer(null);
       setCustomerQuery("");
       setEnrollmentAmount("");
+      setHoldingsRefreshToken((token) => token + 1);
       await refresh(true);
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : "Unable to enroll this customer.");
@@ -386,7 +397,7 @@ export function AdminEtfWorkspace() {
         eyebrow="Finance"
         icon={<BriefcaseBusiness size={18} strokeWidth={2} aria-hidden />}
         title="Managed ETFs"
-        description="Configure managed investment products, capacity and daily profit terms, and enroll customers."
+        description="Configure ETF unit prices and daily growth, manage capacity, and enroll customers."
         action={
           <>
             <Button type="button" variant="outline" size="sm" loading={refreshing} onClick={() => void refresh(true)}>
@@ -423,6 +434,12 @@ export function AdminEtfWorkspace() {
         />
       </div>
 
+      <TabsRoot defaultValue="products" className="w-full">
+      <TabsList aria-label="ETF administration views">
+        <TabsTrigger value="products">Products</TabsTrigger>
+        <TabsTrigger value="holdings">User holdings</TabsTrigger>
+      </TabsList>
+      <TabsContent value="products" className="flex flex-col gap-4">
       <RecordList<EtfProduct>
         storageKey="blckforest:admin:list:etfs"
         ariaLabel="ETF product"
@@ -461,11 +478,18 @@ export function AdminEtfWorkspace() {
         })}
         columns={[
           {
-            key: "dailyRatePercent",
-            label: "Daily rate",
+            key: "currentPriceUsd",
+            label: "Current price",
             sortable: true,
             align: "right",
-            render: (product) => <span className="font-semibold tabular-nums text-up">{product.dailyRatePercent}%</span>,
+            render: (product) => <span className="font-semibold tabular-nums">{formatUsd(product.currentPriceUsd)}</span>,
+          },
+          {
+            key: "dailyPriceGrowthPercent",
+            label: "Daily growth",
+            sortable: true,
+            align: "right",
+            render: (product) => <span className="font-semibold tabular-nums text-up">{product.dailyPriceGrowthPercent}%</span>,
           },
           {
             key: "minInvestmentUsd",
@@ -496,7 +520,8 @@ export function AdminEtfWorkspace() {
         ]}
         sortValue={(product, key) => {
           switch (key) {
-            case "dailyRatePercent": return Number(product.dailyRatePercent);
+            case "currentPriceUsd": return Number(product.currentPriceUsd);
+            case "dailyPriceGrowthPercent": return Number(product.dailyPriceGrowthPercent);
             case "minInvestmentUsd": return Number(product.minInvestmentUsd);
             case "remainingCapacityUsd": return product.remainingCapacityUsd === null ? Number.POSITIVE_INFINITY : Number(product.remainingCapacityUsd);
             case "openEnrollmentCount": return product.openEnrollmentCount;
@@ -504,7 +529,7 @@ export function AdminEtfWorkspace() {
             default: return "";
           }
         }}
-        initialSort={{ key: "dailyRatePercent", direction: "desc" }}
+        initialSort={{ key: "dailyPriceGrowthPercent", direction: "desc" }}
         loading={loading && !data}
         detailTitle="ETF product details"
         renderDetailHero={(product) => (
@@ -517,7 +542,10 @@ export function AdminEtfWorkspace() {
         )}
         renderDetailMeta={(product): RecordDetailMeta[] => [
           { label: "Description", value: product.description || "No product description." },
-          { label: "Daily profit rate", value: `${product.dailyRatePercent}%` },
+          { label: "Starting price", value: formatUsd(product.startingPriceUsd) },
+          { label: "Current price", value: formatUsd(product.currentPriceUsd) },
+          { label: "Daily price growth", value: `${product.dailyPriceGrowthPercent}%` },
+          { label: "Next price update", value: new Date(product.nextPriceAt).toLocaleString() },
           { label: "Investment range", value: `${formatUsd(product.minInvestmentUsd)} – ${formatUsd(product.maxInvestmentUsd)}` },
           { label: "Capacity remaining", value: formatUsd(product.remainingCapacityUsd) },
           ...(product.capacityUsd === null ? [] : [{ label: "Capacity committed", value: `${formatUsd(product.committedUsd)} of ${formatUsd(product.capacityUsd)}` }]),
@@ -555,12 +583,17 @@ export function AdminEtfWorkspace() {
         emptyHint="Create a product or adjust the availability filter."
         emptyIcon={<BriefcaseBusiness size={18} aria-hidden />}
       />
+      </TabsContent>
+      <TabsContent value="holdings" className="min-w-0">
+        <AdminEtfHoldingsWorkspace refreshToken={holdingsRefreshToken} />
+      </TabsContent>
+      </TabsRoot>
 
       <SimpleDialog
         open={createOpen}
         onClose={() => { if (!busy) setCreateOpen(false); }}
         title="Create ETF product"
-        description="Define the product details, daily return, investment limits, and lock period."
+        description="Set the starting unit price, daily price growth, investment limits, and lock period."
         icon={<Plus size={15} aria-hidden />}
         className="max-w-3xl"
       >
@@ -580,7 +613,7 @@ export function AdminEtfWorkspace() {
         open={editingProduct !== null}
         onClose={() => { if (!busy) setEditing(null); }}
         title={editingProduct ? `Edit ${editingProduct.name}` : "Edit ETF product"}
-        description="Update future enrollment terms; existing investments keep their original terms."
+        description="Price growth changes affect future daily updates for all open holdings. Starting price cannot be changed."
         icon={<Pencil size={15} aria-hidden />}
         className="max-w-3xl"
       >
@@ -614,7 +647,8 @@ export function AdminEtfWorkspace() {
                 <p className="mt-0.5 font-mono text-xs text-muted-foreground">{enrollmentProduct.code}</p>
               </div>
               <div className="text-right">
-                <p className="text-sm font-semibold tabular-nums text-up">{enrollmentProduct.dailyRatePercent}% daily</p>
+                <p className="text-sm font-semibold tabular-nums">{formatUsd(enrollmentProduct.currentPriceUsd)} / unit</p>
+                <p className="text-xs text-up">{enrollmentProduct.dailyPriceGrowthPercent}% daily growth</p>
                 <p className="text-xs text-muted-foreground">{enrollmentProduct.lockPeriodDays} day lock</p>
               </div>
             </div>
@@ -680,6 +714,9 @@ export function AdminEtfWorkspace() {
             <p className="text-xs text-muted-foreground">
               Allowed range: {formatUsd(enrollmentProduct.minInvestmentUsd)} – {formatUsd(enrollmentProduct.maxInvestmentUsd)}
               {enrollmentProduct.remainingCapacityUsd !== null && ` · ${formatUsd(enrollmentProduct.remainingCapacityUsd)} capacity remaining`}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              The investment buys fractional ETF units at the current price. Price growth is unrealized until the holding is closed.
             </p>
             {selectedCustomer && (
               <Alert tone="info">

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "ETFs",
-  description: "Explore managed ETF investments and track daily profit.",
+  description: "Explore managed ETFs, daily price growth, and your current holdings.",
   robots: { index: false, follow: false },
 };
 

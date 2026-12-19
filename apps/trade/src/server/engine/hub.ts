@@ -2066,6 +2066,7 @@ class Hub {
     available: Prisma.Decimal,
     accountNo: string | null,
     spotMarketValueUsd = money(0),
+    etfUnrealizedPnlUsd = money(0),
   ): AccountMetricsView {
     const positions = this.openPositions.get(userId) ?? [];
     const margins = positions.map((position) => {
@@ -2079,6 +2080,7 @@ class Hub {
       credit,
       available,
       spotMarketValueUsd,
+      etfUnrealizedPnlUsd,
       positions,
       margins,
     });
@@ -2088,6 +2090,7 @@ class Hub {
       credit: Number(calculated.credit),
       available: Number(calculated.available),
       spotMarketValueUsd: Number(calculated.spotMarketValueUsd),
+      etfUnrealizedPnlUsd: Number(calculated.etfUnrealizedPnlUsd),
       equity: Number(calculated.equity),
       margin: Number(calculated.margin),
       marginLevel: calculated.marginLevel == null ? null : Number(calculated.marginLevel),
@@ -2127,6 +2130,7 @@ class Hub {
       userId: string;
       balance: Prisma.Decimal;
       credit: Prisma.Decimal;
+      etfUnrealizedPnlUsd: Prisma.Decimal;
       user: { accountNo: string | null };
     }> = [];
     const readChunkSize = 500;
@@ -2138,6 +2142,7 @@ class Hub {
             userId: true,
             balance: true,
             credit: true,
+            etfUnrealizedPnlUsd: true,
             user: { select: { accountNo: true } },
           },
         })),
@@ -2170,6 +2175,7 @@ class Hub {
           availableByUser.get(userId) ?? money(0),
           row?.user.accountNo ?? missingAccountNo.get(userId) ?? null,
           this.spotMarketValueUsd(holdingsByUser.get(userId) ?? []),
+          row?.etfUnrealizedPnlUsd ?? money(0),
         ),
       };
     });
@@ -2206,6 +2212,7 @@ class Hub {
         select: {
           balance: true,
           credit: true,
+          etfUnrealizedPnlUsd: true,
           user: { select: { accountNo: true } },
         },
       }),
@@ -2228,6 +2235,7 @@ class Hub {
         wallet?.free ?? money(0),
         metricsRow.user.accountNo,
         spotMarketValueUsd,
+        metricsRow.etfUnrealizedPnlUsd,
       );
     }
 

@@ -138,15 +138,18 @@ spot purchases; account equity adds the current USD market value of spot
 holdings to cash balance and CFD floating P/L. Spot holdings do not increase
 available cash or free margin.
 **Managed ETF investments:** These are fixed-term managed products, separate
-from market-priced STOCK instruments. Trade owns the enrollment, accrual, and
-close APIs; product terms are snapshotted at enrollment. Principal moves from
-available USD into an ETF-invested liability and returns to available USD only
-when the enrollment closes. Simple daily profit is credited to available USD
-after each complete 24-hour period through idempotent ledger transactions. A
-distributed Redis-leased worker catches up missed accrual periods, while close
-also settles any profit due before returning principal. Product management and
-admin enrollment are SUPER_ADMIN-only. The schema migration is owned by
-`apps/web/prisma/migrations/`, with the Prisma model mirrored in both apps.
+from market-priced STOCK instruments. Admin-configured starting unit prices
+grow at a configured daily percentage, with each daily price recorded in ETF
+price history. Enrollment snapshots the current unit price and fractional
+units; price appreciation is unrealized in account equity until close, when
+principal and the price-based gain are settled through idempotent ledger
+transactions. Previously credited legacy profit remains in account cash; the
+daily cash-profit scheduler does not continue alongside price appreciation. A
+distributed Redis-leased
+worker catches up missed daily price updates and refreshes affected account
+equity projections. Product management and admin enrollment are SUPER_ADMIN-only.
+The schema migration is owned by `apps/web/prisma/migrations/`, with the Prisma
+model mirrored in both apps.
 **Market data ownership:** Trade is the single provider collector. It validates
 quotes and publishes freshness records to Redis (`blackforest:market-data:v1:quotes`);
 Web reads that shared cache instead of opening a second quote feed. Provider

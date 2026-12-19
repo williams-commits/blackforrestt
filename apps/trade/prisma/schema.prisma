@@ -145,7 +145,7 @@ model Instrument {
   // External feed symbol (e.g. "OANDA:EUR_USD", "BINANCE:BTCUSDT") for live data.
   feedSymbol                   String?
   // Whether this instrument is included in the Finnhub WebSocket allowlist.
-  finnhubEnabled                Boolean            @default(false)
+  finnhubEnabled               Boolean            @default(false)
   spotEnabled                  Boolean            @default(false)
   spotFeeBps                   Decimal            @default(0) @db.Decimal(8, 4)
   active                       Boolean            @default(true)
@@ -214,10 +214,10 @@ model User {
   groupMemberships     UserGroupMembership[]
   profile              UserProfile?
   referralCode         ReferralCode?
-  referralsMade        Referral[]               @relation("ReferrerReferrals")
-  referralReceived     Referral?                @relation("ReferredReferral")
-  sentMessages         DirectMessage[]          @relation("SentDirectMessages")
-  receivedMessages     DirectMessage[]          @relation("ReceivedDirectMessages")
+  referralsMade        Referral[]            @relation("ReferrerReferrals")
+  referralReceived     Referral?             @relation("ReferredReferral")
+  sentMessages         DirectMessage[]       @relation("SentDirectMessages")
+  receivedMessages     DirectMessage[]       @relation("ReceivedDirectMessages")
 }
 
 // Admin ↔ customer direct chat. One thread per user↔admin pair is implied by
@@ -300,25 +300,27 @@ model Wallet {
 // Cached/derived account metrics, recomputed on every tick. Stored so the REST
 // account endpoint and the WS snapshot can read them without re-deriving.
 model AccountMetrics {
-  id          String   @id @default(cuid())
-  userId      String   @unique
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  balance     Decimal  @default(0) @db.Decimal(36, 8)
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance             Decimal  @default(0) @db.Decimal(36, 8)
   // Outstanding repayable advance; already included in balance, so display-only and not added again.
-  credit      Decimal  @default(0) @db.Decimal(36, 8)
+  credit              Decimal  @default(0) @db.Decimal(36, 8)
   // Latest USD spot holdings mark; not included in cash balance or free funds.
-  spotMarketValueUsd Decimal @default(0) @db.Decimal(36, 8)
-  // Equity = balance + CFD floating PnL + spot market value.
-  equity      Decimal  @default(0) @db.Decimal(36, 8)
+  spotMarketValueUsd  Decimal  @default(0) @db.Decimal(36, 8)
+  // Unrealized market-value change on open ETF investments.
+  etfUnrealizedPnlUsd Decimal  @default(0) @db.Decimal(36, 8)
+  // Equity = balance + CFD floating PnL + spot market value + ETF unrealized PnL.
+  equity              Decimal  @default(0) @db.Decimal(36, 8)
   // Margin currently locked by open positions.
-  margin      Decimal  @default(0) @db.Decimal(36, 8)
+  margin              Decimal  @default(0) @db.Decimal(36, 8)
   // marginLevel = equity / margin * 100 (percent). Null when margin is 0.
-  marginLevel Decimal? @db.Decimal(18, 4)
+  marginLevel         Decimal? @db.Decimal(18, 4)
   // Free margin is ledger-available cash plus CFD floating PnL; spot value is excluded.
-  free        Decimal  @default(0) @db.Decimal(36, 8)
+  free                Decimal  @default(0) @db.Decimal(36, 8)
   // Sum of unrealized PnL across open positions.
-  floatingPl  Decimal  @default(0) @db.Decimal(36, 8)
-  updatedAt   DateTime @updatedAt
+  floatingPl          Decimal  @default(0) @db.Decimal(36, 8)
+  updatedAt           DateTime @updatedAt
 }
 
 model Position {
@@ -464,46 +466,68 @@ model SpotTrade {
 }
 
 model EtfProduct {
-  id                    String          @id @default(cuid())
-  code                  String          @unique
-  name                  String
-  description           String?         @db.Text
-  available             Boolean         @default(false)
-  minInvestmentUsd      Decimal         @db.Decimal(36, 8)
-  maxInvestmentUsd      Decimal         @db.Decimal(36, 8)
-  capacityUsd           Decimal?        @db.Decimal(36, 8)
-  dailyRatePercent      Decimal         @db.Decimal(12, 8)
-  lockPeriodDays        Int             @default(0)
-  createdAt             DateTime        @default(now())
-  updatedAt             DateTime        @updatedAt
-  enrollments           EtfEnrollment[]
+  id                      String             @id @default(cuid())
+  code                    String             @unique
+  name                    String
+  description             String?            @db.Text
+  available               Boolean            @default(false)
+  minInvestmentUsd        Decimal            @db.Decimal(36, 8)
+  maxInvestmentUsd        Decimal            @db.Decimal(36, 8)
+  capacityUsd             Decimal?           @db.Decimal(36, 8)
+  startingPriceUsd        Decimal            @default(100) @db.Decimal(24, 8)
+  currentPriceUsd         Decimal            @default(100) @db.Decimal(24, 8)
+  dailyPriceGrowthPercent Decimal            @default(0) @db.Decimal(12, 8)
+  nextPriceAt             DateTime
+  dailyRatePercent        Decimal            @db.Decimal(12, 8)
+  lockPeriodDays          Int                @default(0)
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+  enrollments             EtfEnrollment[]
+  priceHistory            EtfPriceSnapshot[]
 
   @@index([available, createdAt])
 }
 
+model EtfPriceSnapshot {
+  id                 String     @id @default(cuid())
+  productId          String
+  product            EtfProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  priceUsd           Decimal    @db.Decimal(24, 8)
+  dailyGrowthPercent Decimal    @db.Decimal(12, 8)
+  effectiveAt        DateTime
+  createdAt          DateTime   @default(now())
+
+  @@unique([productId, effectiveAt])
+  @@index([productId, effectiveAt])
+}
+
 model EtfEnrollment {
-  id                    String               @id @default(cuid())
-  productId             String
-  userId                String
-  product               EtfProduct           @relation(fields: [productId], references: [id], onDelete: Restrict)
-  user                  User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
-  principalUsd          Decimal              @db.Decimal(36, 8)
-  dailyRatePercent      Decimal              @db.Decimal(12, 8)
-  lockPeriodDays        Int                  @default(0)
-  source                EtfEnrollmentSource
-  enrolledById          String?
-  status                EtfEnrollmentStatus  @default(OPEN)
-  openedAt              DateTime             @default(now())
-  nextAccrualAt         DateTime
-  accruedDays           Int                  @default(0)
-  profitPaidUsd         Decimal              @default(0) @db.Decimal(36, 8)
-  closedAt              DateTime?
-  closedById            String?
-  idempotencyKey        String
-  requestFingerprint    String
-  closeIdempotencyKey   String?
-  closeFingerprint      String?
-  updatedAt             DateTime             @updatedAt
+  id                  String              @id @default(cuid())
+  productId           String
+  userId              String
+  product             EtfProduct          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  user                User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  principalUsd        Decimal             @db.Decimal(36, 8)
+  units               Decimal             @db.Decimal(48, 24)
+  entryPriceUsd       Decimal             @db.Decimal(24, 8)
+  dailyRatePercent    Decimal             @db.Decimal(12, 8)
+  lockPeriodDays      Int                 @default(0)
+  source              EtfEnrollmentSource
+  enrolledById        String?
+  status              EtfEnrollmentStatus @default(OPEN)
+  openedAt            DateTime            @default(now())
+  nextAccrualAt       DateTime
+  accruedDays         Int                 @default(0)
+  profitPaidUsd       Decimal             @default(0) @db.Decimal(36, 8)
+  closePriceUsd       Decimal?            @db.Decimal(24, 8)
+  closeValueUsd       Decimal?            @db.Decimal(36, 8)
+  closedAt            DateTime?
+  closedById          String?
+  idempotencyKey      String
+  requestFingerprint  String
+  closeIdempotencyKey String?
+  closeFingerprint    String?
+  updatedAt           DateTime            @updatedAt
 
   @@unique([userId, idempotencyKey])
   @@unique([userId, closeIdempotencyKey])

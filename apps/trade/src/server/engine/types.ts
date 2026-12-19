@@ -107,6 +107,8 @@ export interface AccountMetricsView {
   available: number;
   /** Mark-to-market USD value of spot holdings, excluded from available/free margin. */
   spotMarketValueUsd: number;
+  /** Unrealized ETF price movement, excluded from available/free margin. */
+  etfUnrealizedPnlUsd: number;
   equity: number;
   margin: number;
   marginLevel: number | null;

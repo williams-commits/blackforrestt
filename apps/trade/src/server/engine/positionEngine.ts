@@ -387,8 +387,8 @@ export function markPosition(
 }
 
 /**
- * Recompute account metrics from cash, spot holdings, and open positions.
- *   equity      = balance + spot market value + Σ unrealized profit/swap
+ * Recompute account metrics from cash, spot and ETF holdings, and open positions.
+ *   equity      = balance + spot market value + ETF unrealized P/L + Σ unrealized profit/swap
  *   margin      = Σ margin locked by open positions
  *   marginLevel = equity / margin × 100  (null if margin == 0)
  *   free        = available funds + CFD floating P&L
@@ -399,6 +399,8 @@ export interface AccountInput {
   credit: Prisma.Decimal;
   /** Current USD market value of spot holdings; not available cash or CFD margin. */
   spotMarketValueUsd?: Prisma.Decimal;
+  /** Unrealized market-value change on open ETF investments. */
+  etfUnrealizedPnlUsd?: Prisma.Decimal;
   /** Ledger-derived client funds that are neither margin nor withdrawal reserved. */
   available: Prisma.Decimal;
   /**
@@ -417,6 +419,8 @@ export interface AccountOutput {
   available: Prisma.Decimal;
   /** Mark-to-market USD value of spot holdings, excluded from available/free margin. */
   spotMarketValueUsd: Prisma.Decimal;
+  /** Unrealized ETF price movement, excluded from available/free margin. */
+  etfUnrealizedPnlUsd: Prisma.Decimal;
   equity: Prisma.Decimal;
   margin: Prisma.Decimal;
   marginLevel: Prisma.Decimal | null;
@@ -432,7 +436,8 @@ export function computeMetrics(input: AccountInput): AccountOutput {
     ),
   );
   const spotMarketValueUsd = monetary(input.spotMarketValueUsd ?? monetary(0));
-  const equity = monetary(input.balance.add(floatingPl).add(spotMarketValueUsd));
+  const etfUnrealizedPnlUsd = monetary(input.etfUnrealizedPnlUsd ?? monetary(0));
+  const equity = monetary(input.balance.add(floatingPl).add(spotMarketValueUsd).add(etfUnrealizedPnlUsd));
   const margin = monetary(
     input.margins.reduce((sum, amount) => sum.add(amount), monetary(0)),
   );
@@ -445,6 +450,7 @@ export function computeMetrics(input: AccountInput): AccountOutput {
     credit: input.credit,
     available: input.available,
     spotMarketValueUsd,
+    etfUnrealizedPnlUsd,
     equity,
     margin,
     marginLevel,

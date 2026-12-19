@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils";
 import { DEFAULT_MARKET_DATA_INTERVAL, type InstrumentView, type PositionSide } from "@/lib/types";
 import { useOpenPosition } from "@/hooks/useOpenPosition";
 import { AccountBar } from "./AccountBar";
-import { AccountMetrics } from "./AccountMetrics";
 import { InstrumentMarketStatus } from "./InstrumentMarketStatus";
 import { ChartPanel } from "./ChartPanel";
 import { TradingSideWorkspace } from "./TradingSideWorkspace";
@@ -17,10 +16,6 @@ import { InstrumentSelector } from "./InstrumentSelector";
 import { InstrumentSwitcherSheet } from "./InstrumentSwitcherSheet";
 import {
   MobileTabBar,
-  OPEN_ORDER_EVENT,
-  OPEN_OVERVIEW_EVENT,
-  consumeOpenOrderFlag,
-  consumeOpenOverviewFlag,
   rememberMobileSymbol,
 } from "./MobileTabBar";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -101,7 +96,6 @@ export function Dashboard({
   };
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [tradeOpen, setTradeOpen] = useState(false);
-  const [overviewOpen, setOverviewOpen] = useState(false);
   const [tradeSide, setTradeSide] = useState<PositionSide | null>(null);
   const [watchlistOpen, setWatchlistOpen] = useState(true);
   const [dockOpen, setDockOpen] = useState(false);
@@ -163,22 +157,6 @@ export function Dashboard({
     if (noMarketsAvailable) return;
     rememberMobileSymbol(activeInstrument.symbol);
   }, [activeInstrument.symbol, noMarketsAvailable]);
-
-  // The Trade destination in the mobile tab bar opens the same ticket drawer
-  // as the chart's Buy/Sell actions.
-  useEffect(() => {
-    if (consumeOpenOrderFlag()) openTrade();
-    const onOpenOrder = () => openTrade();
-    window.addEventListener(OPEN_ORDER_EVENT, onOpenOrder);
-    return () => window.removeEventListener(OPEN_ORDER_EVENT, onOpenOrder);
-  }, [openTrade]);
-
-  useEffect(() => {
-    if (consumeOpenOverviewFlag()) setOverviewOpen(true);
-    const onOpenOverview = () => setOverviewOpen(true);
-    window.addEventListener(OPEN_OVERVIEW_EVENT, onOpenOverview);
-    return () => window.removeEventListener(OPEN_OVERVIEW_EVENT, onOpenOverview);
-  }, []);
 
   // Keep the mobile dock independent: it defaults to a compact chart-first
   // peek without changing the saved desktop workspace preference.
@@ -449,32 +427,11 @@ export function Dashboard({
         </SheetContent>
       </Sheet>
 
-      <Sheet open={overviewOpen} onOpenChange={setOverviewOpen}>
-        <SheetContent
-          side="bottom"
-          className="terminal-ui max-h-[85dvh] gap-0 rounded-t-2xl border-t border-border-soft p-0 md:hidden"
-        >
-          <SheetHeader className="shrink-0 border-b border-border-soft px-4 py-3">
-            <SheetTitle>Market &amp; account</SheetTitle>
-            <SheetDescription>Current instrument status, quote, and account metrics.</SheetDescription>
-          </SheetHeader>
-          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-            <InstrumentMarketStatus
-              placement="panel"
-              instrument={activeInstrument}
-              marketDataMode={marketDataMode}
-              wsStatus={status}
-              onOpenInstrumentSwitcher={() => {
-                setOverviewOpen(false);
-                setSwitcherOpen(true);
-              }}
-            />
-            <AccountMetrics layout="panel" marginWarningPercent={marginWarningPercent} />
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      <MobileTabBar />
+      <MobileTabBar
+        marginWarningPercent={marginWarningPercent}
+        marketDataMode={marketDataMode}
+        onOpenInstrumentSwitcher={() => setSwitcherOpen(true)}
+      />
 
       <InstrumentSwitcherSheet
         open={switcherOpen}

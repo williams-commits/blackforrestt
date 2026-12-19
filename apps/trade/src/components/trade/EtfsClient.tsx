@@ -179,12 +179,12 @@ export function EtfsClient() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-sm font-medium text-brand">
-            <BriefcaseBusiness size={16} aria-hidden />
-            Managed investments
+            <BriefcaseBusiness size={19} aria-hidden />
+            Manage ETF investments
           </div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">ETFs</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Buy fractional ETF units at the current price. Configured daily price growth is reflected in your holding value and settled when you close after the lock period.
+            Buy fractional ETF units at the current price. Daily price growth is reflected in your holding value and settled when you close after the lock period.
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => void refresh(true)} disabled={refreshing}>

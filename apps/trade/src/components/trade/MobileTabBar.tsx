@@ -2,19 +2,14 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeftRight, BriefcaseBusiness, CandlestickChart, LayoutDashboard, User } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { ArrowLeftRight, BriefcaseBusiness, CandlestickChart, ChevronRight, Coins, LayoutDashboard, User } from "lucide-react";
 import { useForexStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { MobileOverviewSheet } from "./MobileOverviewSheet";
 
 const LAST_SYMBOL_KEY = "blckforest:last-symbol";
-/** Set by the center Trade action off-terminal: the terminal opens the order
- *  sheet on mount so one tap anywhere reaches the ticket. */
-const OPEN_ORDER_KEY = "blckforest:open-order";
-const OPEN_OVERVIEW_KEY = "blckforest:open-overview";
-/** Dashboard listens for this to raise the order sheet while on the chart. */
-export const OPEN_ORDER_EVENT = "blckforest:open-order";
-export const OPEN_OVERVIEW_EVENT = "blckforest:open-overview";
 
 /** Remember the last-traded symbol so the Trade tab can return to it from
  *  surfaces where the live store has no symbol yet (fresh /account load). */
@@ -34,80 +29,44 @@ function readLastSymbol(): string | null {
   }
 }
 
-/** Consume the navigate-and-open flag (terminal mount effect). */
-export function consumeOpenOrderFlag(): boolean {
-  try {
-    const flag = sessionStorage.getItem(OPEN_ORDER_KEY) === "1";
-    if (flag) sessionStorage.removeItem(OPEN_ORDER_KEY);
-    return flag;
-  } catch {
-    return false;
-  }
-}
-
-/** Consume the navigate-and-open flag when the terminal mounts from another tab. */
-export function consumeOpenOverviewFlag(): boolean {
-  try {
-    const flag = sessionStorage.getItem(OPEN_OVERVIEW_KEY) === "1";
-    if (flag) sessionStorage.removeItem(OPEN_OVERVIEW_KEY);
-    return flag;
-  } catch {
-    return false;
-  }
-}
-
-function MobileTabBarInner() {
+function MobileTabBarInner({
+  marginWarningPercent,
+  marketDataMode,
+  onOpenInstrumentSwitcher,
+}: {
+  marginWarningPercent: number;
+  marketDataMode?: string;
+  onOpenInstrumentSwitcher?: () => void;
+}) {
   const pathname = usePathname();
-  const router = useRouter();
   const liveSymbol = useForexStore((s) => s.symbol);
 
   // The remembered symbol lives in sessionStorage — reading it during the
   // first render would diverge from SSR (null) and fail hydration. Load it
   // after mount; the label settles one tick later.
   const [storedSymbol, setStoredSymbol] = useState<string | null>(null);
+  const [tradeMenuOpen, setTradeMenuOpen] = useState(false);
+  const [overviewOpen, setOverviewOpen] = useState(false);
   useEffect(() => {
     setStoredSymbol(readLastSymbol());
   }, []);
   const symbol = liveSymbol ?? storedSymbol;
   const tradeHref = symbol ? `/trade/${encodeURIComponent(symbol)}` : "/trade";
-  const onTrade = pathname.startsWith("/trade/");
+  const onTrade = pathname === "/trade" || pathname.startsWith("/trade/");
+  const onSpot = pathname.startsWith("/spot");
   const onAccount = pathname === "/account";
   const onEtfs = pathname.startsWith("/etfs");
-
-  /** Center action — same job as the web FAB: raise the order ticket. On the
-   *  chart it opens the sheet in place; anywhere else it routes to the last
-   *  instrument and the terminal opens the ticket on arrival. */
-  const openTrade = () => {
-    if (onTrade) {
-      window.dispatchEvent(new CustomEvent(OPEN_ORDER_EVENT));
-      return;
-    }
-    try {
-      sessionStorage.setItem(OPEN_ORDER_KEY, "1");
-    } catch {
-      /* storage unavailable — arrival opens normally */
-    }
-    router.push(tradeHref);
-  };
-
-  const openOverview = () => {
-    if (onTrade) {
-      window.dispatchEvent(new CustomEvent(OPEN_OVERVIEW_EVENT));
-      return;
-    }
-    try {
-      sessionStorage.setItem(OPEN_OVERVIEW_KEY, "1");
-    } catch {
-      /* storage unavailable — navigation still opens the terminal */
-    }
-    router.push(tradeHref);
-  };
+  const tradeSectionActive = onTrade || onSpot || onEtfs;
 
   const navItems = [
     { href: "/markets", label: "Markets", Icon: CandlestickChart, active: pathname === "/markets" },
-    { href: "/spot", label: "Spot", Icon: CandlestickChart, active: pathname === "/spot" },
-    { href: "/etfs", label: "ETFs", Icon: BriefcaseBusiness, active: onEtfs },
     { href: "/account", label: "Account", Icon: User, active: onAccount },
+  ];
+
+  const tradeDestinations = [
+    { href: tradeHref, label: "Trade", description: "Live markets, charts, and orders", Icon: ArrowLeftRight, active: onTrade },
+    { href: "/spot", label: "Spot", description: "Buy and manage spot assets", Icon: Coins, active: onSpot },
+    { href: "/etfs", label: "ETFs", description: "Browse managed ETF investments", Icon: BriefcaseBusiness, active: onEtfs },
   ];
 
   const navLink = (item: { href: string; label: string; Icon: typeof User; active: boolean }) => (
@@ -127,56 +86,113 @@ function MobileTabBarInner() {
   );
 
   return (
-    <nav
-      aria-label="Primary"
-      className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-40 rounded-3xl border border-border bg-canvas shadow-panel md:hidden"
-    >
-      <ul className="grid grid-cols-6">
-        {navLink(navItems[0])}
-        {/* Center Trade action — the in-flow middle button. Same job
-            and brand styling as the web FAB (brand fill + arrow glyph), sized
-            and aligned with the nav items around it. */}
-        <li className={onTrade ? "p-0.5" : "px-1"}>
-          <button
-            type="button"
-            onClick={openTrade}
-            aria-label={onTrade ? "Open order ticket" : `Trade ${symbol ?? "instruments"}`}
-            aria-haspopup="dialog"
-            className={cn(
-              "flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-3xl px-1 text-(length:--term-text-2xs) font-medium transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-brand",
-              onTrade ? "bg-brand-soft text-brand" : "text-text-muted hover:text-text",
-            )}
-          >
-            <ArrowLeftRight size={13} strokeWidth={2} aria-hidden />
-            Trade
-          </button>
-        </li>
-        <li className="px-1">
-          <button
-            type="button"
-            onClick={openOverview}
-            aria-label="Open market and account overview"
-            aria-haspopup="dialog"
-            className="flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-3xl px-1 text-(length:--term-text-2xs) font-medium text-text-muted transition-all duration-150 hover:text-text active:scale-95 focus-visible:outline-2 focus-visible:outline-brand"
-          >
-            <LayoutDashboard size={13} strokeWidth={2} aria-hidden />
-            Overview
-          </button>
-        </li>
-        {navLink(navItems[1])}
-        {navLink(navItems[2])}
-        {navLink(navItems[3])}
-      </ul>
-    </nav>
+    <>
+      <nav
+        aria-label="Primary"
+        className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-40 rounded-3xl border border-border bg-canvas shadow-panel md:hidden"
+      >
+        <ul className="grid grid-cols-4">
+          {navLink(navItems[0])}
+          <li className={tradeSectionActive ? "p-0.5" : "px-1"}>
+            <button
+              type="button"
+              onClick={() => setTradeMenuOpen(true)}
+              aria-label="Open Trade navigation"
+              aria-haspopup="dialog"
+              aria-expanded={tradeMenuOpen}
+              className={cn(
+                "flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-3xl px-1 text-(length:--term-text-2xs) font-medium transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-brand",
+                tradeSectionActive ? "bg-brand-soft text-brand" : "text-text-muted hover:text-text",
+              )}
+            >
+              <ArrowLeftRight size={13} strokeWidth={2} aria-hidden />
+              Trade
+            </button>
+          </li>
+          <li className="px-1">
+            <button
+              type="button"
+              onClick={() => setOverviewOpen(true)}
+              aria-label="Open market and account overview"
+              aria-haspopup="dialog"
+              aria-expanded={overviewOpen}
+              className="flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-3xl px-1 text-(length:--term-text-2xs) font-medium text-text-muted transition-all duration-150 hover:text-text active:scale-95 focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <LayoutDashboard size={13} strokeWidth={2} aria-hidden />
+              Overview
+            </button>
+          </li>
+          {navLink(navItems[1])}
+        </ul>
+      </nav>
+
+      <Sheet open={tradeMenuOpen} onOpenChange={setTradeMenuOpen}>
+        <SheetContent
+          side="bottom"
+          className="terminal-ui max-h-[85dvh] gap-0 rounded-t-2xl border-t border-border-soft p-0 md:hidden"
+        >
+          <SheetHeader className="shrink-0 border-b border-border-soft px-4 py-3">
+            <SheetTitle>Trade</SheetTitle>
+            <SheetDescription>Choose a trading workspace.</SheetDescription>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-col gap-2 overflow-y-auto p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+            {tradeDestinations.map(({ href, label, description, Icon, active }) => (
+              <Link
+                key={label}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setTradeMenuOpen(false)}
+                className={cn(
+                  "flex min-h-16 items-center gap-3 rounded-xl px-3 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-brand",
+                  active ? "bg-brand-soft text-brand" : "bg-panel-2/55 text-text hover:bg-panel-2",
+                )}
+              >
+                <span className={cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-full",
+                  active ? "bg-brand/10 text-brand" : "bg-canvas text-text-muted",
+                )}>
+                  <Icon size={17} strokeWidth={2} aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{label}</span>
+                  <span className="mt-0.5 block truncate text-xs text-text-muted">{description}</span>
+                </span>
+                <ChevronRight size={16} className="shrink-0 text-text-faint" aria-hidden />
+              </Link>
+            ))}
+          </div>
+        </SheetContent>
+      </Sheet>
+      <MobileOverviewSheet
+        open={overviewOpen}
+        onOpenChange={setOverviewOpen}
+        pathname={pathname}
+        marginWarningPercent={marginWarningPercent}
+        marketDataMode={marketDataMode}
+        onOpenInstrumentSwitcher={onOpenInstrumentSwitcher}
+      />
+    </>
   );
 }
 
-/** Phone bottom navigation (<md): Markets, Trade, Overview, Spot, ETFs, Account. Overview
- *  opens in place on the terminal and routes there from other mobile surfaces. */
-export function MobileTabBar() {
+/** Phone bottom navigation (<md): Markets, Trade, Overview, Account. Trade opens
+ *  a workspace picker for Trade, Spot, and ETFs; Overview opens its sheet in place. */
+export function MobileTabBar({
+  marginWarningPercent = 125,
+  marketDataMode,
+  onOpenInstrumentSwitcher,
+}: {
+  marginWarningPercent?: number;
+  marketDataMode?: string;
+  onOpenInstrumentSwitcher?: () => void;
+} = {}) {
   return (
     <Suspense fallback={null}>
-      <MobileTabBarInner />
+      <MobileTabBarInner
+        marginWarningPercent={marginWarningPercent}
+        marketDataMode={marketDataMode}
+        onOpenInstrumentSwitcher={onOpenInstrumentSwitcher}
+      />
     </Suspense>
   );
 }

@@ -6,11 +6,9 @@ import { WalletModal } from "./WalletModal";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, ChartNoAxesCombined, Info, Lock, UserRound, Wallet } from "lucide-react";
 import { UserAvatar } from "@/components/ui/UserAvatar";
-import { InfoHint } from "@/components/ui/InfoHint";
-import { Tooltip } from "@/components/ui/Tooltip";
 import { fmtDate } from "@/lib/dates";
 import type { WalletAddressEntry } from "@/server/userSettings";
 
@@ -31,7 +29,6 @@ interface Props {
     floatingPl: number;
   };
   wallets: { asset: string; free: number; locked: number }[];
-  openCount: number;
   depositUiEnabled?: boolean;
   disabledPaymentMethods?: string[];
   walletAddresses?: WalletAddressEntry[];
@@ -40,7 +37,7 @@ interface Props {
 
 /** Account overview in native shadcn structure — equity hero Card, identity
  *  Card, wallet Card. All values come from the live account metrics. */
-export function AccountOverview({ user, metrics, wallets, openCount, depositUiEnabled = true, disabledPaymentMethods = [], walletAddresses = [], kyc, onOpenVerification, marginWarningPercent = 125, }: Props) {
+export function AccountOverview({ user, metrics, wallets, depositUiEnabled = true, disabledPaymentMethods = [], walletAddresses = [], kyc, onOpenVerification, marginWarningPercent = 125, }: Props) {
   const router = useRouter();
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletMode, setWalletMode] = useState<"deposit" | "withdraw">("deposit");
@@ -48,7 +45,6 @@ export function AccountOverview({ user, metrics, wallets, openCount, depositUiEn
   const floatingUp = floating >= 0;
   const money = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const walletTotal = wallets.reduce((sum, w) => sum + w.free + w.locked, 0);
-  const walletLocked = wallets.reduce((sum, w) => sum + w.locked, 0);
 
   // Margin-level risk bands: below 100% the account can be margin-called,
   // below the configured warning threshold it is in the warning band
@@ -67,9 +63,6 @@ export function AccountOverview({ user, metrics, wallets, openCount, depositUiEn
               <ChartNoAxesCombined size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
               Equity
             </CardTitle>
-            <CardDescription>
-              {openCount} open {openCount === 1 ? "position" : "positions"} · cash, spot holdings, and floating CFD P/L
-            </CardDescription>
             <div className="col-start-1 row-start-3 row-span-1 grid w-full grid-cols-2 justify-self-stretch gap-2 sm:col-start-2 sm:row-start-1 sm:row-span-2 sm:w-auto sm:grid-cols-none sm:flex sm:justify-self-end">
               {depositUiEnabled && (
                 <Button type="button" onClick={() => { setWalletMode("deposit"); setWalletOpen(true); }} className="w-full sm:w-auto">
@@ -94,16 +87,15 @@ export function AccountOverview({ user, metrics, wallets, openCount, depositUiEn
           <CardContent className="pt-2">
             {/* Supporting metrics — one band under the hero, dividers between */}
             <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
-              <Metric label="Balance" value={money(metrics.balance)} hint="Cash balance from settled funds and closed trades. Spot purchases reduce this cash balance; their current value is included in equity." />
-              <Metric label="Spot holdings" value={money(metrics.spotMarketValueUsd)} hint="Current USD market value of spot assets. This contributes to equity but is not available cash or free margin." />
-              <Metric label="Free Margin" value={money(metrics.free)} hint="Margin available to open new positions." />
-              <Metric label="Margin" value={money(metrics.margin)} hint="Collateral currently held against open positions." icon={<Lock size={12} strokeWidth={1.75} aria-hidden />} />
-              <Metric label="Credit" value={money(metrics.credit)} hint="Outstanding repayable advance. Already included in balance; shown separately for repayment tracking." />
+              <Metric label="Balance" value={money(metrics.balance)} />
+              <Metric label="Spot holdings" value={money(metrics.spotMarketValueUsd)} />
+              <Metric label="Free Margin" value={money(metrics.free)} />
+              <Metric label="Margin" value={money(metrics.margin)} icon={<Lock size={12} strokeWidth={1.75} aria-hidden />} />
+              <Metric label="Credit" value={money(metrics.credit)} />
               <Metric
                 label="Margin Level"
                 value={ml != null ? `${ml.toFixed(2)}%` : "—"}
                 valueClass={mlTone}
-                hint={`Margin level = equity ÷ margin. Below ${marginWarningPercent}% is a warning; below 100% risks a margin call.`}
               />
             </dl>
             {ml != null && ml < marginWarningPercent && (
@@ -168,9 +160,6 @@ export function AccountOverview({ user, metrics, wallets, openCount, depositUiEn
             <Wallet size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
             Wallets
           </CardTitle>
-          {walletLocked > 0 && (
-            <CardDescription>{money(walletLocked)} locked in pending operations</CardDescription>
-          )}
           <CardAction className="text-sm font-semibold tabular-nums">
             {money(walletTotal)} <span className="font-normal text-muted-foreground">total</span>
           </CardAction>
@@ -186,15 +175,13 @@ export function AccountOverview({ user, metrics, wallets, openCount, depositUiEn
                       <div className="text-sm font-medium leading-none">{w.asset}</div>
                       {w.locked > 0 && (
                         <div className="mt-1 text-xs text-muted-foreground">
-                          <Tooltip text="Reserved for pending withdrawals and open positions.">{money(w.locked)} locked</Tooltip>
+                          {money(w.locked)} locked
                         </div>
                       )}
                     </div>
                   </div>
                   <div className="whitespace-nowrap text-right text-sm font-medium tabular-nums">
-                    <Tooltip text="Free funds available to withdraw or trade.">
-                      <span>{money(w.free)} <span className="font-normal text-muted-foreground">available</span></span>
-                    </Tooltip>
+                    <span>{money(w.free)} <span className="font-normal text-muted-foreground">available</span></span>
                   </div>
                 </li>
               ))}
@@ -248,11 +235,11 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Metric({ label, value, valueClass = "", hint, icon }: { label: string; value: string; valueClass?: string; hint?: string; icon?: React.ReactNode }) {
+function Metric({ label, value, valueClass = "", icon }: { label: string; value: string; valueClass?: string; icon?: React.ReactNode }) {
   return (
     <div>
       <dt className="flex items-center gap-1 text-xs text-muted-foreground">
-        {icon}{label}{hint && <InfoHint text={hint} />}
+        {icon}{label}
       </dt>
       <dd className={`mt-1 text-lg font-semibold tabular-nums leading-tight ${valueClass}`}>{value}</dd>
     </div>

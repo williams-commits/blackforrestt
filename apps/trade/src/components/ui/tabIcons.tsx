@@ -133,6 +133,7 @@ export const ADMIN_TAB_ICONS: Record<string, LucideIcon> = {
 /** Account portal tabs (TABS keys in AccountShell). */
 export const ACCOUNT_TAB_ICONS: Record<string, LucideIcon> = {
   overview: LayoutDashboard,
+  assets: Wallet,
   positions: TrendingUp,
   transactions: ArrowLeftRight,
   payments: CreditCard,

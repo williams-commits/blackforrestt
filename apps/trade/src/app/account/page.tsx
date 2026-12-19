@@ -18,12 +18,14 @@ import {
   customerFinanceReference,
   customerTransactionType,
 } from "@/lib/customerFinancePresentation";
+import { getEtfPortfolio } from "@/server/etfInvestments";
+import { getSpotHoldings } from "@/server/spotTrading";
 
 export const dynamic = "force-dynamic";
 
 import type { Metadata } from "next";
 
-const VALID_TABS = ["overview", "positions", "transactions", "payments", "reports", "verification", "notifications", "messages", "referrals", "settings"] as const;
+const VALID_TABS = ["overview", "assets", "positions", "transactions", "payments", "reports", "verification", "notifications", "messages", "referrals", "settings"] as const;
 type AccountTab = (typeof VALID_TABS)[number];
 
 function isAccountTab(tab: string | undefined): tab is AccountTab {
@@ -32,6 +34,7 @@ function isAccountTab(tab: string | undefined): tab is AccountTab {
 
 const TAB_LABELS: Record<(typeof VALID_TABS)[number], string> = {
   overview: "Overview",
+  assets: "Assets",
   positions: "Positions",
   transactions: "Transactions",
   payments: "Payments",
@@ -52,7 +55,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
     : null;
   return {
     title: label ? `${label} — Account — ${brand.name}` : `Account — ${brand.name}`,
-    description: "Manage your account, positions, transactions, payments and verification.",
+    description: "Manage your account, assets, positions, transactions, payments and verification.",
     robots: { index: false, follow: false },
   };
 }
@@ -68,6 +71,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const [
     user,
     metrics,
+    etfPortfolio,
+    spotHoldings,
     openPositions,
     closedPositions,
     wallets,
@@ -91,6 +96,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     prisma.accountMetrics.findUnique({
       where: { userId },
     }),
+    getEtfPortfolio(userId),
+    getSpotHoldings(userId),
     prisma.position.findMany({ where: { userId, status: "OPEN" }, orderBy: { openedAt: "desc" }, take: 50 }),
     prisma.position.findMany({ where: { userId, status: "CLOSED" }, orderBy: { closedAt: "desc" }, take: 50 }),
     prisma.wallet.findMany({ where: { userId } }),
@@ -213,6 +220,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             floatingPl: Number(metrics?.floatingPl ?? 0),
           }}
           wallets={wallets.map((w) => ({ asset: w.asset, free: Number(w.free), locked: Number(w.locked) }))}
+          etfEnrollments={etfPortfolio.enrollments}
+          spotHoldings={spotHoldings}
           openCount={openPositions.length}
           positions={[...openPositions, ...closedPositions].map((p) => ({
             id: p.id,

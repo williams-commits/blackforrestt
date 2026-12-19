@@ -24,8 +24,11 @@ import { useBrand } from "@/components/providers";
 import { AccountReconciliationStatus, type ReconciliationStatus } from "./AccountReconciliationStatus";
 import type { WalletAddressEntry } from "@/server/userSettings";
 import { IdentityTile } from "@/components/ui/Initial";
+import { AccountAssets } from "./AccountAssets";
+import type { getEtfPortfolio } from "@/server/etfInvestments";
+import type { getSpotHoldings } from "@/server/spotTrading";
 
-type Tab = "overview" | "positions" | "transactions" | "payments" | "reports" | "verification" | "notifications" | "messages" | "settings" | "referrals";
+type Tab = "overview" | "assets" | "positions" | "transactions" | "payments" | "reports" | "verification" | "notifications" | "messages" | "settings" | "referrals";
 const ACCOUNT_TAB_STORAGE_KEY = "blckforest:account-tab";
 
 interface Props {
@@ -49,6 +52,8 @@ interface Props {
     floatingPl: number;
   };
   wallets: { asset: string; free: number; locked: number }[];
+  etfEnrollments: Awaited<ReturnType<typeof getEtfPortfolio>>["enrollments"];
+  spotHoldings: Awaited<ReturnType<typeof getSpotHoldings>>;
   openCount: number;
   positions: {
     id: string;
@@ -102,6 +107,7 @@ interface Props {
 
 const TABS: { key: Tab; label: string; description: string }[] = [
   { key: "overview", label: "Overview", description: "Account balance, equity and trading activity at a glance." },
+  { key: "assets", label: "Assets", description: "Review your balances, open positions, ETF investments and spot holdings." },
   { key: "positions", label: "Positions", description: "Review your open and closed trades." },
   { key: "transactions", label: "Transactions", description: "Review deposits, withdrawals and account adjustments." },
   { key: "payments", label: "Payments", description: "Track your deposit and withdrawal requests." },
@@ -118,7 +124,7 @@ const TABS: { key: Tab; label: string; description: string }[] = [
  *  sheet from one source of truth. */
 const NAV_GROUPS: { label: string | null; items: Tab[] }[] = [
   { label: null, items: ["overview"] },
-  { label: "Trading", items: ["positions", "reports"] },
+  { label: "Trading", items: ["assets", "positions", "reports"] },
   { label: "Money", items: ["transactions", "payments"] },
   { label: "Profile & Security", items: ["verification", "settings"] },
   { label: "Activity & Messages", items: ["notifications", "messages"] },
@@ -417,13 +423,23 @@ export function AccountShell(props: Props) {
             user={{ ...props.user, createdAt: new Date(props.user.createdAt) }}
             metrics={metrics}
             wallets={props.wallets}
-            openCount={positions.filter((position) => position.status === "OPEN").length}
             depositUiEnabled={props.depositUiEnabled}
             disabledPaymentMethods={props.disabledPaymentMethods}
             walletAddresses={props.walletAddresses}
             kyc={props.kyc ? { status: props.kyc.status, note: props.kyc.note } : null}
             onOpenVerification={() => selectTab("verification")}
             marginWarningPercent={marginWarningPercent}
+          />
+        )}
+        {tab === "assets" && (
+          <AccountAssets
+            marginWarningPercent={marginWarningPercent}
+            metrics={metrics}
+            wallets={props.wallets}
+            positions={positions}
+            etfEnrollments={props.etfEnrollments}
+            spotHoldings={props.spotHoldings}
+            instruments={props.instruments}
           />
         )}
         {tab === "positions" && (

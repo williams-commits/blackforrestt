@@ -15,6 +15,7 @@ import { ResponsiveFilters } from "@/components/ui/ResponsiveFilters";
 
 const RECORD_TITLE_ICONS: Record<string, LucideIcon> = {
   "Closed Trades": CandlestickChart,
+  "Open positions": CandlestickChart,
   Members: UsersRound,
   "Payment queue": CreditCard,
   "Position History": CandlestickChart,
@@ -38,6 +39,7 @@ const RECORD_TITLE_ICONS: Record<string, LucideIcon> = {
   "ETF products": BriefcaseBusiness,
   "Available products": BriefcaseBusiness,
   "Your investments": BriefcaseBusiness,
+  "ETF holdings": BriefcaseBusiness,
   "Spot accounts": CandlestickChart,
   "Spot holdings": CandlestickChart,
   "Spot trade history": ArrowLeftRight,

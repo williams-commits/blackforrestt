@@ -124,7 +124,6 @@ export function AccountBar({
               />
 
               <MenuGroupLabel>{t("abMenuAccount")}</MenuGroupLabel>
-              <MenuLink href="/account" icon={<AccountIcon />} label={t("abMenuMyAccount")} />
               <MenuLink href="/account?tab=settings" icon={<SettingsIcon />} label={t("abMenuSettings")} />
               {showAdmin && (
                 <>

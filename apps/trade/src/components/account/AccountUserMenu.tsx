@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ArrowLeftRight, ChevronDown, LogOut, MessageSquare, Settings, Shield, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, MessageSquare, Settings, Shield } from "lucide-react";
 
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { UserAvatar } from "@/components/ui/UserAvatar";
@@ -93,9 +93,6 @@ export function AccountUserMenu({
             </div>
 
             <div className="p-1 sm:p-1.5">
-              <MenuGroupLabel>{t("aumWorkspace")}</MenuGroupLabel>
-              <AccountMenuLink href="/account" label={t("aumMyAccount")} icon={<UserRound size={14} strokeWidth={2} aria-hidden />} />
-              <AccountMenuLink href="/trade" label={t("aumTerminal")} icon={<ArrowLeftRight size={14} strokeWidth={2} aria-hidden />} />
               {isAdmin && (
                 <>
                   <MenuGroupLabel>{t("aumOperations")}</MenuGroupLabel>

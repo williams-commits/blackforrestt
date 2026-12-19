@@ -176,13 +176,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     <div className="account-flat terminal-ui min-h-screen">
       <header className="sticky top-0 z-20 flex min-h-12 flex-wrap items-center gap-3 border-b border-border-soft bg-card px-3 py-2 sm:flex-nowrap sm:px-4">
         <Logo />
-        {/* Inline section nav is desktop-only (lg+). Phones and tablets use
-            the Stage-4 bottom navigation (Markets / Trade / Positions /
-            Account); reports live in the account shell's Reports tab. */}
+        {/* Workspace navigation is available on tablets and desktop; phones
+            use the shared bottom workspace menu. */}
         <WorkspaceNavigation
           current="account"
           showAdmin={session?.user?.role === "admin"}
-          className="order-3 hidden w-full lg:flex sm:order-0 sm:w-auto"
+          className="order-3 hidden w-full md:flex sm:order-0 sm:w-auto"
         />
         <AccountUserMenu
           userId={user.id}

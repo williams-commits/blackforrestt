@@ -45,7 +45,7 @@ function MobileTabBarInner({
   // first render would diverge from SSR (null) and fail hydration. Load it
   // after mount; the label settles one tick later.
   const [storedSymbol, setStoredSymbol] = useState<string | null>(null);
-  const [tradeMenuOpen, setTradeMenuOpen] = useState(false);
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
   useEffect(() => {
     setStoredSymbol(readLastSymbol());
@@ -56,34 +56,16 @@ function MobileTabBarInner({
   const onSpot = pathname.startsWith("/spot");
   const onAccount = pathname === "/account";
   const onEtfs = pathname.startsWith("/etfs");
-  const tradeSectionActive = onTrade || onSpot || onEtfs;
+  const workspaceActive = onTrade || onSpot || onEtfs || onAccount;
 
-  const navItems = [
-    { href: "/markets", label: "Markets", Icon: CandlestickChart, active: pathname === "/markets" },
-    { href: "/account", label: "Account", Icon: User, active: onAccount },
-  ];
+  const marketsActive = pathname === "/markets";
 
-  const tradeDestinations = [
+  const workspaceDestinations = [
+    { href: "/account", label: "Account", description: "Balances, assets, and account settings", Icon: User, active: onAccount },
     { href: tradeHref, label: "Trade", description: "Live markets, charts, and orders", Icon: ArrowLeftRight, active: onTrade },
     { href: "/spot", label: "Spot", description: "Buy and manage spot assets", Icon: Coins, active: onSpot },
     { href: "/etfs", label: "ETFs", description: "Browse managed ETF investments", Icon: BriefcaseBusiness, active: onEtfs },
   ];
-
-  const navLink = (item: { href: string; label: string; Icon: typeof User; active: boolean }) => (
-    <li key={item.label}>
-      <Link
-        href={item.href}
-        aria-current={item.active ? "page" : undefined}
-        className={cn(
-          "mx-1 flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-3xl px-1 text-(length:--term-text-2xs) font-medium transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-brand",
-          item.active ? "bg-brand-soft text-brand m-0.5" : "text-text-muted hover:text-text",
-        )}
-      >
-        <item.Icon size={13} strokeWidth={2} aria-hidden />
-        {item.label}
-      </Link>
-    </li>
-  );
 
   return (
     <>
@@ -91,22 +73,34 @@ function MobileTabBarInner({
         aria-label="Primary"
         className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-40 rounded-3xl border border-border bg-canvas shadow-panel md:hidden"
       >
-        <ul className="grid grid-cols-4">
-          {navLink(navItems[0])}
-          <li className={tradeSectionActive ? "p-0.5" : "px-1"}>
-            <button
-              type="button"
-              onClick={() => setTradeMenuOpen(true)}
-              aria-label="Open Trade navigation"
-              aria-haspopup="dialog"
-              aria-expanded={tradeMenuOpen}
+        <ul className="grid grid-cols-3">
+          <li className={marketsActive ? "p-0.5" : "px-1"}>
+            <Link
+              href="/markets"
+              aria-current={marketsActive ? "page" : undefined}
               className={cn(
-                "flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-3xl px-1 text-(length:--term-text-2xs) font-medium transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-brand",
-                tradeSectionActive ? "bg-brand-soft text-brand" : "text-text-muted hover:text-text",
+                "mx-1 flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-3xl px-1 text-(length:--term-text-2xs) font-medium transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-brand",
+                marketsActive ? "bg-brand-soft text-brand m-0.5" : "text-text-muted hover:text-text",
               )}
             >
-              <ArrowLeftRight size={13} strokeWidth={2} aria-hidden />
-              Trade
+              <CandlestickChart size={13} strokeWidth={2} aria-hidden />
+              Markets
+            </Link>
+          </li>
+          <li className={workspaceActive ? "p-0.5" : "px-1"}>
+            <button
+              type="button"
+              onClick={() => setWorkspaceMenuOpen(true)}
+              aria-label="Open workspace navigation"
+              aria-haspopup="dialog"
+              aria-expanded={workspaceMenuOpen}
+              className={cn(
+                "flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-3xl px-1 text-(length:--term-text-2xs) font-medium transition-all duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-brand",
+                workspaceActive ? "bg-brand-soft text-brand" : "text-text-muted hover:text-text",
+              )}
+            >
+              <BriefcaseBusiness size={13} strokeWidth={2} aria-hidden />
+              Workspaces
             </button>
           </li>
           <li className="px-1">
@@ -122,26 +116,25 @@ function MobileTabBarInner({
               Overview
             </button>
           </li>
-          {navLink(navItems[1])}
         </ul>
       </nav>
 
-      <Sheet open={tradeMenuOpen} onOpenChange={setTradeMenuOpen}>
+      <Sheet open={workspaceMenuOpen} onOpenChange={setWorkspaceMenuOpen}>
         <SheetContent
           side="bottom"
           className="terminal-ui max-h-[85dvh] gap-0 rounded-t-2xl border-t border-border-soft p-0 md:hidden"
         >
           <SheetHeader className="shrink-0 border-b border-border-soft px-4 py-3">
-            <SheetTitle>Trade</SheetTitle>
-            <SheetDescription>Choose a trading workspace.</SheetDescription>
+            <SheetTitle>Workspaces</SheetTitle>
+            <SheetDescription>Choose Account, Trade, Spot, or ETFs.</SheetDescription>
           </SheetHeader>
           <div className="flex min-h-0 flex-col gap-2 overflow-y-auto p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-            {tradeDestinations.map(({ href, label, description, Icon, active }) => (
+            {workspaceDestinations.map(({ href, label, description, Icon, active }) => (
               <Link
                 key={label}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                onClick={() => setTradeMenuOpen(false)}
+                onClick={() => setWorkspaceMenuOpen(false)}
                 className={cn(
                   "flex min-h-16 items-center gap-3 rounded-xl px-3 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-brand",
                   active ? "bg-brand-soft text-brand" : "bg-panel-2/55 text-text hover:bg-panel-2",
@@ -175,8 +168,8 @@ function MobileTabBarInner({
   );
 }
 
-/** Phone bottom navigation (<md): Markets, Trade, Overview, Account. Trade opens
- *  a workspace picker for Trade, Spot, and ETFs; Overview opens its sheet in place. */
+/** Phone bottom navigation (<md): Markets, Workspaces, and Overview. The
+ *  centralized workspace picker contains Account, Trade, Spot, and ETFs. */
 export function MobileTabBar({
   marginWarningPercent = 125,
   marketDataMode,

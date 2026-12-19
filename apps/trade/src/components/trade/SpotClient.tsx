@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpLeft, ArrowDownRight, ChevronDown, ChevronRight, Coins, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpLeft, ArrowDownRight, ChevronDown, Coins, LoaderCircle, RefreshCw, Wallet } from "lucide-react";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/label";
+import { RecordList, RecordStatusChip, type RecordDetailMeta } from "@/components/ui/RecordList";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useForexSocket } from "@/hooks/useForexSocket";
@@ -67,14 +68,9 @@ type SpotTradeHistoryItem = {
   createdAt: string;
 };
 
-type MobileSpotDetail =
-  | { type: "holding"; item: SpotHolding }
-  | { type: "trade"; item: SpotTradeHistoryItem };
-
 type SpotSide = "BUY" | "SELL";
 
 const PENDING_KEY = "blckforest:pending-spot-order";
-const HOLDINGS_PAGE_SIZE = 10;
 const TRADE_HISTORY_PAGE_SIZE = 10;
 
 function formatUsd(value: number | string | null | undefined): string {
@@ -118,9 +114,7 @@ export function SpotClient() {
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyRetryRequest, setHistoryRetryRequest] = useState<{ cursor: string | null; append: boolean } | null>(null);
-  const [visibleHoldingCount, setVisibleHoldingCount] = useState(HOLDINGS_PAGE_SIZE);
   const [marketSheetOpen, setMarketSheetOpen] = useState(false);
-  const [mobileDetail, setMobileDetail] = useState<MobileSpotDetail | null>(null);
   const orderPanelRef = useRef<HTMLElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -345,7 +339,6 @@ export function SpotClient() {
     () => [...(portfolio?.holdings ?? [])].sort((a, b) => a.symbol.localeCompare(b.symbol)),
     [portfolio?.holdings],
   );
-  const visibleHoldings = sortedHoldings.slice(0, visibleHoldingCount);
   const marketEmptyMessage = loading
     ? <LoadingMessage>Loading spot-approved markets…</LoadingMessage>
     : portfolio?.instruments.length === 0
@@ -572,392 +565,269 @@ export function SpotClient() {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <CardTitle className="text-base">Spot holdings</CardTitle>
-              <CardDescription>Current value, cost basis, and realized or unrealized performance.</CardDescription>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge variant="secondary">{sortedHoldings.length} {sortedHoldings.length === 1 ? "asset" : "assets"}</Badge>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Refresh holdings"
-                title="Refresh holdings"
-                disabled={refreshing}
-                onClick={() => void refresh(true)}
-              >
-                <RefreshCw size={14} className={refreshing ? "animate-spin" : undefined} aria-hidden />
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          {loading ? (
-            <div className="flex flex-col gap-2" role="status" aria-label="Loading spot holdings">
-              <LoadingMessage className="justify-center py-1 text-xs text-text-muted">Loading spot holdings…</LoadingMessage>
-              <Skeleton className="h-20 w-full" />
-              <Skeleton className="h-20 w-full" />
-            </div>
-          ) : sortedHoldings.length === 0 ? (
-            <div className="flex flex-col items-center rounded-xl bg-panel-2/30 px-4 py-9 text-center">
-              <span className="flex size-10 items-center justify-center rounded-full bg-panel-2 text-text-muted">
-                <Wallet size={17} strokeWidth={1.8} aria-hidden />
-              </span>
-              <p className="mt-2 text-sm font-medium text-text">No spot holdings yet</p>
-              <p className="mt-1 max-w-xs text-xs text-text-faint">
-                Buy an approved asset and it will appear here with its current value.
-              </p>
-            </div>
-          ) : (
-            visibleHoldings.map((item) => (
-              <Fragment key={item.symbol}>
-                <button
-                  type="button"
-                  aria-label={`View ${item.symbol} holding details`}
-                  aria-haspopup="dialog"
-                  onClick={() => setMobileDetail({ type: "holding", item })}
-                  className="flex w-full items-center gap-3 rounded-xl bg-panel-2/40 p-3 text-left transition-colors hover:bg-panel-2/70 focus-visible:outline-2 focus-visible:outline-brand lg:hidden"
-                >
-                  <InstrumentIcon symbol={item.symbol} size={38} />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-text">{item.symbol}</span>
-                      <Badge variant="secondary" className="shrink-0 text-[10px]">{item.category.toLowerCase()}</Badge>
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-text-muted">{item.name}</span>
-                    <span className="mt-1 block text-[11px] text-text-faint">{formatQuantity(item.quantity)} units</span>
-                  </span>
-                  <span className="max-w-[45%] shrink-0 text-right">
-                    <span className="block text-[10px] font-medium uppercase tracking-wide text-text-faint">Value</span>
-                    <span className="block truncate text-sm font-semibold tabular-nums text-text">{formatUsd(item.marketValueUsd)}</span>
-                    <span className={`mt-1 block truncate text-xs font-medium tabular-nums ${
-                      item.unrealizedPnlUsd == null
-                        ? "text-text-faint"
-                        : Number(item.unrealizedPnlUsd) > 0
-                          ? "text-up"
-                          : Number(item.unrealizedPnlUsd) < 0
-                            ? "text-down"
-                            : "text-text-muted"
-                    }`}>
-                      {item.unrealizedPnlUsd == null
-                        ? "Quote unavailable"
-                        : `P/L ${Number(item.unrealizedPnlUsd) > 0 ? "+" : ""}${formatUsd(item.unrealizedPnlUsd)}`}
-                    </span>
-                  </span>
-                  <ChevronRight size={15} className="shrink-0 text-text-faint" aria-hidden />
-                </button>
-                <div
-                  className="hidden grid-cols-2 items-center gap-x-4 gap-y-3 rounded-xl bg-panel-2/40 p-3 lg:grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)_auto]"
-                >
-                <button
-                  type="button"
-                  onClick={() => selectMarket(item.symbol)}
-                  className="col-span-2 flex min-w-0 items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-brand lg:col-span-1"
-                  aria-label={`Select ${item.symbol} spot asset`}
-                >
-                  <InstrumentIcon symbol={item.symbol} size={34} />
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-text">{item.symbol}</span>
-                      <Badge variant="secondary" className="shrink-0 text-[10px]">{item.category.toLowerCase()}</Badge>
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-text-muted">{item.name}</span>
-                    <span className="mt-0.5 block text-[11px] text-text-faint">{formatQuantity(item.quantity)} units</span>
-                  </span>
-                </button>
-                <HoldingMetric label="Average cost" value={`${formatUsd(item.averageCostUsd)} / unit`} />
-                <HoldingMetric
-                  label="Market value"
-                  value={formatUsd(item.marketValueUsd)}
-                  detail={item.unrealizedPnlUsd == null ? "Quote unavailable" : `Unrealized ${formatUsd(item.unrealizedPnlUsd)}`}
-                  detailTone={item.unrealizedPnlUsd == null
-                    ? "text-text-faint"
-                    : Number(item.unrealizedPnlUsd) > 0
-                      ? "text-up"
-                      : Number(item.unrealizedPnlUsd) < 0
-                        ? "text-down"
-                        : "text-text-faint"}
-                />
-                <HoldingMetric
-                  label="Realized P/L"
-                  value={formatUsd(item.realizedPnlUsd)}
-                  valueTone={Number(item.realizedPnlUsd) > 0
+      <RecordList<SpotHolding>
+        ariaLabel="Spot holding"
+        title="Spot holdings"
+        count={sortedHoldings.length}
+        description="Select an asset to review performance or prepare a sell order."
+        rows={sortedHoldings}
+        rowKey={(item) => item.symbol}
+        search={{
+          placeholder: "Search asset, category, or performance",
+          text: (item) => `${item.symbol} ${item.name} ${item.category} ${item.quantity} ${item.averageCostUsd} ${item.costBasisUsd} ${item.realizedPnlUsd} ${item.unrealizedPnlUsd ?? ""}`,
+        }}
+        toolbarEnd={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Refresh holdings"
+            title="Refresh holdings"
+            disabled={refreshing}
+            onClick={() => void refresh(true)}
+          >
+            <RefreshCw className={refreshing ? "animate-spin" : undefined} aria-hidden />
+          </Button>
+        }
+        leading={(item) => ({
+          icon: <InstrumentIcon symbol={item.symbol} size={20} />,
+          tone: "brand",
+          title: item.symbol,
+          secondary: <span>{item.name} · {item.category.toLowerCase()} · {formatQuantity(item.quantity)} units</span>,
+        })}
+        columns={[
+          {
+            key: "quantity",
+            label: "Quantity",
+            sortable: true,
+            align: "right",
+            render: (item) => <span className="tabular-nums">{formatQuantity(item.quantity)}</span>,
+          },
+          {
+            key: "averageCostUsd",
+            label: "Average cost",
+            sortable: true,
+            align: "right",
+            render: (item) => <span className="tabular-nums">{formatUsd(item.averageCostUsd)}</span>,
+          },
+          {
+            key: "marketValueUsd",
+            label: "Market value",
+            sortable: true,
+            align: "right",
+            render: (item) => <span className="tabular-nums">{formatUsd(item.marketValueUsd)}</span>,
+          },
+          {
+            key: "unrealizedPnlUsd",
+            label: "Unrealized P/L",
+            sortable: true,
+            align: "right",
+            render: (item) => (
+              <span className={`font-semibold tabular-nums ${
+                item.unrealizedPnlUsd == null
+                  ? "text-muted-foreground"
+                  : Number(item.unrealizedPnlUsd) > 0
                     ? "text-up"
-                    : Number(item.realizedPnlUsd) < 0
+                    : Number(item.unrealizedPnlUsd) < 0
                       ? "text-down"
-                      : "text-text"}
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="col-span-2 w-full lg:col-span-1 lg:w-auto"
-                  disabled={!approvedSymbols.includes(item.symbol)}
-                  onClick={() => chooseHoldingToSell(item)}
-                >
-                  <ArrowDownRight size={13} strokeWidth={2} aria-hidden /> Sell
-                </Button>
-                </div>
-              </Fragment>
-            ))
-          )}
-          {!loading && visibleHoldingCount < sortedHoldings.length && (
-            <SpotLoadMore
-              label={`Load ${Math.min(HOLDINGS_PAGE_SIZE, sortedHoldings.length - visibleHoldings.length)} more holdings`}
-              summary={`Showing ${visibleHoldings.length} of ${sortedHoldings.length} holdings`}
-              onClick={() => setVisibleHoldingCount((count) => count + HOLDINGS_PAGE_SIZE)}
-            />
-          )}
-        </CardContent>
-      </Card>
+                      : "text-foreground"
+              }`}>
+                {formatUsd(item.unrealizedPnlUsd)}
+              </span>
+            ),
+          },
+        ]}
+        sortValue={(item, key) => {
+          switch (key) {
+            case "quantity": return Number(item.quantity);
+            case "averageCostUsd": return Number(item.averageCostUsd);
+            case "marketValueUsd": return item.marketValueUsd === null ? Number.NEGATIVE_INFINITY : Number(item.marketValueUsd);
+            case "unrealizedPnlUsd": return item.unrealizedPnlUsd === null ? Number.NEGATIVE_INFINITY : Number(item.unrealizedPnlUsd);
+            default: return item.symbol;
+          }
+        }}
+        initialSort={{ key: "marketValueUsd", direction: "desc" }}
+        pageSize={10}
+        loading={loading && !portfolio}
+        detailTitle="Spot holding details"
+        renderDetailHero={(item) => (
+          <div className="flex flex-col items-center gap-2 rounded-xl bg-muted/50 px-4 py-6 text-center">
+            <InstrumentIcon symbol={item.symbol} size={40} />
+            <div className="text-sm font-semibold">{item.symbol}</div>
+            <div className="text-xs text-muted-foreground">{item.name} · {item.category.toLowerCase()}</div>
+            <div className="text-2xl font-semibold tabular-nums">{formatUsd(item.marketValueUsd)}</div>
+            <RecordStatusChip tone={item.dataStatus === "UNAVAILABLE" ? "warn" : "muted"}>
+              {item.dataStatus === "UNAVAILABLE" ? "Quote unavailable" : item.dataStatus.toLowerCase()}
+            </RecordStatusChip>
+          </div>
+        )}
+        renderDetailMeta={(item): RecordDetailMeta[] => [
+          { label: "Quantity", value: `${formatQuantity(item.quantity)} units` },
+          { label: "Average cost", value: `${formatUsd(item.averageCostUsd)} per unit` },
+          { label: "Cost basis", value: formatUsd(item.costBasisUsd) },
+          { label: "Market value", value: formatUsd(item.marketValueUsd) },
+          { label: "Unrealized P/L", value: formatUsd(item.unrealizedPnlUsd) },
+          { label: "Realized P/L", value: formatUsd(item.realizedPnlUsd) },
+        ]}
+        renderDetailExtra={(item) => (
+          <Button
+            type="button"
+            variant="sell"
+            className="w-full"
+            disabled={!approvedSymbols.includes(item.symbol)}
+            onClick={() => {
+              chooseHoldingToSell(item);
+              window.setTimeout(
+                () => orderPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
+                250,
+              );
+            }}
+          >
+            <ArrowDownRight data-icon="inline-start" />Select for sell order
+          </Button>
+        )}
+        mobilePrimary={(item) => <span className="tabular-nums">{formatUsd(item.marketValueUsd)}</span>}
+        emptyTitle="No spot holdings yet"
+        emptyHint="Buy an approved asset and it will appear here with its current value."
+        emptyIcon={<Wallet size={18} aria-hidden />}
+      />
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <CardTitle className="text-base">Spot trade history</CardTitle>
-              <CardDescription>Completed spot buys and sells, including execution price, fees, and cash movement.</CardDescription>
-            </div>
+      {historyError && (
+        <Alert tone="err" role="alert">
+          <div className="flex w-full items-center justify-between gap-3">
+            <span>{historyError}</span>
             <Button
               type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Refresh spot trade history"
-              title="Refresh spot trade history"
-              disabled={historyLoading || historyLoadingMore}
-              onClick={() => void loadTradeHistory()}
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const retryRequest = historyRetryRequest;
+                void loadTradeHistory(retryRequest?.cursor ?? undefined, retryRequest?.append ?? false);
+              }}
             >
-              <RefreshCw size={14} className={historyLoading ? "animate-spin" : undefined} aria-hidden />
+              <RefreshCw data-icon="inline-start" />
+              {historyRetryRequest?.append ? "Retry loading more" : "Retry"}
             </Button>
           </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          {historyError && (
-            <Alert tone="err" role="alert">
-              <div className="flex w-full items-center justify-between gap-3">
-                <span>{historyError}</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    const retryRequest = historyRetryRequest;
-                    void loadTradeHistory(retryRequest?.cursor ?? undefined, retryRequest?.append ?? false);
-                  }}
-                >
-                  <RefreshCw size={13} aria-hidden />
-                  {historyRetryRequest?.append ? "Retry loading more" : "Retry"}
-                </Button>
-              </div>
-            </Alert>
-          )}
-          {historyLoading ? (
-            <div className="flex flex-col gap-2" role="status" aria-label="Loading spot trade history">
-              <LoadingMessage className="justify-center py-1 text-xs text-text-muted">Loading spot trade history…</LoadingMessage>
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
-            </div>
-          ) : tradeHistory.length === 0 && !historyError ? (
-            <div className="flex flex-col items-center rounded-xl bg-panel-2/30 px-4 py-8 text-center">
-              <span className="flex size-10 items-center justify-center rounded-full bg-panel-2 text-text-muted">
-                <Coins size={17} strokeWidth={1.8} aria-hidden />
-              </span>
-              <p className="mt-2 text-sm font-medium text-text">No spot trades yet</p>
-              <p className="mt-1 max-w-xs text-xs text-text-faint">
-                Completed spot orders will appear here with their execution details.
-              </p>
-            </div>
-          ) : tradeHistory.length > 0 ? (
-            <>
-              <div className="hidden grid-cols-[1.2fr_1.4fr_repeat(5,minmax(0,1fr))] gap-3 px-3 py-2 text-[10px] font-medium uppercase tracking-wide text-text-faint lg:grid">
-                <span>Executed</span>
-                <span>Asset</span>
-                <span>Quantity</span>
-                <span>Price</span>
-                <span>Gross value</span>
-                <span>Fee</span>
-                <span>Cash flow</span>
-              </div>
-              <div className="flex flex-col gap-2" aria-label="Spot trade history">
-                {tradeHistory.map((trade) => (
-                  <Fragment key={trade.id}>
-                    <button
-                      type="button"
-                      aria-label={`View ${trade.side.toLowerCase()} trade details for ${trade.symbol}`}
-                      aria-haspopup="dialog"
-                      onClick={() => setMobileDetail({ type: "trade", item: trade })}
-                      className="flex w-full items-center gap-3 rounded-xl bg-panel-2/40 p-3 text-left transition-colors hover:bg-panel-2/70 focus-visible:outline-2 focus-visible:outline-brand lg:hidden"
-                    >
-                      <InstrumentIcon symbol={trade.symbol} size={38} />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-sm font-semibold text-text">{trade.symbol}</span>
-                          <Badge variant={trade.side === "BUY" ? "secondary" : "outline"} className="text-[10px]">
-                            {trade.side}
-                          </Badge>
-                        </span>
-                        <span className="mt-1 block truncate text-xs text-text-muted">
-                          {formatQuantity(trade.quantity)} units · {formatTradeTime(trade.createdAt)}
-                        </span>
-                      </span>
-                      <span className="max-w-[45%] shrink-0 text-right">
-                        <span className={`block truncate text-sm font-semibold tabular-nums ${trade.side === "BUY" ? "text-down" : "text-up"}`}>
-                          {`${Number(trade.cashAmountUsd) > 0 ? "+" : ""}${formatUsd(trade.cashAmountUsd)}`}
-                        </span>
-                        <span className="mt-1 block text-[11px] text-text-faint">Cash flow</span>
-                      </span>
-                      <ChevronRight size={15} className="shrink-0 text-text-faint" aria-hidden />
-                    </button>
-                    <div className="hidden grid-cols-2 items-center gap-x-4 gap-y-3 rounded-xl bg-panel-2/40 p-3 lg:grid lg:grid-cols-[1.2fr_1.4fr_repeat(5,minmax(0,1fr))]">
-                    <HistoryMetric label="Executed" value={formatTradeTime(trade.createdAt)} className="hidden lg:block" />
-                    <div className="col-span-2 flex min-w-0 items-center gap-3 lg:col-span-1">
-                      <InstrumentIcon symbol={trade.symbol} size={32} />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-semibold text-text">{trade.symbol}</span>
-                          <Badge variant={trade.side === "BUY" ? "secondary" : "outline"} className="text-[10px]">
-                            {trade.side}
-                          </Badge>
-                        </div>
-                        <p className="mt-0.5 truncate text-xs text-text-muted">{trade.name}</p>
-                        <p className="mt-0.5 text-[11px] text-text-faint lg:hidden">{formatTradeTime(trade.createdAt)}</p>
-                      </div>
-                    </div>
-                    <HistoryMetric label="Quantity" value={formatQuantity(trade.quantity)} />
-                    <HistoryMetric label="Price" value={formatUsd(trade.unitPriceUsd)} />
-                    <HistoryMetric label="Gross value" value={formatUsd(trade.grossAmountUsd)} />
-                    <HistoryMetric label="Fee" value={formatUsd(trade.feeUsd)} />
-                    <HistoryMetric
-                      label="Cash flow"
-                      value={`${Number(trade.cashAmountUsd) > 0 ? "+" : ""}${formatUsd(trade.cashAmountUsd)}`}
-                      valueTone={trade.side === "BUY" ? "text-down" : "text-up"}
-                    />
-                    </div>
-                  </Fragment>
-                ))}
-              </div>
-              {historyCursor && (
-                <SpotLoadMore
-                  label="Load more trades"
-                  summary={`${tradeHistory.length} trades loaded · Older activity available`}
-                  loading={historyLoadingMore}
-                  loadingLabel="Loading older trades"
-                  onClick={() => void loadTradeHistory(historyCursor, true)}
-                />
-              )}
-            </>
-          ) : null}
-        </CardContent>
-      </Card>
+        </Alert>
+      )}
 
-      <Sheet
-        open={mobileDetail !== null}
-        onOpenChange={(open) => {
-          if (!open) setMobileDetail(null);
+      <RecordList<SpotTradeHistoryItem>
+        ariaLabel="Spot trade"
+        title="Spot trade history"
+        count={historyCursor ? `${tradeHistory.length} loaded · more available` : tradeHistory.length}
+        description="Completed spot buys and sells, including execution price, fees, and cash movement."
+        rows={tradeHistory}
+        rowKey={(trade) => trade.id}
+        search={{
+          placeholder: "Search asset, side, date, or trade ID",
+          text: (trade) => `${trade.id} ${trade.symbol} ${trade.name} ${trade.category} ${trade.side} ${trade.quantity} ${trade.unitPriceUsd} ${trade.createdAt}`,
         }}
-      >
-        <SheetContent
-          side="bottom"
-          className="max-h-[85dvh] w-full gap-0 overflow-y-auto rounded-t-xl p-0 lg:hidden sm:max-w-none"
-        >
-          {mobileDetail && (
-            <>
-              <SheetHeader className="border-b border-border-soft pb-4 pt-5 pr-14">
-                <div className="flex items-center gap-3">
-                  <InstrumentIcon symbol={mobileDetail.item.symbol} size={40} />
-                  <div className="min-w-0">
-                    <SheetTitle className="flex items-center gap-2">
-                      {mobileDetail.item.symbol}
-                      {mobileDetail.type === "trade" && (
-                        <Badge variant={mobileDetail.item.side === "BUY" ? "secondary" : "outline"}>
-                          {mobileDetail.item.side}
-                        </Badge>
-                      )}
-                    </SheetTitle>
-                    <SheetDescription className="mt-1 truncate">
-                      {mobileDetail.item.name}
-                      {mobileDetail.type === "holding" && ` · ${mobileDetail.item.category.toLowerCase()}`}
-                    </SheetDescription>
-                  </div>
-                </div>
-              </SheetHeader>
-
-              {mobileDetail.type === "holding" ? (
-                <div className="flex flex-col gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-                  <div className="grid grid-cols-2 gap-3">
-                    <HoldingMetric label="Quantity" value={`${formatQuantity(mobileDetail.item.quantity)} units`} />
-                    <HoldingMetric label="Average cost" value={`${formatUsd(mobileDetail.item.averageCostUsd)} / unit`} />
-                    <HoldingMetric label="Cost basis" value={formatUsd(mobileDetail.item.costBasisUsd)} />
-                    <HoldingMetric
-                      label="Market value"
-                      value={formatUsd(mobileDetail.item.marketValueUsd)}
-                      detail={mobileDetail.item.dataStatus === "UNAVAILABLE" ? "Quote unavailable" : undefined}
-                    />
-                    <HoldingMetric
-                      label="Unrealized P/L"
-                      value={mobileDetail.item.unrealizedPnlUsd == null ? "—" : formatUsd(mobileDetail.item.unrealizedPnlUsd)}
-                      valueTone={mobileDetail.item.unrealizedPnlUsd == null
-                        ? "text-text-faint"
-                        : Number(mobileDetail.item.unrealizedPnlUsd) > 0
-                          ? "text-up"
-                          : Number(mobileDetail.item.unrealizedPnlUsd) < 0
-                            ? "text-down"
-                            : "text-text"}
-                    />
-                    <HoldingMetric
-                      label="Realized P/L"
-                      value={formatUsd(mobileDetail.item.realizedPnlUsd)}
-                      valueTone={Number(mobileDetail.item.realizedPnlUsd) > 0
-                        ? "text-up"
-                        : Number(mobileDetail.item.realizedPnlUsd) < 0
-                          ? "text-down"
-                          : "text-text"}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="sell"
-                    className="h-11 w-full"
-                    disabled={!approvedSymbols.includes(mobileDetail.item.symbol)}
-                    onClick={() => {
-                      chooseHoldingToSell(mobileDetail.item);
-                      setMobileDetail(null);
-                      window.setTimeout(
-                        () => orderPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
-                        250,
-                      );
-                    }}
-                  >
-                    <ArrowDownRight size={14} strokeWidth={2} aria-hidden />
-                    Select for sell order
-                  </Button>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-                  <HistoryMetric label="Executed" value={formatTradeTime(mobileDetail.item.createdAt)} />
-                  <HistoryMetric label="Quantity" value={`${formatQuantity(mobileDetail.item.quantity)} units`} />
-                  <HistoryMetric label="Price per unit" value={formatUsd(mobileDetail.item.unitPriceUsd)} />
-                  <HistoryMetric label="Gross value" value={formatUsd(mobileDetail.item.grossAmountUsd)} />
-                  <HistoryMetric label="Fee" value={formatUsd(mobileDetail.item.feeUsd)} />
-                  <HistoryMetric
-                    label="Cash flow"
-                    value={`${Number(mobileDetail.item.cashAmountUsd) > 0 ? "+" : ""}${formatUsd(mobileDetail.item.cashAmountUsd)}`}
-                    valueTone={mobileDetail.item.side === "BUY" ? "text-down" : "text-up"}
-                  />
-                  <div className="col-span-2 rounded-lg bg-panel-2/50 p-3">
-                    <HistoryMetric label="Quote time" value={formatTradeTime(mobileDetail.item.quoteAt)} />
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
+        toolbarEnd={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Refresh spot trade history"
+            title="Refresh spot trade history"
+            disabled={historyLoading || historyLoadingMore}
+            onClick={() => void loadTradeHistory()}
+          >
+            <RefreshCw className={historyLoading ? "animate-spin" : undefined} aria-hidden />
+          </Button>
+        }
+        leading={(trade) => ({
+          icon: <InstrumentIcon symbol={trade.symbol} size={20} />,
+          tone: trade.side === "BUY" ? "down" : "up",
+          title: <span className="flex items-center gap-2">{trade.symbol}<RecordStatusChip tone={trade.side === "BUY" ? "muted" : "up"}>{trade.side}</RecordStatusChip></span>,
+          secondary: `${trade.name} · ${formatQuantity(trade.quantity)} units`,
+        })}
+        columns={[
+          {
+            key: "createdAt",
+            label: "Executed",
+            sortable: true,
+            align: "right",
+            render: (trade) => <span className="text-xs text-muted-foreground tabular-nums">{formatTradeTime(trade.createdAt)}</span>,
+          },
+          {
+            key: "quantity",
+            label: "Quantity",
+            sortable: true,
+            align: "right",
+            render: (trade) => <span className="tabular-nums">{formatQuantity(trade.quantity)}</span>,
+          },
+          {
+            key: "unitPriceUsd",
+            label: "Price",
+            sortable: true,
+            align: "right",
+            render: (trade) => <span className="tabular-nums">{formatUsd(trade.unitPriceUsd)}</span>,
+          },
+          {
+            key: "feeUsd",
+            label: "Fee",
+            sortable: true,
+            align: "right",
+            render: (trade) => <span className="tabular-nums">{formatUsd(trade.feeUsd)}</span>,
+          },
+          {
+            key: "cashAmountUsd",
+            label: "Cash flow",
+            sortable: true,
+            align: "right",
+            render: (trade) => (
+              <span className={`font-semibold tabular-nums ${trade.side === "BUY" ? "text-down" : "text-up"}`}>
+                {Number(trade.cashAmountUsd) > 0 ? "+" : ""}{formatUsd(trade.cashAmountUsd)}
+              </span>
+            ),
+          },
+        ]}
+        sortValue={(trade, key) => {
+          switch (key) {
+            case "createdAt": return new Date(trade.createdAt).getTime();
+            case "quantity": return Number(trade.quantity);
+            case "unitPriceUsd": return Number(trade.unitPriceUsd);
+            case "feeUsd": return Number(trade.feeUsd);
+            case "cashAmountUsd": return Number(trade.cashAmountUsd);
+            default: return trade.symbol;
+          }
+        }}
+        initialSort={{ key: "createdAt", direction: "desc" }}
+        pageSize={TRADE_HISTORY_PAGE_SIZE}
+        hasMore={historyCursor !== null}
+        onLoadMore={() => {
+          if (historyCursor) void loadTradeHistory(historyCursor, true);
+        }}
+        loading={historyLoading}
+        loadingMore={historyLoadingMore}
+        detailTitle="Spot trade details"
+        renderDetailHero={(trade) => (
+          <div className="flex flex-col items-center gap-2 rounded-xl bg-muted/50 px-4 py-6 text-center">
+            <InstrumentIcon symbol={trade.symbol} size={40} />
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              {trade.symbol}
+              <RecordStatusChip tone={trade.side === "BUY" ? "muted" : "up"}>{trade.side}</RecordStatusChip>
+            </div>
+            <div className="text-xs text-muted-foreground">{trade.name} · {trade.category.toLowerCase()}</div>
+            <div className={`text-2xl font-semibold tabular-nums ${trade.side === "BUY" ? "text-down" : "text-up"}`}>
+              {Number(trade.cashAmountUsd) > 0 ? "+" : ""}{formatUsd(trade.cashAmountUsd)}
+            </div>
+          </div>
+        )}
+        renderDetailMeta={(trade): RecordDetailMeta[] => [
+          { label: "Executed", value: formatTradeTime(trade.createdAt) },
+          { label: "Quantity", value: `${formatQuantity(trade.quantity)} units` },
+          { label: "Price per unit", value: formatUsd(trade.unitPriceUsd) },
+          { label: "Gross value", value: formatUsd(trade.grossAmountUsd) },
+          { label: "Fee", value: formatUsd(trade.feeUsd) },
+          { label: "Cash flow", value: formatUsd(trade.cashAmountUsd) },
+          { label: "Quote time", value: formatTradeTime(trade.quoteAt) },
+        ]}
+        emptyTitle={historyError ? "Unable to load spot trades" : "No spot trades yet"}
+        emptyHint={historyError ? "Retry to reload your spot trade history." : "Completed spot orders will appear here with their execution details."}
+        emptyIcon={<Coins size={18} aria-hidden />}
+      />
     </div>
   );
 }
@@ -971,85 +841,12 @@ function SummaryLine({ label, value, strong = false }: { label: string; value: s
   );
 }
 
-function SpotLoadMore({
-  label,
-  summary,
-  loading = false,
-  loadingLabel,
-  onClick,
-}: {
-  label: string;
-  summary: string;
-  loading?: boolean;
-  loadingLabel?: string;
-  onClick: () => void;
-}) {
-  return (
-    <div className="flex flex-col items-center gap-2 border-t border-border-soft px-3 pt-4">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="min-w-55 border-border-soft bg-panel-2/30 shadow-none hover:bg-panel-2/70"
-        loading={loading}
-        loadingLabel={loadingLabel}
-        onClick={onClick}
-      >
-        <ChevronDown size={14} strokeWidth={2} aria-hidden />
-        {label}
-      </Button>
-      <p className="text-[11px] text-text-faint tabular-nums" aria-live="polite">{summary}</p>
-    </div>
-  );
-}
-
 function LoadingMessage({ children, className }: { children: string; className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
       <LoaderCircle className="size-4 shrink-0 animate-spin text-brand" aria-hidden />
       <span>{children}</span>
     </span>
-  );
-}
-
-function HoldingMetric({
-  label,
-  value,
-  detail,
-  valueTone = "text-text",
-  detailTone = "text-text-faint",
-}: {
-  label: string;
-  value: string;
-  detail?: string;
-  valueTone?: string;
-  detailTone?: string;
-}) {
-  return (
-    <div className="min-w-0">
-      <p className="text-[10px] font-medium uppercase tracking-wide text-text-faint">{label}</p>
-      <p className={cn("mt-1 truncate text-xs font-semibold tabular-nums", valueTone)}>{value}</p>
-      {detail && <p className={cn("mt-0.5 truncate text-[11px] tabular-nums", detailTone)}>{detail}</p>}
-    </div>
-  );
-}
-
-function HistoryMetric({
-  label,
-  value,
-  valueTone = "text-text",
-  className,
-}: {
-  label: string;
-  value: string;
-  valueTone?: string;
-  className?: string;
-}) {
-  return (
-    <div className={cn("min-w-0", className)}>
-      <p className="text-[10px] font-medium uppercase tracking-wide text-text-faint lg:hidden">{label}</p>
-      <p className={cn("truncate text-xs font-medium tabular-nums", valueTone)}>{value}</p>
-    </div>
   );
 }
 

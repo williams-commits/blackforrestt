@@ -1,16 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ReactNode, SyntheticEvent } from "react";
-import { CandlestickChart, ChevronDown, Coins, RefreshCw, Search, Users } from "lucide-react";
+import type { ReactNode } from "react";
+import { CandlestickChart, Coins, RefreshCw, Users } from "lucide-react";
 import { UserSpotHoldingsPanel } from "@/components/admin/UserSpotHoldingsPanel";
 import { Alert } from "@/components/ui/Alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/Input";
+import { RecordList, type RecordDetailMeta } from "@/components/ui/RecordList";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { StatCard } from "@/components/ui/StatCard";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { SectionHeader } from "./SectionHeader";
@@ -171,208 +168,129 @@ export function AdminSpotWorkspace() {
         />
       </div>
 
-      <Card className="gap-0">
-        <CardHeader className="gap-1 pb-3">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <CardTitle className="text-base">Spot accounts</CardTitle>
-              <CardDescription>
-                Accounts are grouped together. Expand a row to inspect that user&apos;s Spot positions.
-              </CardDescription>
-            </div>
-            <Badge variant="secondary" className="shrink-0">
-              {loading && accounts.length === 0
-                ? "Loading"
-                : `${totalAccounts.toLocaleString("en-US")} ${totalAccounts === 1 ? "account" : "accounts"}`}
-            </Badge>
+      {error && (
+        <Alert tone="err" role="alert">
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button type="button" size="sm" variant="outline" onClick={refresh}>
+              <RefreshCw data-icon="inline-start" />Retry
+            </Button>
           </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Input
-              type="search"
-              value={searchText}
-              onChange={(event) => setSearchText(event.target.value)}
-              placeholder="Search user, email, account, or asset"
-              aria-label="Search Spot accounts"
-              className="h-10 sm:flex-1"
-              startIcon={<Search size={13} strokeWidth={2} aria-hidden />}
-            />
-            <Select
-              value={category}
-              onValueChange={(value) => {
-                if (value === "ALL" || value === "STOCK" || value === "CRYPTO") setCategory(value);
-              }}
-            >
-              <SelectTrigger aria-label="Filter Spot accounts by asset class" className="h-10 w-full sm:w-44">
-                <SelectValue placeholder="Asset class" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="ALL">All asset classes</SelectItem>
-                  <SelectItem value="STOCK">Stocks</SelectItem>
-                  <SelectItem value="CRYPTO">Crypto</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {error && (
-            <Alert tone="err" role="alert">
-              <div className="flex w-full flex-wrap items-center justify-between gap-3">
-                <span>{error}</span>
-                <Button type="button" size="sm" variant="outline" onClick={refresh}>
-                  <RefreshCw size={13} aria-hidden /> Retry
-                </Button>
-              </div>
-            </Alert>
-          )}
-
-          {loading && accounts.length === 0 && (
-            <div className="flex flex-col gap-2" role="status" aria-label="Loading Spot accounts">
-              <Skeleton className="h-28 w-full" />
-              <Skeleton className="h-28 w-full" />
-              <Skeleton className="h-28 w-full" />
-            </div>
-          )}
-
-          {!loading && !error && accounts.length === 0 && (
-            <div className="flex flex-col items-center rounded-xl bg-muted/30 px-4 py-8 text-center">
-              <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                <CandlestickChart size={18} aria-hidden />
-              </span>
-              <p className="mt-2 text-sm font-medium">
-                {query || category !== "ALL" ? "No matching Spot accounts" : "No active Spot accounts"}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {query || category !== "ALL"
-                  ? "Try another search or clear the asset-class filter."
-                  : "User portfolios will appear here when an account holds an approved asset."}
-              </p>
-            </div>
-          )}
-
-          {accounts.length > 0 && (
-            <div className="flex flex-col gap-2">
-              {accounts.map((account) => (
-                <SpotAccountDropdown
-                  key={account.user.id}
-                  account={account}
-                  category={category === "ALL" ? undefined : category}
-                />
-              ))}
-            </div>
-          )}
-
-          {nextCursor && (
-            <div className="flex justify-center border-t border-border/60 pt-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={loadingMore}
-                onClick={() => void loadMore()}
-              >
-                <RefreshCw size={13} aria-hidden className={loadingMore ? "animate-spin" : undefined} />
-                {loadingMore ? "Loading accounts..." : "Load more accounts"}
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-function SpotAccountDropdown({
-  account,
-  category,
-}: {
-  account: AdminSpotAccount;
-  category?: Exclude<SpotCategory, "ALL">;
-}) {
-  const [open, setOpen] = useState(false);
-  const [hasOpened, setHasOpened] = useState(false);
-  const userName = account.user.name ?? account.user.email ?? "User";
-
-  const handleToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
-    const isOpen = event.currentTarget.open;
-    setOpen(isOpen);
-    if (isOpen) setHasOpened(true);
-  };
-
-  return (
-    <details
-      className="group overflow-hidden rounded-xl border border-border/60 bg-card"
-      onToggle={handleToggle}
-    >
-      <summary
-        className="list-none cursor-pointer select-none p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-4 [&::-webkit-details-marker]:hidden"
-        aria-label={`Toggle Spot holdings for ${userName}`}
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <UserAvatar identity={account.user.id} name={userName} size="sm" />
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <p className="truncate text-sm font-semibold">{account.user.name ?? "Unnamed account"}</p>
-                <Badge variant="secondary" className="shrink-0 text-[10px]">
-                  {account.positionCount} {account.positionCount === 1 ? "position" : "positions"}
-                </Badge>
-              </div>
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                {account.user.email ?? "No email"} · #{account.user.accountNo ?? "—"}
-              </p>
-            </div>
-            <ChevronDown
-              size={16}
-              aria-hidden
-              className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:w-2/3 sm:max-w-140 sm:grid-cols-3">
-            <AccountMetric label="Cost basis" value={formatUsd(account.costBasisUsd)} />
-            <AccountMetric
-              label="Known market value"
-              value={formatUsd(account.marketValueUsd)}
-              detail={`${account.pricedPositions}/${account.positionCount} marked`}
-            />
-            <div className="col-span-2 sm:col-span-1">
-              <AccountMetric
-                label="Known unrealized P/L"
-                value={formatUsd(account.unrealizedPnlUsd)}
-                detail={`${account.markedPositions}/${account.positionCount} marked`}
-                tone={pnlTone(account.unrealizedPnlUsd)}
-              />
-            </div>
-          </div>
-        </div>
-      </summary>
-      {hasOpened && (
-        <div hidden={!open} className="border-t border-border/60 bg-muted/10 p-2 sm:p-3">
-          <UserSpotHoldingsPanel userId={account.user.id} category={category} />
-        </div>
+        </Alert>
       )}
-    </details>
-  );
-}
 
-function AccountMetric({
-  label,
-  value,
-  detail,
-  tone = "text-foreground",
-}: {
-  label: string;
-  value: string;
-  detail?: string;
-  tone?: string;
-}) {
-  return (
-    <div className="min-w-0 rounded-lg bg-muted/35 px-2.5 py-2">
-      <p className="truncate text-[9px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 truncate text-xs font-semibold tabular-nums ${tone}`}>{value}</p>
-      {detail && <p className="mt-0.5 truncate text-[9px] text-muted-foreground">{detail}</p>}
+      <RecordList<AdminSpotAccount>
+        storageKey="blckforest:admin:list:spot-accounts"
+        ariaLabel="Spot account"
+        title="Spot accounts"
+        count={`${totalAccounts.toLocaleString("en-US")} ${totalAccounts === 1 ? "account" : "accounts"}`}
+        description="Select an account to inspect its Spot holdings and portfolio details."
+        rows={accounts}
+        rowKey={(account) => account.user.id}
+        search={{
+          placeholder: "Search user, email, account, or asset",
+          value: searchText,
+          onChange: setSearchText,
+          text: (account) => `${account.user.id} ${account.user.name ?? ""} ${account.user.email ?? ""} ${account.user.accountNo ?? ""} ${account.assetSymbols.join(" ")}`,
+        }}
+        filters={
+          <Select
+            value={category}
+            onValueChange={(value) => {
+              if (value === "ALL" || value === "STOCK" || value === "CRYPTO") setCategory(value);
+            }}
+          >
+            <SelectTrigger size="sm" className="w-full md:w-40" aria-label="Filter Spot accounts by asset class">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="ALL">All asset classes</SelectItem>
+                <SelectItem value="STOCK">Stocks</SelectItem>
+                <SelectItem value="CRYPTO">Crypto</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        }
+        leading={(account) => ({
+          icon: <UserAvatar identity={account.user.id} name={account.user.name ?? account.user.email} size="sm" />,
+          tone: "muted",
+          title: account.user.name ?? account.user.email ?? "Unnamed account",
+          secondary: `${account.user.email ?? "No email"} · #${account.user.accountNo ?? "—"}`,
+        })}
+        columns={[
+          {
+            key: "positionCount",
+            label: "Positions",
+            sortable: true,
+            align: "right",
+            render: (account) => <span className="tabular-nums">{account.positionCount}</span>,
+          },
+          {
+            key: "costBasisUsd",
+            label: "Cost basis",
+            sortable: true,
+            align: "right",
+            render: (account) => <span className="tabular-nums">{formatUsd(account.costBasisUsd)}</span>,
+          },
+          {
+            key: "marketValueUsd",
+            label: "Market value",
+            sortable: true,
+            align: "right",
+            render: (account) => <span className="tabular-nums">{formatUsd(account.marketValueUsd)}</span>,
+          },
+          {
+            key: "unrealizedPnlUsd",
+            label: "Unrealized P/L",
+            sortable: true,
+            align: "right",
+            render: (account) => <span className={`font-semibold tabular-nums ${pnlTone(account.unrealizedPnlUsd)}`}>{formatUsd(account.unrealizedPnlUsd)}</span>,
+          },
+        ]}
+        sortValue={(account, key) => {
+          switch (key) {
+            case "positionCount": return account.positionCount;
+            case "costBasisUsd": return Number(account.costBasisUsd);
+            case "marketValueUsd": return account.marketValueUsd === null ? Number.NEGATIVE_INFINITY : Number(account.marketValueUsd);
+            case "unrealizedPnlUsd": return account.unrealizedPnlUsd === null ? Number.NEGATIVE_INFINITY : Number(account.unrealizedPnlUsd);
+            default: return "";
+          }
+        }}
+        initialSort={{ key: "costBasisUsd", direction: "desc" }}
+        loading={loading && accounts.length === 0}
+        loadingMore={loadingMore}
+        hasMore={nextCursor !== null}
+        onLoadMore={() => void loadMore()}
+        detailTitle="Spot account details"
+        sheetWidth="sm:max-w-4xl"
+        renderDetailHero={(account) => (
+          <div className="flex flex-col items-center gap-2 rounded-xl bg-muted/50 px-4 py-6 text-center">
+            <UserAvatar identity={account.user.id} name={account.user.name ?? account.user.email} size="lg" />
+            <div className="text-sm font-semibold">{account.user.name ?? "Unnamed account"}</div>
+            <div className="text-xs text-muted-foreground">{account.user.email ?? "No email"} · #{account.user.accountNo ?? "—"}</div>
+          </div>
+        )}
+        renderDetailMeta={(account): RecordDetailMeta[] => [
+          { label: "Positions", value: account.positionCount.toLocaleString("en-US") },
+          { label: "Assets", value: account.assetSymbols.join(", ") || "—" },
+          { label: "Cost basis", value: formatUsd(account.costBasisUsd) },
+          { label: "Known market value", value: `${formatUsd(account.marketValueUsd)} · ${account.pricedPositions}/${account.positionCount} marked` },
+          { label: "Known unrealized P/L", value: `${formatUsd(account.unrealizedPnlUsd)} · ${account.markedPositions}/${account.positionCount} marked` },
+          { label: "Realized P/L", value: formatUsd(account.realizedPnlUsd) },
+        ]}
+        renderDetailExtra={(account) => (
+          <UserSpotHoldingsPanel
+            userId={account.user.id}
+            category={category === "ALL" ? undefined : category}
+          />
+        )}
+        emptyTitle={query || category !== "ALL" ? "No matching Spot accounts" : "No active Spot accounts"}
+        emptyHint={query || category !== "ALL"
+          ? "Try another search or clear the asset-class filter."
+          : "User portfolios will appear here when an account holds an approved asset."}
+        emptyIcon={<CandlestickChart size={18} aria-hidden />}
+      />
     </div>
   );
 }

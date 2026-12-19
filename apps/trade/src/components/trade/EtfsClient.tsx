@@ -1,15 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BriefcaseBusiness, Clock3, RefreshCw, TrendingUp } from "lucide-react";
+import { ArrowDownToLine, BriefcaseBusiness, CircleDollarSign, Clock3, RefreshCw, TrendingUp, X } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { IdentityTile } from "@/components/ui/Initial";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { RecordList, RecordStatusChip, type RecordDetailMeta } from "@/components/ui/RecordList";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface EtfProduct {
   id: string;
@@ -45,6 +47,8 @@ interface EtfPortfolio {
   enrollments: EtfEnrollment[];
 }
 
+type EnrollmentStatusFilter = "ALL" | "OPEN" | "CLOSED";
+
 function formatUsd(value: string | null): string {
   if (value === null) return "No limit";
   const amount = Number(value);
@@ -76,6 +80,7 @@ export function EtfsClient() {
   const [submitting, setSubmitting] = useState(false);
   const [closing, setClosing] = useState(false);
   const [closeTarget, setCloseTarget] = useState<EtfEnrollment | null>(null);
+  const [enrollmentStatusFilter, setEnrollmentStatusFilter] = useState<EnrollmentStatusFilter>("ALL");
   const pendingKeys = useRef(new Map<string, string>());
 
   const refresh = useCallback(async (silent = false) => {
@@ -155,11 +160,13 @@ export function EtfsClient() {
     }
   };
 
-  const openEnrollments = portfolio?.enrollments.filter((item) => item.status === "OPEN") ?? [];
-  const closedEnrollments = portfolio?.enrollments.filter((item) => item.status === "CLOSED") ?? [];
+  const enrollments = portfolio?.enrollments ?? [];
+  const visibleEnrollments = enrollments.filter((item) =>
+    enrollmentStatusFilter === "ALL" || item.status === enrollmentStatusFilter,
+  );
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-sm font-medium text-brand">
@@ -180,165 +187,256 @@ export function EtfsClient() {
       {error && <Alert tone="err">{error} <button type="button" className="ml-2 underline" onClick={() => void refresh()}>Retry</button></Alert>}
       {actionError && <Alert tone="err">{actionError}</Alert>}
 
-      {loading && !portfolio ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2].map((item) => <Skeleton key={item} className="h-52 rounded-xl" />)}
-        </div>
-      ) : (
-        <>
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm">Available to invest</CardTitle>
-              <CardDescription>Available USD balance from your account ledger.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-2xl font-semibold tabular-nums">{formatUsd(portfolio?.availableUsd ?? "0")}</p>
-            </CardContent>
-          </Card>
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm">Available to invest</CardTitle>
+          <CardDescription>Available USD balance from your account ledger.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-2xl font-semibold tabular-nums">{formatUsd(portfolio?.availableUsd ?? "0")}</p>
+        </CardContent>
+      </Card>
 
-          <section aria-labelledby="available-etfs-heading" className="space-y-3">
-            <div className="flex items-end justify-between gap-2">
-              <div>
-                <h2 id="available-etfs-heading" className="text-lg font-semibold">Available products</h2>
-                <p className="text-sm text-muted-foreground">Rate and terms are fixed when you enroll.</p>
+      <RecordList<EtfProduct>
+        ariaLabel="ETF product"
+        title="Available products"
+        count={portfolio?.products.length ?? 0}
+        description="Rate and terms are fixed when you enroll. Select a product to review details and invest."
+        rows={portfolio?.products ?? []}
+        rowKey={(product) => product.id}
+        search={{
+          placeholder: "Search product name, code, or terms",
+          text: (product) => `${product.name} ${product.code} ${product.description ?? ""} ${product.dailyRatePercent} ${product.lockPeriodDays}`,
+        }}
+        leading={(product) => ({
+          icon: <BriefcaseBusiness size={16} aria-hidden />,
+          tone: "brand",
+          title: product.name,
+          secondary: <span className="font-mono">{product.code}</span>,
+        })}
+        columns={[
+          {
+            key: "dailyRatePercent",
+            label: "Daily rate",
+            sortable: true,
+            align: "right",
+            render: (product) => <span className="font-semibold tabular-nums text-up">{formatRate(product.dailyRatePercent)}</span>,
+          },
+          {
+            key: "minInvestmentUsd",
+            label: "Investment range",
+            sortable: true,
+            align: "right",
+            render: (product) => <span className="tabular-nums">{formatUsd(product.minInvestmentUsd)} – {formatUsd(product.maxInvestmentUsd)}</span>,
+          },
+          {
+            key: "remainingCapacityUsd",
+            label: "Capacity left",
+            sortable: true,
+            align: "right",
+            render: (product) => <span className="tabular-nums">{formatUsd(product.remainingCapacityUsd)}</span>,
+          },
+          {
+            key: "lockPeriodDays",
+            label: "Lock",
+            sortable: true,
+            align: "right",
+            render: (product) => <span className="tabular-nums">{product.lockPeriodDays} days</span>,
+          },
+        ]}
+        sortValue={(product, key) => {
+          switch (key) {
+            case "dailyRatePercent": return Number(product.dailyRatePercent);
+            case "minInvestmentUsd": return Number(product.minInvestmentUsd);
+            case "remainingCapacityUsd": return product.remainingCapacityUsd === null ? Number.POSITIVE_INFINITY : Number(product.remainingCapacityUsd);
+            case "lockPeriodDays": return product.lockPeriodDays;
+            default: return "";
+          }
+        }}
+        initialSort={{ key: "dailyRatePercent", direction: "desc" }}
+        loading={loading && !portfolio}
+        detailTitle="ETF product details"
+        renderDetailHero={(product) => (
+          <div className="flex flex-col items-center gap-2 rounded-xl bg-muted/50 px-4 py-6 text-center">
+            <IdentityTile size="lg" tone="brand"><BriefcaseBusiness size={20} aria-hidden /></IdentityTile>
+            <div className="text-sm font-semibold">{product.name}</div>
+            <Badge variant="outline" className="font-mono">{product.code}</Badge>
+            <div className="text-2xl font-semibold tabular-nums text-up">{formatRate(product.dailyRatePercent)} <span className="text-sm font-normal text-muted-foreground">daily</span></div>
+          </div>
+        )}
+        renderDetailMeta={(product): RecordDetailMeta[] => [
+          { label: "Description", value: product.description || "No product description." },
+          { label: "Investment range", value: `${formatUsd(product.minInvestmentUsd)} – ${formatUsd(product.maxInvestmentUsd)}` },
+          { label: "Capacity remaining", value: formatUsd(product.remainingCapacityUsd) },
+          { label: "Lock period", value: `${product.lockPeriodDays} days` },
+        ]}
+        renderDetailExtra={(product) => {
+          const canInvest = product.remainingCapacityUsd === null ||
+            Number(product.remainingCapacityUsd) >= Number(product.minInvestmentUsd);
+          return selectedProductId === product.id ? (
+            <div className="flex flex-col gap-3">
+              <Label htmlFor={`etf-amount-${product.id}`}>Investment amount (USD)</Label>
+              <Input
+                id={`etf-amount-${product.id}`}
+                type="number"
+                min={product.minInvestmentUsd}
+                max={product.maxInvestmentUsd}
+                step="0.00000001"
+                inputMode="decimal"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                placeholder={`${product.minInvestmentUsd} – ${product.maxInvestmentUsd}`}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" loading={submitting} disabled={!canInvest} onClick={() => void enroll(product)}>
+                  <CircleDollarSign data-icon="inline-start" />
+                  Enroll
+                </Button>
+                <Button type="button" variant="outline" onClick={() => { setSelectedProductId(null); setAmount(""); }}>
+                  <X data-icon="inline-start" />
+                  Cancel
+                </Button>
               </div>
             </div>
-            {!portfolio?.products.length ? (
-              <div className="rounded-xl border border-dashed p-8 text-center">
-                <p className="font-medium">No ETFs are available right now.</p>
-                <p className="mt-1 text-sm text-muted-foreground">Check back later for new investment products.</p>
-              </div>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {portfolio.products.map((product) => {
-                  const selected = selectedProductId === product.id;
-                  return (
-                    <Card key={product.id} className="h-full">
-                      <CardHeader className="pb-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <CardTitle className="truncate">{product.name}</CardTitle>
-                            <CardDescription className="mt-1 font-mono">{product.code}</CardDescription>
-                          </div>
-                          <Badge variant="secondary">{formatRate(product.dailyRatePercent)} daily</Badge>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="flex h-full flex-col gap-4">
-                        {product.description && <p className="text-sm text-muted-foreground">{product.description}</p>}
-                        <dl className="grid grid-cols-2 gap-3 text-sm">
-                          <div><dt className="text-xs text-muted-foreground">Minimum</dt><dd className="mt-0.5 font-medium">{formatUsd(product.minInvestmentUsd)}</dd></div>
-                          <div><dt className="text-xs text-muted-foreground">Maximum</dt><dd className="mt-0.5 font-medium">{formatUsd(product.maxInvestmentUsd)}</dd></div>
-                          <div><dt className="text-xs text-muted-foreground">Remaining capacity</dt><dd className="mt-0.5 font-medium">{formatUsd(product.remainingCapacityUsd)}</dd></div>
-                          <div><dt className="text-xs text-muted-foreground">Lock period</dt><dd className="mt-0.5 font-medium">{product.lockPeriodDays} days</dd></div>
-                        </dl>
-                        {selected ? (
-                          <div className="mt-auto flex flex-col gap-2">
-                            <Label htmlFor={`etf-amount-${product.id}`}>Investment amount (USD)</Label>
-                            <Input
-                              id={`etf-amount-${product.id}`}
-                              type="number"
-                              min={product.minInvestmentUsd}
-                              max={product.maxInvestmentUsd}
-                              step="0.00000001"
-                              inputMode="decimal"
-                              value={amount}
-                              onChange={(event) => setAmount(event.target.value)}
-                              placeholder={`${product.minInvestmentUsd} – ${product.maxInvestmentUsd}`}
-                            />
-                            <div className="flex gap-2">
-                              <Button type="button" className="flex-1" loading={submitting} onClick={() => void enroll(product)}>
-                                Enroll
-                              </Button>
-                              <Button type="button" variant="outline" onClick={() => { setSelectedProductId(null); setAmount(""); }}>
-                                Cancel
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <Button
-                            type="button"
-                            className="mt-auto"
-                            disabled={product.remainingCapacityUsd !== null && Number(product.remainingCapacityUsd) < Number(product.minInvestmentUsd)}
-                            onClick={() => { setSelectedProductId(product.id); setAmount(product.minInvestmentUsd); setActionError(null); }}
-                          >
-                            Invest
-                          </Button>
-                        )}
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          ) : (
+            <Button
+              type="button"
+              className="w-full"
+              disabled={!canInvest}
+              onClick={() => { setSelectedProductId(product.id); setAmount(product.minInvestmentUsd); setActionError(null); }}
+            >
+              <CircleDollarSign data-icon="inline-start" />
+              Invest
+            </Button>
+          );
+        }}
+        emptyTitle="No ETFs are available right now"
+        emptyHint="Check back later for new investment products."
+        emptyIcon={<BriefcaseBusiness size={18} aria-hidden />}
+      />
 
-          <section aria-labelledby="open-etfs-heading" className="space-y-3">
-            <div>
-              <h2 id="open-etfs-heading" className="text-lg font-semibold">Your investments</h2>
-              <p className="text-sm text-muted-foreground">Daily profit is credited to available USD after each complete 24-hour period.</p>
+      <RecordList<EtfEnrollment>
+        ariaLabel="ETF investment"
+        title="Your investments"
+        count={`${visibleEnrollments.length} of ${enrollments.length}`}
+        description="Daily profit is credited to available USD after each complete 24-hour period."
+        rows={visibleEnrollments}
+        rowKey={(item) => item.id}
+        search={{
+          placeholder: "Search product, code, status, or investment ID",
+          text: (item) => `${item.id} ${item.product.name} ${item.product.code} ${item.status} ${item.source}`,
+        }}
+        filters={
+          <Select value={enrollmentStatusFilter} onValueChange={(value) => {
+            if (value === "ALL" || value === "OPEN" || value === "CLOSED") {
+              setEnrollmentStatusFilter(value);
+            }
+          }}>
+            <SelectTrigger size="sm" className="w-full md:w-36" aria-label="Filter investments by status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="ALL">All statuses</SelectItem>
+                <SelectItem value="OPEN">Open</SelectItem>
+                <SelectItem value="CLOSED">Closed</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        }
+        leading={(item) => ({
+          icon: <TrendingUp size={16} aria-hidden />,
+          tone: item.status === "OPEN" ? "brand" : "muted",
+          title: item.product.name,
+          secondary: <span><span className="font-mono">{item.product.code}</span> · {item.source === "ADMIN" ? "Admin enrolled" : "Self enrolled"}</span>,
+        })}
+        columns={[
+          {
+            key: "principalUsd",
+            label: "Principal",
+            sortable: true,
+            align: "right",
+            render: (item) => <span className="tabular-nums">{formatUsd(item.principalUsd)}</span>,
+          },
+          {
+            key: "profitPaidUsd",
+            label: "Profit paid",
+            sortable: true,
+            align: "right",
+            render: (item) => <span className="font-semibold tabular-nums text-up">{formatUsd(item.profitPaidUsd)}</span>,
+          },
+          {
+            key: "accruedDays",
+            label: "Accrued days",
+            sortable: true,
+            align: "right",
+            render: (item) => <span className="tabular-nums">{item.accruedDays}</span>,
+          },
+          {
+            key: "status",
+            label: "Status",
+            render: (item) => <RecordStatusChip tone={item.status === "OPEN" ? "brand" : "muted"}>{item.status}</RecordStatusChip>,
+          },
+          {
+            key: "openedAt",
+            label: "Opened",
+            sortable: true,
+            align: "right",
+            render: (item) => <span className="text-xs text-muted-foreground tabular-nums">{new Date(item.openedAt).toLocaleDateString()}</span>,
+          },
+        ]}
+        sortValue={(item, key) => {
+          switch (key) {
+            case "principalUsd": return Number(item.principalUsd);
+            case "profitPaidUsd": return Number(item.profitPaidUsd);
+            case "accruedDays": return item.accruedDays;
+            case "status": return item.status;
+            case "openedAt": return new Date(item.openedAt).getTime();
+            default: return "";
+          }
+        }}
+        initialSort={{ key: "openedAt", direction: "desc" }}
+        loading={loading && !portfolio}
+        detailTitle="Investment details"
+        renderDetailHero={(item) => (
+          <div className="flex flex-col items-center gap-2 rounded-xl bg-muted/50 px-4 py-6 text-center">
+            <IdentityTile size="lg" tone={item.status === "OPEN" ? "brand" : "muted"}><TrendingUp size={20} aria-hidden /></IdentityTile>
+            <div className="text-sm font-semibold">{item.product.name}</div>
+            <div className="font-mono text-xs text-muted-foreground">{item.product.code}</div>
+            <div className="text-2xl font-semibold tabular-nums">{formatUsd(item.principalUsd)}</div>
+            <RecordStatusChip tone={item.status === "OPEN" ? "brand" : "muted"}>{item.status}</RecordStatusChip>
+          </div>
+        )}
+        renderDetailMeta={(item): RecordDetailMeta[] => [
+          { label: "Daily rate", value: formatRate(item.dailyRatePercent) },
+          { label: "Profit paid", value: formatUsd(item.profitPaidUsd) },
+          { label: "Accrual days", value: item.accruedDays.toLocaleString("en-US") },
+          { label: "Opened", value: new Date(item.openedAt).toLocaleString() },
+          { label: "Unlocks", value: new Date(item.unlocksAt).toLocaleString() },
+          { label: "Enrollment source", value: item.source === "ADMIN" ? "Admin enrolled" : "Self enrolled" },
+          ...(item.closedAt ? [{ label: "Closed", value: new Date(item.closedAt).toLocaleString() }] : []),
+        ]}
+        renderDetailExtra={(item) => {
+          const isUnlocked = Date.now() >= new Date(item.unlocksAt).getTime();
+          return item.status === "OPEN" ? (
+            <div className="flex flex-col gap-2">
+              {!isUnlocked && (
+                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Clock3 size={13} aria-hidden />
+                  Available to close after {new Date(item.unlocksAt).toLocaleString()}.
+                </p>
+              )}
+              <Button type="button" variant="outline" className="w-full" disabled={!isUnlocked} onClick={() => setCloseTarget(item)}>
+                <ArrowDownToLine data-icon="inline-start" />
+                Close investment
+              </Button>
             </div>
-            {openEnrollments.length === 0 ? (
-              <div className="rounded-xl border border-dashed p-8 text-center">
-                <p className="font-medium">No open ETF investments</p>
-                <p className="mt-1 text-sm text-muted-foreground">Your active investments and accrued profit will appear here.</p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {openEnrollments.map((item) => {
-                  const isUnlocked = Date.now() >= new Date(item.unlocksAt).getTime();
-                  return (
-                    <Card key={item.id}>
-                      <CardContent className="flex flex-wrap items-center gap-4 py-4">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-semibold">{item.product.name}</p>
-                            <Badge variant="outline">{item.product.code}</Badge>
-                            <Badge variant={isUnlocked ? "secondary" : "outline"}>{isUnlocked ? "Unlocked" : "Locked"}</Badge>
-                          </div>
-                          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
-                            <span>Principal <strong className="text-foreground">{formatUsd(item.principalUsd)}</strong></span>
-                            <span>Daily rate <strong className="text-foreground">{formatRate(item.dailyRatePercent)}</strong></span>
-                            <span>Profit paid <strong className="text-foreground">{formatUsd(item.profitPaidUsd)}</strong></span>
-                            <span>{item.accruedDays} accrual day{item.accruedDays === 1 ? "" : "s"}</span>
-                          </div>
-                          {!isUnlocked && (
-                            <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                              <Clock3 size={12} aria-hidden />
-                              Closes after {new Date(item.unlocksAt).toLocaleString()}
-                            </p>
-                          )}
-                        </div>
-                        <Button type="button" variant="outline" size="sm" disabled={!isUnlocked} onClick={() => setCloseTarget(item)}>
-                          Close investment
-                        </Button>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {closedEnrollments.length > 0 && (
-            <section aria-labelledby="closed-etfs-heading" className="space-y-3">
-              <h2 id="closed-etfs-heading" className="text-lg font-semibold">Closed investments</h2>
-              <div className="space-y-2">
-                {closedEnrollments.map((item) => (
-                  <Card key={item.id}>
-                    <CardContent className="flex flex-wrap items-center gap-3 py-4 text-sm">
-                      <TrendingUp size={16} className="text-muted-foreground" aria-hidden />
-                      <span className="min-w-0 flex-1 font-medium">{item.product.name} <span className="font-mono text-muted-foreground">{item.product.code}</span></span>
-                      <span className="text-muted-foreground">Principal returned {formatUsd(item.principalUsd)}</span>
-                      <span className="text-muted-foreground">Profit paid {formatUsd(item.profitPaidUsd)}</span>
-                      <Badge variant="secondary">Closed</Badge>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            </section>
-          )}
-        </>
-      )}
+          ) : null;
+        }}
+        emptyTitle="No ETF investments yet"
+        emptyHint="Your active and closed investments will appear here."
+        emptyIcon={<TrendingUp size={18} aria-hidden />}
+      />
 
       <ConfirmDialog
         open={closeTarget !== null}

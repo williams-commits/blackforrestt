@@ -1,17 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BriefcaseBusiness, Check, CircleDollarSign, Clock3, Pencil, Plus, RefreshCw, Search, UsersRound, UserRound, X } from "lucide-react";
+import { BriefcaseBusiness, Check, CircleDollarSign, Pencil, Plus, RefreshCw, Search, UsersRound, UserRound, X } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SimpleDialog } from "@/components/ui/Dialog";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { IdentityTile } from "@/components/ui/Initial";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { RecordList, RecordStatusChip, type RecordDetailMeta } from "@/components/ui/RecordList";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatCard } from "@/components/ui/StatCard";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/Textarea";
@@ -68,6 +66,7 @@ const EMPTY_FORM: ProductForm = {
   lockPeriodDays: "0",
 };
 const EMPTY_PRODUCTS: EtfProduct[] = [];
+type ProductAvailabilityFilter = "ALL" | "AVAILABLE" | "UNAVAILABLE";
 
 function productForm(product: EtfProduct): ProductForm {
   return {
@@ -223,6 +222,7 @@ export function AdminEtfWorkspace() {
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerSearchHit | null>(null);
   const [customerSearchBusy, setCustomerSearchBusy] = useState(false);
   const [enrollmentAmount, setEnrollmentAmount] = useState("");
+  const [availabilityFilter, setAvailabilityFilter] = useState<ProductAvailabilityFilter>("ALL");
   const pendingEnrollmentKeys = useRef(new Map<string, string>());
 
   const refresh = useCallback(async (silent = false) => {
@@ -355,6 +355,10 @@ export function AdminEtfWorkspace() {
   };
 
   const products = data?.products ?? EMPTY_PRODUCTS;
+  const visibleProducts = products.filter((product) =>
+    availabilityFilter === "ALL" ||
+    (availabilityFilter === "AVAILABLE" ? product.available : !product.available),
+  );
   const editingProduct = products.find((product) => product.id === editing) ?? null;
   const enrollmentProduct = products.find((product) => product.id === enrollingProduct) ?? null;
   const aggregate = useMemo(() => ({
@@ -407,104 +411,138 @@ export function AdminEtfWorkspace() {
         />
       </div>
 
-      <Card className="bevel-surface gap-0 overflow-hidden bg-card py-0">
-        <CardHeader className="gap-1 border-b border-border-soft px-4 py-4 sm:px-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle className="text-base">ETF products</CardTitle>
-              <CardDescription className="mt-1">Current capacity and enrollment terms across managed products.</CardDescription>
-            </div>
-            <Badge variant="secondary">{aggregate.totalProducts} {aggregate.totalProducts === 1 ? "product" : "products"}</Badge>
+      <RecordList<EtfProduct>
+        storageKey="blckforest:admin:list:etfs"
+        ariaLabel="ETF product"
+        title="ETF products"
+        count={`${visibleProducts.length} of ${products.length}`}
+        description="Select a product to review its terms, capacity, and enrollment actions."
+        rows={visibleProducts}
+        rowKey={(product) => product.id}
+        search={{
+          placeholder: "Search name, code, or description",
+          text: (product) => `${product.name} ${product.code} ${product.description ?? ""}`,
+        }}
+        filters={
+          <Select value={availabilityFilter} onValueChange={(value) => {
+            if (value === "ALL" || value === "AVAILABLE" || value === "UNAVAILABLE") {
+              setAvailabilityFilter(value);
+            }
+          }}>
+            <SelectTrigger size="sm" className="w-full md:w-36" aria-label="Filter ETF products by availability">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="ALL">All products</SelectItem>
+                <SelectItem value="AVAILABLE">Available</SelectItem>
+                <SelectItem value="UNAVAILABLE">Unavailable</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        }
+        leading={(product) => ({
+          icon: <BriefcaseBusiness size={16} aria-hidden />,
+          tone: product.available ? "brand" : "muted",
+          title: product.name,
+          secondary: <span className="font-mono">{product.code}</span>,
+        })}
+        columns={[
+          {
+            key: "dailyRatePercent",
+            label: "Daily rate",
+            sortable: true,
+            align: "right",
+            render: (product) => <span className="font-semibold tabular-nums text-up">{product.dailyRatePercent}%</span>,
+          },
+          {
+            key: "minInvestmentUsd",
+            label: "Investment range",
+            sortable: true,
+            align: "right",
+            render: (product) => <span className="tabular-nums">{formatUsd(product.minInvestmentUsd)} – {formatUsd(product.maxInvestmentUsd)}</span>,
+          },
+          {
+            key: "remainingCapacityUsd",
+            label: "Capacity left",
+            sortable: true,
+            align: "right",
+            render: (product) => <span className="tabular-nums">{formatUsd(product.remainingCapacityUsd)}</span>,
+          },
+          {
+            key: "openEnrollmentCount",
+            label: "Open enrollments",
+            sortable: true,
+            align: "right",
+            render: (product) => <span className="tabular-nums">{product.openEnrollmentCount}</span>,
+          },
+          {
+            key: "available",
+            label: "Status",
+            render: (product) => <RecordStatusChip tone={product.available ? "up" : "muted"}>{product.available ? "Available" : "Unavailable"}</RecordStatusChip>,
+          },
+        ]}
+        sortValue={(product, key) => {
+          switch (key) {
+            case "dailyRatePercent": return Number(product.dailyRatePercent);
+            case "minInvestmentUsd": return Number(product.minInvestmentUsd);
+            case "remainingCapacityUsd": return product.remainingCapacityUsd === null ? Number.POSITIVE_INFINITY : Number(product.remainingCapacityUsd);
+            case "openEnrollmentCount": return product.openEnrollmentCount;
+            case "available": return product.available ? 1 : 0;
+            default: return "";
+          }
+        }}
+        initialSort={{ key: "dailyRatePercent", direction: "desc" }}
+        loading={loading && !data}
+        detailTitle="ETF product details"
+        renderDetailHero={(product) => (
+          <div className="flex flex-col items-center gap-2 rounded-xl bg-muted/50 px-4 py-6 text-center">
+            <IdentityTile size="lg" tone="brand"><BriefcaseBusiness size={20} aria-hidden /></IdentityTile>
+            <div className="text-sm font-semibold">{product.name}</div>
+            <div className="font-mono text-xs text-muted-foreground">{product.code}</div>
+            <RecordStatusChip tone={product.available ? "up" : "muted"}>{product.available ? "Available" : "Unavailable"}</RecordStatusChip>
           </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2 p-3 sm:p-4">
-          {loading && !data ? (
-            <div className="flex flex-col gap-2" role="status" aria-label="Loading ETF products">
-              <Skeleton className="h-28 rounded-xl" />
-              <Skeleton className="h-28 rounded-xl" />
-            </div>
-          ) : products.length === 0 ? (
-            <EmptyState
-              icon={<BriefcaseBusiness size={18} />}
-              title="No ETF products yet"
-              hint="Create a product to make managed investments available to traders."
-            />
-          ) : products.map((product) => (
-            <article key={product.id} className="bevel-surface rounded-xl bg-card p-3 sm:p-4">
-              <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <IdentityTile tone="brand"><BriefcaseBusiness size={17} aria-hidden /></IdentityTile>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="truncate font-semibold">{product.name}</h3>
-                      <Badge variant="outline" className="font-mono">{product.code}</Badge>
-                      <Badge variant={product.available ? "secondary" : "outline"}>{product.available ? "Available" : "Unavailable"}</Badge>
-                    </div>
-                    <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                      {product.description || "No product description."}
-                    </p>
-                  </div>
-                </div>
-
-                <dl className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-4 xl:w-[min(100%,36rem)]">
-                  <div>
-                    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Daily rate</dt>
-                    <dd className="mt-0.5 font-semibold tabular-nums text-up">{product.dailyRatePercent}%</dd>
-                  </div>
-                  <div>
-                    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Investment range</dt>
-                    <dd className="mt-0.5 text-xs font-medium tabular-nums">{formatUsd(product.minInvestmentUsd)} – {formatUsd(product.maxInvestmentUsd)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Capacity left</dt>
-                    <dd className="mt-0.5 text-xs font-medium tabular-nums">{formatUsd(product.remainingCapacityUsd)}</dd>
-                    {product.capacityUsd !== null && (
-                      <dd className="mt-0.5 text-[10px] text-muted-foreground">
-                        {formatUsd(product.committedUsd)} of {formatUsd(product.capacityUsd)} used
-                      </dd>
-                    )}
-                  </div>
-                  <div>
-                    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Lock · enrollments</dt>
-                    <dd className="mt-0.5 flex items-center gap-1 text-xs font-medium tabular-nums">
-                      <Clock3 size={12} className="text-muted-foreground" aria-hidden />
-                      {product.lockPeriodDays}d
-                      <span className="mx-1 text-muted-foreground">·</span>
-                      {product.openEnrollmentCount}
-                    </dd>
-                  </div>
-                </dl>
-
-                <div className="flex shrink-0 gap-2 xl:justify-end">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => { setEditing(product.id); setEditingForm(productForm(product)); setActionError(null); }}
-                  >
-                    <Pencil data-icon="inline-start" />Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={!product.available || (product.remainingCapacityUsd !== null && Number(product.remainingCapacityUsd) < Number(product.minInvestmentUsd))}
-                    onClick={() => {
-                      setEnrollingProduct(product.id);
-                      setSelectedCustomer(null);
-                      setCustomerQuery("");
-                      setCustomerResults([]);
-                      setEnrollmentAmount(product.minInvestmentUsd);
-                      setActionError(null);
-                    }}
-                  >
-                    <UserRound data-icon="inline-start" />Enroll
-                  </Button>
-                </div>
-              </div>
-            </article>
-          ))}
-        </CardContent>
-      </Card>
+        )}
+        renderDetailMeta={(product): RecordDetailMeta[] => [
+          { label: "Description", value: product.description || "No product description." },
+          { label: "Daily profit rate", value: `${product.dailyRatePercent}%` },
+          { label: "Investment range", value: `${formatUsd(product.minInvestmentUsd)} – ${formatUsd(product.maxInvestmentUsd)}` },
+          { label: "Capacity remaining", value: formatUsd(product.remainingCapacityUsd) },
+          ...(product.capacityUsd === null ? [] : [{ label: "Capacity committed", value: `${formatUsd(product.committedUsd)} of ${formatUsd(product.capacityUsd)}` }]),
+          { label: "Lock period", value: `${product.lockPeriodDays} days` },
+          { label: "Open enrollments", value: product.openEnrollmentCount.toLocaleString("en-US") },
+        ]}
+        renderDetailExtra={(product) => (
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => { setEditing(product.id); setEditingForm(productForm(product)); setActionError(null); }}
+            >
+              <Pencil data-icon="inline-start" />Edit product
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!product.available || (product.remainingCapacityUsd !== null && Number(product.remainingCapacityUsd) < Number(product.minInvestmentUsd))}
+              onClick={() => {
+                setEnrollingProduct(product.id);
+                setSelectedCustomer(null);
+                setCustomerQuery("");
+                setCustomerResults([]);
+                setEnrollmentAmount(product.minInvestmentUsd);
+                setActionError(null);
+              }}
+            >
+              <UserRound data-icon="inline-start" />Enroll customer
+            </Button>
+          </div>
+        )}
+        emptyTitle="No ETF products match this view"
+        emptyHint="Create a product or adjust the availability filter."
+        emptyIcon={<BriefcaseBusiness size={18} aria-hidden />}
+      />
 
       <SimpleDialog
         open={createOpen}

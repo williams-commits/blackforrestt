@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Activity, ArrowDown, ArrowLeftRight, ArrowUp, ArrowUpDown, ArrowRight, BookOpenText, CandlestickChart, ChevronDown, ChevronRight, ClipboardCheck, CreditCard, Inbox, LifeBuoy, List, LockKeyhole, Search, ScrollText, ShieldAlert, Sparkles, UserRound, Users, UsersRound, type LucideIcon } from "lucide-react";
+import { Activity, ArrowDown, ArrowLeftRight, ArrowUp, ArrowUpDown, ArrowRight, BookOpenText, BriefcaseBusiness, CandlestickChart, ChevronDown, ChevronRight, ClipboardCheck, CreditCard, Inbox, LifeBuoy, List, LockKeyhole, Search, ScrollText, ShieldAlert, Sparkles, UserRound, Users, UsersRound, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +35,12 @@ const RECORD_TITLE_ICONS: Record<string, LucideIcon> = {
   "Your support cases": LifeBuoy,
   "Recent decisions": ClipboardCheck,
   "Referral History": UserRound,
+  "ETF products": BriefcaseBusiness,
+  "Available products": BriefcaseBusiness,
+  "Your investments": BriefcaseBusiness,
+  "Spot accounts": CandlestickChart,
+  "Spot holdings": CandlestickChart,
+  "Spot trade history": ArrowLeftRight,
 };
 
 /* ────────────────────────────────────────────────────────────────────────────

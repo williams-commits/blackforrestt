@@ -17,7 +17,7 @@ export default async function SpotPage() {
   if (!session?.user?.id) redirect("/login");
 
   return (
-    <div className="terminal-ui flex min-h-dvh flex-col bg-canvas">
+    <div className="terminal-ui market-premium-backdrop flex min-h-dvh flex-col bg-canvas">
       <AccountBar current="spot" />
       <main
         id="main-content"

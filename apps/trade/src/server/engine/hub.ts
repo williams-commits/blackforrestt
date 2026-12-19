@@ -2186,22 +2186,29 @@ class Hub {
     if (!persist) return;
 
     // Each projection performs several ledger aggregates. Keep each user in
-    // its own transaction so a batch of users cannot exceed Prisma's default
-    // interactive-transaction timeout.
+    // its own transaction and allow more time for large ledgers or DB load.
     for (const { userId } of outputs) {
-      await withSerializableRetry(
-        (tx) => refreshLedgerProjections(
-          tx,
-          userId,
-          "USD",
-          this.floatingForUser(userId),
-          {
-            writeWallet: false,
-            spotMarketValueUsd: this.spotMarketValueUsd(holdingsByUser.get(userId) ?? []),
-          },
-        ),
-        { operation: `market metric projection for ${userId}` },
-      );
+      const projectionStartedAt = Date.now();
+      try {
+        await withSerializableRetry(
+          (tx) => refreshLedgerProjections(
+            tx,
+            userId,
+            "USD",
+            this.floatingForUser(userId),
+            {
+              writeWallet: false,
+              spotMarketValueUsd: this.spotMarketValueUsd(holdingsByUser.get(userId) ?? []),
+            },
+          ),
+          { operation: `market metric projection for ${userId}`, timeoutMs: 15_000 },
+        );
+      } finally {
+        const durationMs = Date.now() - projectionStartedAt;
+        if (durationMs >= 2_000) {
+          console.warn("Slow market metric projection.", { userId, durationMs });
+        }
+      }
     }
   }
 

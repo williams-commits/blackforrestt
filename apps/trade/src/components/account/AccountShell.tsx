@@ -69,7 +69,7 @@ interface Props {
   }[];
   transactions: {
     id: string;
-    type: "DEPOSIT" | "WITHDRAW" | "BONUS" | "COMMISSION" | "SWAP" | "TRADE_PNL" | "SPOT_TRADE" | "FEE" | "REVERSAL" | "NEGATIVE_BALANCE_PROTECTION";
+    type: "DEPOSIT" | "WITHDRAW" | "BONUS" | "COMMISSION" | "SWAP" | "TRADE_PNL" | "SPOT_TRADE" | "ETF_INVESTMENT" | "ETF_PROFIT" | "ETF_CLOSE" | "FEE" | "REVERSAL" | "NEGATIVE_BALANCE_PROTECTION";
     status: "PENDING" | "COMPLETED" | "REJECTED" | "CANCELLED" | "REVERSED";
     amount: number;
     asset: string;

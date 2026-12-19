@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeftRight, CandlestickChart, LayoutDashboard, User } from "lucide-react";
+import { ArrowLeftRight, BriefcaseBusiness, CandlestickChart, LayoutDashboard, User } from "lucide-react";
 import { useForexStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -72,6 +72,7 @@ function MobileTabBarInner() {
   const tradeHref = symbol ? `/trade/${encodeURIComponent(symbol)}` : "/trade";
   const onTrade = pathname.startsWith("/trade/");
   const onAccount = pathname === "/account";
+  const onEtfs = pathname.startsWith("/etfs");
 
   /** Center action — same job as the web FAB: raise the order ticket. On the
    *  chart it opens the sheet in place; anywhere else it routes to the last
@@ -105,6 +106,7 @@ function MobileTabBarInner() {
   const navItems = [
     { href: "/markets", label: "Markets", Icon: CandlestickChart, active: pathname === "/markets" },
     { href: "/spot", label: "Spot", Icon: CandlestickChart, active: pathname === "/spot" },
+    { href: "/etfs", label: "ETFs", Icon: BriefcaseBusiness, active: onEtfs },
     { href: "/account", label: "Account", Icon: User, active: onAccount },
   ];
 
@@ -129,7 +131,7 @@ function MobileTabBarInner() {
       aria-label="Primary"
       className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] z-40 rounded-3xl border border-border bg-canvas shadow-panel md:hidden"
     >
-      <ul className="grid grid-cols-5">
+      <ul className="grid grid-cols-6">
         {navLink(navItems[0])}
         {/* Center Trade action — the in-flow middle button. Same job
             and brand styling as the web FAB (brand fill + arrow glyph), sized
@@ -163,12 +165,13 @@ function MobileTabBarInner() {
         </li>
         {navLink(navItems[1])}
         {navLink(navItems[2])}
+        {navLink(navItems[3])}
       </ul>
     </nav>
   );
 }
 
-/** Phone bottom navigation (<md): Markets, Trade, Overview, Spot, Account. Overview
+/** Phone bottom navigation (<md): Markets, Trade, Overview, Spot, ETFs, Account. Overview
  *  opens in place on the terminal and routes there from other mobile surfaces. */
 export function MobileTabBar() {
   return (

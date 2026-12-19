@@ -6,6 +6,9 @@ export type CustomerTransactionType =
   | "SWAP"
   | "TRADE_PNL"
   | "SPOT_TRADE"
+  | "ETF_INVESTMENT"
+  | "ETF_PROFIT"
+  | "ETF_CLOSE"
   | "FEE"
   | "REVERSAL"
   | "NEGATIVE_BALANCE_PROTECTION";

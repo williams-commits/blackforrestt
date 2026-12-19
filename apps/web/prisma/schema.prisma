@@ -97,6 +97,16 @@ enum SpotTradeSide {
   SELL
 }
 
+enum EtfEnrollmentSource {
+  USER
+  ADMIN
+}
+
+enum EtfEnrollmentStatus {
+  OPEN
+  CLOSED
+}
+
 enum PositionStatus {
   OPEN
   CLOSED
@@ -185,6 +195,7 @@ model User {
   positions            Position[]
   spotHoldings         SpotHolding[]
   spotTrades           SpotTrade[]
+  etfEnrollments       EtfEnrollment[]
   metrics              AccountMetrics?
   transactions         Transaction[]
   kyc                  KycSubmission?
@@ -379,6 +390,9 @@ enum TxnType {
   SWAP
   TRADE_PNL
   SPOT_TRADE
+  ETF_INVESTMENT
+  ETF_PROFIT
+  ETF_CLOSE
   FEE
   REVERSAL
   NEGATIVE_BALANCE_PROTECTION
@@ -447,6 +461,55 @@ model SpotTrade {
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
   @@index([symbol, createdAt])
+}
+
+model EtfProduct {
+  id                    String          @id @default(cuid())
+  code                  String          @unique
+  name                  String
+  description           String?         @db.Text
+  available             Boolean         @default(false)
+  minInvestmentUsd      Decimal         @db.Decimal(36, 8)
+  maxInvestmentUsd      Decimal         @db.Decimal(36, 8)
+  capacityUsd           Decimal?        @db.Decimal(36, 8)
+  dailyRatePercent      Decimal         @db.Decimal(12, 8)
+  lockPeriodDays        Int             @default(0)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  enrollments           EtfEnrollment[]
+
+  @@index([available, createdAt])
+}
+
+model EtfEnrollment {
+  id                    String               @id @default(cuid())
+  productId             String
+  userId                String
+  product               EtfProduct           @relation(fields: [productId], references: [id], onDelete: Restrict)
+  user                  User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  principalUsd          Decimal              @db.Decimal(36, 8)
+  dailyRatePercent      Decimal              @db.Decimal(12, 8)
+  lockPeriodDays        Int                  @default(0)
+  source                EtfEnrollmentSource
+  enrolledById          String?
+  status                EtfEnrollmentStatus  @default(OPEN)
+  openedAt              DateTime             @default(now())
+  nextAccrualAt         DateTime
+  accruedDays           Int                  @default(0)
+  profitPaidUsd         Decimal              @default(0) @db.Decimal(36, 8)
+  closedAt              DateTime?
+  closedById            String?
+  idempotencyKey        String
+  requestFingerprint    String
+  closeIdempotencyKey   String?
+  closeFingerprint      String?
+  updatedAt             DateTime             @updatedAt
+
+  @@unique([userId, idempotencyKey])
+  @@unique([userId, closeIdempotencyKey])
+  @@index([userId, status, openedAt])
+  @@index([status, nextAccrualAt])
+  @@index([productId, status])
 }
 
 enum KycStatus {
@@ -839,6 +902,9 @@ enum LedgerTransactionKind {
   SWAP
   TRADING_PNL
   SPOT_TRADE
+  ETF_INVESTMENT
+  ETF_PROFIT
+  ETF_CLOSE
   BONUS
   FEE
   ADMIN_ADJUSTMENT

@@ -6,6 +6,7 @@ import { PaymentsReview, type PaymentRequestRow } from "./PaymentsReview";
 import { ReconciliationReview } from "./ReconciliationReview";
 import { AdminUserActions } from "./AdminUserActions";
 import { AdminSpotWorkspace } from "./AdminSpotWorkspace";
+import { AdminEtfWorkspace } from "./AdminEtfWorkspace";
 import { UserSpotHoldingsPanel } from "./UserSpotHoldingsPanel";
 import { AdminMessages } from "./AdminMessages";
 import { GroupsPanel } from "./GroupsPanel";
@@ -55,6 +56,7 @@ type TabKey =
   | "payments"
   | "ledger"
   | "spot"
+  | "etfs"
   | "executions"
   | "reconciliation"
   | "support"
@@ -152,6 +154,7 @@ const TAB_DEFINITIONS: Array<{ key: TabKey; label: string; permission: Permissio
   { key: "payments", label: "Payments", permission: "PAYMENT_READ" },
   { key: "ledger", label: "Ledger", permission: "LEDGER_READ" },
   { key: "spot", label: "Spot", permission: "USER_READ" },
+  { key: "etfs", label: "ETFs", permission: "ETF_MANAGE" },
   { key: "executions", label: "Executions", permission: "EXECUTION_READ" },
   { key: "reconciliation", label: "Reconciliation", permission: "RECONCILIATION_READ" },
   { key: "support", label: "Support", permission: "SUPPORT_READ" },
@@ -166,7 +169,7 @@ const TAB_DEFINITIONS: Array<{ key: TabKey; label: string; permission: Permissio
 /** Sidebar grouping — mirrors how an operations team thinks about the console. */
 const NAV_SECTIONS: Array<{ label: string; tabs: TabKey[] }> = [
   { label: "Operations", tabs: ["overview", "users", "groups"] },
-  { label: "Finance", tabs: ["kyc", "payments", "ledger", "spot", "executions", "reconciliation"] },
+  { label: "Finance", tabs: ["kyc", "payments", "ledger", "spot", "etfs", "executions", "reconciliation"] },
   { label: "Risk & Compliance", tabs: ["risk", "audit", "changes"] },
   { label: "Platform", tabs: ["support", "messages", "instruments", "health"] },
 ];
@@ -369,6 +372,7 @@ export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
       {tab === "payments" && <PaymentsPanel canPrepare={can("PAYMENT_PREPARE")} canApprove={can("PAYMENT_APPROVE")} simpleApproval={simpleApproval} />}
       {tab === "ledger" && <LedgerPanel />}
       {tab === "spot" && <AdminSpotWorkspace />}
+      {tab === "etfs" && <AdminEtfWorkspace />}
       {tab === "executions" && <ExecutionsPanel canManage={can("EXECUTION_MANAGE")} />}
       {tab === "reconciliation" && <ReconciliationReview canManage={can("RECONCILIATION_MANAGE")} />}
       {tab === "messages" && <AdminMessages chatWith={chatWith} onChatHandled={() => setChatWith(null)} />}

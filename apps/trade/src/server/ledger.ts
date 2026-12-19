@@ -14,6 +14,9 @@ export type LedgerKind =
   | "SWAP"
   | "TRADING_PNL"
   | "SPOT_TRADE"
+  | "ETF_INVESTMENT"
+  | "ETF_PROFIT"
+  | "ETF_CLOSE"
   | "BONUS"
   | "FEE"
   | "ADMIN_ADJUSTMENT"
@@ -27,7 +30,7 @@ export type LedgerLine = {
   asset: string;
 };
 
-export type UserLedgerBucket = "AVAILABLE" | "MARGIN" | "WITHDRAWAL_PENDING";
+export type UserLedgerBucket = "AVAILABLE" | "MARGIN" | "WITHDRAWAL_PENDING" | "ETF_INVESTED";
 
 export type SystemLedgerAccount =
   | "CASH_CLEARING"
@@ -39,6 +42,7 @@ export type SystemLedgerAccount =
   | "BONUS_EXPENSE"
   | "FEE_REVENUE"
   | "ADJUSTMENT_EQUITY"
+  | "ETF_PROFIT_EXPENSE"
   | "NEGATIVE_BALANCE_EXPENSE"
   | "DEMO_FUNDING_EXPENSE";
 
@@ -55,6 +59,7 @@ const SYSTEM_ACCOUNTS: Record<
   BONUS_EXPENSE: { name: "client bonus expense", type: "EXPENSE" },
   FEE_REVENUE: { name: "fee revenue", type: "REVENUE" },
   ADJUSTMENT_EQUITY: { name: "administrative adjustment clearing", type: "EQUITY" },
+  ETF_PROFIT_EXPENSE: { name: "ETF investor profit expense", type: "EXPENSE" },
   NEGATIVE_BALANCE_EXPENSE: { name: "negative balance protection expense", type: "EXPENSE" },
   DEMO_FUNDING_EXPENSE: { name: "simulation funding expense", type: "EXPENSE" },
 };
@@ -63,6 +68,7 @@ const USER_BUCKET_NAMES: Record<UserLedgerBucket, string> = {
   AVAILABLE: "available client funds liability",
   MARGIN: "reserved margin liability",
   WITHDRAWAL_PENDING: "pending withdrawal liability",
+  ETF_INVESTED: "ETF investment liability",
 };
 
 export class LedgerConflictError extends Error {
@@ -403,26 +409,30 @@ export async function ledgerAccountBalance(
 }
 
 export async function userLedgerBalances(tx: Tx, userId: string, asset = "USD") {
-  const [availableAccount, marginAccount, withdrawalAccount] = await Promise.all([
+  const [availableAccount, marginAccount, withdrawalAccount, etfInvestedAccount] = await Promise.all([
     ensureUserLedgerAccount(tx, userId, "AVAILABLE", asset),
     ensureUserLedgerAccount(tx, userId, "MARGIN", asset),
     ensureUserLedgerAccount(tx, userId, "WITHDRAWAL_PENDING", asset),
+    ensureUserLedgerAccount(tx, userId, "ETF_INVESTED", asset),
   ]);
-  const [available, margin, withdrawalPending] = await Promise.all([
+  const [available, margin, withdrawalPending, etfInvested] = await Promise.all([
     ledgerAccountBalance(tx, availableAccount.id),
     ledgerAccountBalance(tx, marginAccount.id),
     ledgerAccountBalance(tx, withdrawalAccount.id),
+    ledgerAccountBalance(tx, etfInvestedAccount.id),
   ]);
   return {
     accounts: {
       available: availableAccount,
       margin: marginAccount,
       withdrawalPending: withdrawalAccount,
+      etfInvested: etfInvestedAccount,
     },
     available,
     margin,
     withdrawalPending,
-    total: available.add(margin).add(withdrawalPending),
+    etfInvested,
+    total: available.add(margin).add(withdrawalPending).add(etfInvested),
   };
 }
 
@@ -591,6 +601,9 @@ export async function verifyUserAccountingProjection(userId: string, asset = "US
     }
     if (balances.available.isNegative()) {
       violations.push("available client funds liability is negative");
+    }
+    if (balances.etfInvested.isNegative()) {
+      violations.push("ETF investment liability is negative");
     }
 
     return {

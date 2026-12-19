@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Coins, ChartNoAxesCombined, ChevronDown, LogOut, Menu, Settings, Shield, Sun, User } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BriefcaseBusiness, Coins, ChartNoAxesCombined, ChevronDown, LogOut, Menu, Settings, Shield, Sun, User } from "lucide-react";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -27,7 +27,7 @@ import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { useTranslations } from "next-intl";
 
 interface Props {
-  current?: "trade" | "spot";
+  current?: "trade" | "spot" | "etfs";
   depositUiEnabled?: boolean;
   disabledPaymentMethods?: string[];
   walletAddresses?: WalletAddressEntry[];
@@ -191,6 +191,7 @@ function WorkspaceMenu({ showAdmin }: { showAdmin: boolean }) {
           <MenuLink href="/account" icon={<AccountIcon />} label={t("abMenuAccount")} />
           <MenuLink href="/trade" icon={<ArrowLeftRight size={14} strokeWidth={2} aria-hidden />} label={t("abMenuTrade")} />
           <MenuLink href="/spot" icon={<Coins size={14} strokeWidth={2} aria-hidden />} label="Spot" />
+          <MenuLink href="/etfs" icon={<BriefcaseBusiness size={14} strokeWidth={2} aria-hidden />} label="ETFs" />
           {showAdmin && <MenuLink href="/admin" icon={<AdminIcon />} label={t("aumAdmin")} />}
         </DropdownMenuContent>
       </DropdownMenu>

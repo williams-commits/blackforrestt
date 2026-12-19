@@ -6,14 +6,14 @@ import { DateInput } from "@/components/ui/Input";
 import { StatCard } from "@/components/ui/StatCard";
 import { fmtDateTime } from "@/lib/dates";
 import { fmtAmount } from "@/lib/format";
-import { ArrowDownToLine, ArrowUpFromLine, CandlestickChart, Gift, Percent, Receipt, Repeat, ShieldCheck, Undo2, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, BriefcaseBusiness, CandlestickChart, Gift, Percent, Receipt, Repeat, ShieldCheck, TrendingUp, Undo2, type LucideIcon } from "lucide-react";
 import { IdentityTile } from "@/components/ui/Initial";
 import { RecordList, RecordStatusChip, type RecordDetailMeta } from "@/components/ui/RecordList";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface Txn {
   id: string;
-  type: "DEPOSIT" | "WITHDRAW" | "BONUS" | "COMMISSION" | "SWAP" | "TRADE_PNL" | "SPOT_TRADE" | "FEE" | "REVERSAL" | "NEGATIVE_BALANCE_PROTECTION";
+  type: "DEPOSIT" | "WITHDRAW" | "BONUS" | "COMMISSION" | "SWAP" | "TRADE_PNL" | "SPOT_TRADE" | "ETF_INVESTMENT" | "ETF_PROFIT" | "ETF_CLOSE" | "FEE" | "REVERSAL" | "NEGATIVE_BALANCE_PROTECTION";
   status: "PENDING" | "COMPLETED" | "REJECTED" | "CANCELLED" | "REVERSED";
   amount: number;
   asset: string;
@@ -25,6 +25,7 @@ interface Txn {
 const TYPE_LABELS: Record<Txn["type"], string> = {
   DEPOSIT: "Deposit", WITHDRAW: "Withdrawal", BONUS: "Bonus",
   COMMISSION: "Commission", SWAP: "Swap", TRADE_PNL: "Trade P/L", SPOT_TRADE: "Spot trade", FEE: "Fee",
+  ETF_INVESTMENT: "ETF investment", ETF_PROFIT: "ETF profit", ETF_CLOSE: "ETF principal returned",
   REVERSAL: "Reversal", NEGATIVE_BALANCE_PROTECTION: "Balance protection",
 };
 
@@ -32,6 +33,7 @@ const TYPE_TONES: Record<Txn["type"], "up" | "down" | "warn" | "muted"> = {
   DEPOSIT: "up", BONUS: "warn", NEGATIVE_BALANCE_PROTECTION: "up",
   WITHDRAW: "down", FEE: "down", TRADE_PNL: "warn", SPOT_TRADE: "warn", COMMISSION: "muted",
   SWAP: "muted", REVERSAL: "muted",
+  ETF_INVESTMENT: "down", ETF_PROFIT: "up", ETF_CLOSE: "up",
 };
 
 /** Per-type Lucide identity — one icon language for rows and the hero. */
@@ -41,6 +43,9 @@ const TYPE_ICONS: Record<Txn["type"], LucideIcon> = {
   BONUS: Gift,
   TRADE_PNL: CandlestickChart,
   SPOT_TRADE: CandlestickChart,
+  ETF_INVESTMENT: BriefcaseBusiness,
+  ETF_PROFIT: TrendingUp,
+  ETF_CLOSE: ArrowDownToLine,
   COMMISSION: Percent,
   SWAP: Repeat,
   FEE: Receipt,

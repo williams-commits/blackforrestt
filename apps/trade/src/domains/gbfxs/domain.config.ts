@@ -35,7 +35,7 @@ export const GBFXS_DOMAIN: DomainDefinition = {
   key: "gbfxs",
   // First-class host: gbfxs.com (canonical). gbfxs.localhost is a DEV MIRROR
   // (local development only — excluded from production routing/deploys).
-  hosts: ["gbfxs.com", "gbfxs.localhost"],
+  hosts: ["gbfxc.com", "gbfxs.localhost"],
   landingDesign: "gbfxs",
   publicDesign: "gbfxs",
   tradeEnabled: true,
@@ -48,7 +48,7 @@ export const GBFXS_DOMAIN: DomainDefinition = {
     name: "Global Forex Services",
     shortName: "GFX",
     legalName: "Global Forex Services Ltd",
-    supportEmail: "support@gbfxs.com",
+    supportEmail: "support@gbfxc.com",
     address: "Airedale House, 423 Kirkstall Road, Leeds, England, LS4 2EW",
     trademark: "GFX™",
     wordmark: ["Global Forex", "Services"],
@@ -64,7 +64,7 @@ export const GBFXS_DOMAIN: DomainDefinition = {
     logoLockup: "brackets",
     logoWord: "gbfxs",
     metaDescription:
-      "Trade forex, indices, commodities and crypto on GBFXS — one multi-asset platform with live quotes, transparent pricing and segregated client funds.",
+      "Trade forex, indices, commodities and crypto on GBFXC — one multi-asset platform with live quotes, transparent pricing and segregated client funds.",
     landingTemplate: "gbfxs",
   },
   features: { trading: true, informers: true },

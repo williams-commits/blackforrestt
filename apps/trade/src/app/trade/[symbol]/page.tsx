@@ -23,12 +23,15 @@ export async function generateMetadata({ params }: { params: Promise<{ symbol: s
 
 interface PageProps {
   params: Promise<{ symbol: string }>;
+  searchParams: Promise<{ panel?: string | string[] }>;
 }
 
-export default async function TradePage({ params }: PageProps) {
-  const { symbol: symbolParam } = await params;
+export default async function TradePage({ params, searchParams }: PageProps) {
+  const [{ symbol: symbolParam }, { panel }] = await Promise.all([params, searchParams]);
   const redirectedSymbol = getTradeSymbolRedirect(symbolParam);
-  if (redirectedSymbol) redirect(`/trade/${redirectedSymbol}`);
+  if (redirectedSymbol) {
+    redirect(`/trade/${redirectedSymbol}${panel === "trade" ? "?panel=trade" : ""}`);
+  }
   const instruments: InstrumentView[] = await listInstrumentViews();
 
   const instrument = instruments.find((i) => i.symbol.toUpperCase() === symbolParam.toUpperCase());
@@ -51,6 +54,7 @@ export default async function TradePage({ params }: PageProps) {
       )}
       walletAddresses={settings.deposits.walletAddresses}
       marginWarningPercent={settings.trading.marginWarningPercent}
+      openTradePanel={panel === "trade"}
     />
   );
 }

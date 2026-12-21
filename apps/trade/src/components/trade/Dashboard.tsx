@@ -28,6 +28,7 @@ interface Props {
   depositUiEnabled?: boolean;
   disabledPaymentMethods?: string[];
   walletAddresses?: WalletAddressEntry[];
+  openTradePanel?: boolean;
   /** Equity/margin ratio that marks the margin warning (settings → env default 125). */
   marginWarningPercent?: number;
 }
@@ -55,6 +56,7 @@ export function Dashboard({
   depositUiEnabled = true,
   disabledPaymentMethods = [],
   walletAddresses = [],
+  openTradePanel = false,
   marginWarningPercent = 125,
 }: Props) {
   const applyInstruments = useForexStore((state) => state.applyInstruments);
@@ -107,6 +109,16 @@ export function Dashboard({
   const dockHeightRef = useRef(DEFAULT_DOCK_HEIGHT);
   const mobileDockHeightRef = useRef(DEFAULT_MOBILE_DOCK_HEIGHT);
   const dockResizeRef = useRef<{ startY: number; startHeight: number; isPhone: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!openTradePanel) return;
+    setTradeOpen(true);
+
+    const url = new URL(window.location.href);
+    url.searchParams.delete("panel");
+    window.history.replaceState(null, "", url.toString());
+  }, [openTradePanel]);
+
   const dockExpanded = isPhone ? mobileDockOpen : dockOpen;
   const maxDockHeight = maxDockHeightForViewport(viewportHeight);
   const displayedDockHeight = Math.min(dockHeight, maxDockHeight);
@@ -431,6 +443,7 @@ export function Dashboard({
         marginWarningPercent={marginWarningPercent}
         marketDataMode={marketDataMode}
         onOpenInstrumentSwitcher={() => setSwitcherOpen(true)}
+        onOpenTrade={() => openTrade()}
       />
 
       <InstrumentSwitcherSheet

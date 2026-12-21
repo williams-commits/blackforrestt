@@ -33,10 +33,12 @@ function MobileTabBarInner({
   marginWarningPercent,
   marketDataMode,
   onOpenInstrumentSwitcher,
+  onOpenTrade,
 }: {
   marginWarningPercent: number;
   marketDataMode?: string;
   onOpenInstrumentSwitcher?: () => void;
+  onOpenTrade?: () => void;
 }) {
   const pathname = usePathname();
   const liveSymbol = useForexStore((s) => s.symbol);
@@ -51,7 +53,9 @@ function MobileTabBarInner({
     setStoredSymbol(readLastSymbol());
   }, []);
   const symbol = liveSymbol ?? storedSymbol;
-  const tradeHref = symbol ? `/trade/${encodeURIComponent(symbol)}` : "/trade";
+  const tradeHref = symbol
+    ? `/trade/${encodeURIComponent(symbol)}?panel=trade`
+    : "/trade?panel=trade";
   const onTrade = pathname === "/trade" || pathname.startsWith("/trade/");
   const onSpot = pathname.startsWith("/spot");
   const onAccount = pathname === "/account";
@@ -129,30 +133,56 @@ function MobileTabBarInner({
             <SheetDescription>Choose Account, Trade, Spot, or ETFs.</SheetDescription>
           </SheetHeader>
           <div className="flex min-h-0 flex-col gap-2 overflow-y-auto p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-            {workspaceDestinations.map(({ href, label, description, Icon, active }) => (
-              <Link
-                key={label}
-                href={href}
-                aria-current={active ? "page" : undefined}
-                onClick={() => setWorkspaceMenuOpen(false)}
-                className={cn(
-                  "flex min-h-16 items-center gap-3 rounded-xl px-3 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-brand",
-                  active ? "bg-brand-soft text-brand" : "bg-panel-2/55 text-text hover:bg-panel-2",
-                )}
-              >
-                <span className={cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-full",
-                  active ? "bg-brand/10 text-brand" : "bg-canvas text-text-muted",
-                )}>
-                  <Icon size={17} strokeWidth={2} aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold">{label}</span>
-                  <span className="mt-0.5 block truncate text-xs text-text-muted">{description}</span>
-                </span>
-                <ChevronRight size={16} className="shrink-0 text-text-faint" aria-hidden />
-              </Link>
-            ))}
+            {workspaceDestinations.map(({ href, label, description, Icon, active }) => {
+              const className = cn(
+                "flex min-h-16 items-center gap-3 rounded-xl px-3 py-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-brand",
+                active ? "bg-brand-soft text-brand" : "bg-panel-2/55 text-text hover:bg-panel-2",
+              );
+              const content = (
+                <>
+                  <span className={cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-full",
+                    active ? "bg-brand/10 text-brand" : "bg-canvas text-text-muted",
+                  )}>
+                    <Icon size={17} strokeWidth={2} aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{label}</span>
+                    <span className="mt-0.5 block truncate text-xs text-text-muted">{description}</span>
+                  </span>
+                  <ChevronRight size={16} className="shrink-0 text-text-faint" aria-hidden />
+                </>
+              );
+
+              if (label === "Trade" && onTrade && onOpenTrade) {
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => {
+                      setWorkspaceMenuOpen(false);
+                      window.setTimeout(onOpenTrade, 200);
+                    }}
+                    className={cn(className, "w-full text-left")}
+                  >
+                    {content}
+                  </button>
+                );
+              }
+
+              return (
+                <Link
+                  key={label}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setWorkspaceMenuOpen(false)}
+                  className={className}
+                >
+                  {content}
+                </Link>
+              );
+            })}
           </div>
         </SheetContent>
       </Sheet>
@@ -174,10 +204,12 @@ export function MobileTabBar({
   marginWarningPercent = 125,
   marketDataMode,
   onOpenInstrumentSwitcher,
+  onOpenTrade,
 }: {
   marginWarningPercent?: number;
   marketDataMode?: string;
   onOpenInstrumentSwitcher?: () => void;
+  onOpenTrade?: () => void;
 } = {}) {
   return (
     <Suspense fallback={null}>
@@ -185,6 +217,7 @@ export function MobileTabBar({
         marginWarningPercent={marginWarningPercent}
         marketDataMode={marketDataMode}
         onOpenInstrumentSwitcher={onOpenInstrumentSwitcher}
+        onOpenTrade={onOpenTrade}
       />
     </Suspense>
   );

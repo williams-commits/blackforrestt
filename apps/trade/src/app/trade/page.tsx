@@ -4,7 +4,13 @@ import { getDefaultTradeHref } from "@/lib/tradeDestination";
 
 export const dynamic = "force-dynamic";
 
-export default async function DefaultTradePage() {
+export default async function DefaultTradePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ panel?: string | string[] }>;
+}) {
   const instruments = await listInstrumentViews();
-  redirect(getDefaultTradeHref(instruments));
+  const { panel } = await searchParams;
+  const destination = getDefaultTradeHref(instruments);
+  redirect(panel === "trade" ? `${destination}?panel=trade` : destination);
 }

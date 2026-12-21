@@ -164,11 +164,11 @@ crm-seed-admin: ## CRM admin-only bootstrap (no demo data); CRM_ADMIN_EMAIL/CRM_
 # ── Backup & restore ─────────────────────────────────────────────────────────
 
 backup: ## Backup databases + data files (override destination with DEST=...)
-	$(ROOT)/deploy/backup.sh "$(DEST)"
+	bash $(ROOT)/deploy/backup.sh "$(DEST)"
 
 restore: ## Destructive full restore (BACKUP=... CONFIRM_RESTORE=YES)
 	@test -n "$(BACKUP)" || { echo "Usage: make restore BACKUP=/path/to/backup CONFIRM_RESTORE=YES" >&2; exit 2; }
-	@CONFIRM_RESTORE="$(CONFIRM_RESTORE)" "$(ROOT)/deploy/restore.sh" "$(BACKUP)"
+	@CONFIRM_RESTORE="$(CONFIRM_RESTORE)" bash $(ROOT)/deploy/restore.sh "$(BACKUP)"
 
 # ── Validation ───────────────────────────────────────────────────────────────
 

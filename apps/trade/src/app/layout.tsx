@@ -12,15 +12,18 @@ import "./globals.css";
 const sans = Inter({ subsets: ["latin"], display: "swap", variable: "--font-sans-loaded" });
 const mono = JetBrains_Mono({ subsets: ["latin"], display: "swap", variable: "--font-mono-loaded" });
 
-export const metadata: Metadata = {
-  title: "BlackForest Trade",
-  description: "Trading terminal",
-  icons: {
-    icon: "/brand/icon.svg",
-    shortcut: "/brand/icon.svg",
-    apple: "/brand/icon.svg",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const brand = await currentBrandProfile();
+  return {
+    title: `${brand.name} Trade`,
+    description: "Trading terminal",
+    icons: {
+      icon: "/brand/icon.svg",
+      shortcut: "/brand/icon.svg",
+      apple: "/brand/icon.svg",
+    },
+  };
+}
 
 /*
   Applies the persisted theme (blckforest-theme cookie, falling back to

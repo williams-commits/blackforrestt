@@ -114,22 +114,22 @@ tar -tzf "$DEST/minio-data.tar.gz" >/dev/null
 tar -tzf "$DEST/crm-attachments.tar.gz" >/dev/null
 gzip -t "$DEST/minio-images.tgz"
 if [[ "$DATABASE_MODE" == in_stack ]]; then
-  "${COMPOSE[@]}" exec -T postgres pg_restore --list - < "$DEST/postgres.dump" >/dev/null
+  "${COMPOSE[@]}" exec -T postgres pg_restore --list < "$DEST/postgres.dump" >/dev/null
 else
   DATABASE_CLIENT_URL="$(postgres_client_url "$DATABASE_URL_CFG")"
   docker run --rm --network host -i \
     --env "DATABASE_URL=$DATABASE_CLIENT_URL" \
     --entrypoint sh postgres:17-alpine \
-    -ec 'pg_restore --list -' < "$DEST/postgres.dump" >/dev/null
+    -ec 'pg_restore --list' < "$DEST/postgres.dump" >/dev/null
 fi
 if [[ "$CRM_DATABASE_MODE" == in_stack ]]; then
-  "${COMPOSE[@]}" exec -T postgres pg_restore --list - < "$DEST/crm-postgres.dump" >/dev/null
+  "${COMPOSE[@]}" exec -T postgres pg_restore --list < "$DEST/crm-postgres.dump" >/dev/null
 else
   CRM_DATABASE_CLIENT_URL="$(postgres_client_url "$CRM_DATABASE_URL_CFG")"
   docker run --rm --network host -i \
     --env "CRM_DATABASE_URL=$CRM_DATABASE_CLIENT_URL" \
     --entrypoint sh postgres:17-alpine \
-    -ec 'pg_restore --list -' < "$DEST/crm-postgres.dump" >/dev/null
+    -ec 'pg_restore --list' < "$DEST/crm-postgres.dump" >/dev/null
 fi
 
 SOURCE_COMMIT="$(git -C "$ROOT" rev-parse HEAD)"

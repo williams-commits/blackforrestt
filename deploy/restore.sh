@@ -139,8 +139,8 @@ if [[ "$DATABASE_MODE" == in_stack && "$POSTGRES_DB" != "$DATABASE_NAME" ]]; the
   exit 1
 fi
 
-"${COMPOSE[@]}" exec -T postgres pg_restore --list - < "$BACKUP_DIR/postgres.dump" >/dev/null
-"${COMPOSE[@]}" exec -T postgres pg_restore --list - < "$BACKUP_DIR/crm-postgres.dump" >/dev/null
+"${COMPOSE[@]}" exec -T postgres pg_restore --list < "$BACKUP_DIR/postgres.dump" >/dev/null
+"${COMPOSE[@]}" exec -T postgres pg_restore --list < "$BACKUP_DIR/crm-postgres.dump" >/dev/null
 
 recreate_local_database() {
   local database="$1"

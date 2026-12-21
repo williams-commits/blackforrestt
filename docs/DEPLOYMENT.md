@@ -72,8 +72,8 @@ Docker build context; the CRM image remains app-local with its own lockfile.
 
 | Command | What it does |
 |---|---|
-| `make backup` | Full backup: platform Postgres dump, Redis snapshot, MinIO objects, CRM attachments + checksums into `backups/<timestamp>/`. |
-| `make restore` | **Destructive** restore — asks twice, requires `CONFIRM_RESTORE=YES`. Wraps `deploy/restore.sh` (as `make backup` wraps `deploy/backup.sh`). |
+| `make backup [DEST=...]` | Backup the main and CRM PostgreSQL databases, Redis snapshot, MinIO objects/images, CRM attachments, release metadata, and checksums into `backups/<timestamp>/` by default. |
+| `make restore BACKUP=... CONFIRM_RESTORE=YES` | **Destructive** full restore from a format-versioned backup. The explicit confirmation is mandatory; the target databases and data volumes are replaced. |
 
 ### Proxy (Caddy)
 
@@ -390,32 +390,85 @@ docker compose --env-file .env.production -f deploy/docker-compose.prod.yml <com
 
 ## Backup and restore
 
-### Backup
+### Backup and disaster recovery
 
 ```bash
 make backup
 ```
 
-Creates `backups/<UTC-timestamp>/` with the platform Postgres dump, Redis
-snapshot, MinIO objects, CRM attachments, and `SHA256SUMS`. **Copy every
-backup to encrypted off-server storage** — a backup on the same host is not a
-recovery mechanism. Schedule it:
+Creates `backups/<UTC-timestamp>/` containing:
+
+- `postgres.dump` — the Web/Trade database.
+- `crm-postgres.dump` — the separate CRM database.
+- `redis-dump.rdb` — Redis snapshot.
+- `minio-data.tar.gz` and `minio-images.tgz` — private object-store data and
+  the pinned MinIO images that may no longer be downloadable.
+- `crm-attachments.tar.gz` — CRM attachment volume.
+- `METADATA` and `SHA256SUMS` — format/source/database metadata and relative
+  checksums, so the complete directory remains verifiable after it is moved.
+
+The archive deliberately does **not** contain `.env.production`. Keep that
+file in a secret manager or separately encrypted offsite storage. Recovery
+requires the original secrets, especially `AUTH_SECRET`, `AUTH_SECRET_CRM`,
+`FIELD_ENCRYPTION_KEY`, `SECURITY_HASH_PEPPER`, `CRM_ENCRYPTION_KEY` (if CRM
+SMTP credentials are encrypted), `POSTGRES_PASSWORD`, MinIO/S3 credentials,
+and the platform/CRM bridge tokens. Losing encryption keys can make stored
+fields or CRM SMTP credentials unreadable; changing auth secrets invalidates
+sessions.
+
+Backups created before format version 2 are incomplete recovery points: they
+do not include the separate CRM database and may not have relocatable checksum
+paths. The restore script intentionally rejects them as full restores.
+
+Copy the **entire backup directory** to encrypted off-server storage; a backup
+on the same VPS is not a recovery mechanism. Ensure the offsite destination is
+encrypted at rest (the `rsync` example only encrypts transport). For example:
 
 ```cron
 0 4 * * *  cd /opt/blackforrestt && make backup >> backups/cron.log 2>&1 && rsync -a --remove-source-files backups/ backup-user@offsite:/srv/blackforrestt-backups/
 ```
 
-Verify the cron actually fires (`backups/cron.log`), and **rehearse a restore
-quarterly** — an untested backup is a hope, not a control.
+Verify the cron actually fires and the offsite copy contains every file with
+valid checksums. The database dumps are individually consistent, but the
+databases, Redis, and files are captured at different moments; for a strict
+cross-system point-in-time, run the backup during a write-quiesced maintenance
+window. Caddy certificates are not included; Caddy regenerates its config from
+the checked-out manifests and obtains certificates again after DNS and ports
+80/443 are ready.
 
-### Restore (destructive)
+### Restore to a replacement VPS (destructive)
 
 ```bash
-make restore    # prompts for the backup dir and CONFIRM_RESTORE=YES
+make restore BACKUP=/path/to/backups/<timestamp> CONFIRM_RESTORE=YES
 ```
 
-After any restore: `make auth-doctor`, review the reconciliation console, and
-run browser smoke tests before reopening traffic.
+Before running it:
+
+1. Provision the replacement Linux VPS with Docker and the repository.
+2. Check out the exact `source_commit` recorded in the backup `METADATA`.
+   The restore refuses backups made from a dirty source tree, a different
+   checked-out commit, or a checkout with local changes.
+3. Restore `.env.production` from the secret manager, preserving the original
+   encryption/authentication keys and database targets. Set its permissions
+   to `600`.
+4. Point the required apex and trade/CRM DNS records at the replacement VPS,
+   and allow inbound ports 80/443. If a database is external, it must be
+   reachable from the VPS, already exist, and the restored role must be allowed
+   to restore it; use an empty/dedicated target database for a full restore.
+5. Copy the complete backup directory to the replacement VPS and verify that
+   its checksums pass.
+
+The restore loads the saved MinIO images, builds the checked-out app version,
+recreates the backed-up database contents, restores Redis/MinIO/CRM attachment
+data, applies migrations, renders Caddy from the manifests, and then starts
+the services. It is destructive to any data currently in the target stack.
+Keep the backup unchanged; the restore reads its archives without extracting
+or deleting files from the backup directory.
+
+After restore, run `make health`, `make auth-doctor`, inspect CRM and platform
+records, review reconciliation cases, and perform browser/trading smoke tests
+before reopening traffic. Rehearse a restore quarterly in an isolated VPS;
+checksums alone do not prove that the system can be recovered.
 
 ---
 
@@ -483,7 +536,7 @@ happens, rotate the secret, it is burned.
 2. `make backup` (if the stack is half-alive).
 3. Roll back a bad release: `git checkout <previous-tag> && make update`.
 4. Restore data if the release included a migration:
-   `make restore` with the pre-deploy backup directory.
+   `make restore BACKUP=/path/to/pre-deploy-backup CONFIRM_RESTORE=YES`.
 5. Post-restore: `make auth-doctor`, review reconciliation cases, browser
    smoke test, then reopen traffic.
 

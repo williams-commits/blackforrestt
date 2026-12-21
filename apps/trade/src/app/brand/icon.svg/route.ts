@@ -10,11 +10,14 @@ const DEFAULT_GLYPH_PATHS = [
   "M11 19h2v3.5h-2z",
 ];
 
+const CUSTOM_FAVICON_ASSETS: Record<string, string> = { gbfxs: "gbfxs" };
+
 export async function GET() {
   const brand = await currentBrandProfile();
-  if ((brand.domain || "").split(".")[0] === "gbfxs") {
+  const assetSlug = CUSTOM_FAVICON_ASSETS[brand.logoWord];
+  if (assetSlug) {
     const svg = await readFile(
-      path.join(process.cwd(), "public", "brands", "gbfxs", "favicon.svg"),
+      path.join(process.cwd(), "public", "brands", assetSlug, "favicon.svg"),
       "utf8",
     );
     return new Response(svg, {

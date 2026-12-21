@@ -11,10 +11,9 @@ const DEFAULT_GLYPH_PATHS = [
   "M11 19h2v3.5h-2z",
 ];
 
-/** Brands with a custom favicon file at public/brands/<slug>/favicon.svg —
- *  the actual logo artwork, served verbatim. Everyone else gets the
- *  glyph-generated mark below. */
-const CUSTOM_FAVICON_SLUGS = new Set(["gbfxs"]);
+/** Custom favicon assets keyed by the configured logo word, not the domain
+ *  host, so a domain change does not lose its brand artwork. */
+const CUSTOM_FAVICON_ASSETS: Record<string, string> = { gbfxs: "gbfxs" };
 
 /**
  * GET /brand/icon.svg — per-domain favicon. Brands with a favicon.svg in
@@ -24,12 +23,12 @@ const CUSTOM_FAVICON_SLUGS = new Set(["gbfxs"]);
  */
 export async function GET() {
   const brand = await currentBrandProfile();
-  const slug = (brand.domain || "").split(".")[0];
+  const assetSlug = CUSTOM_FAVICON_ASSETS[brand.logoWord];
 
-  if (CUSTOM_FAVICON_SLUGS.has(slug)) {
+  if (assetSlug) {
     try {
       const svg = await readFile(
-        path.join(process.cwd(), "public", "brands", slug, "favicon.svg"),
+        path.join(process.cwd(), "public", "brands", assetSlug, "favicon.svg"),
         "utf8",
       );
       return new Response(svg, {

@@ -6,8 +6,19 @@ import { WalletModal } from "./WalletModal";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, ChartNoAxesCombined, Info, Lock, UserRound, Wallet } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  ArrowDownRight,
+  ArrowDownToLine,
+  ArrowRight,
+  ArrowUpFromLine,
+  ArrowUpRight,
+  ChartNoAxesCombined,
+  Info,
+  Lock,
+  UserRound,
+  Wallet,
+} from "lucide-react";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { fmtDate } from "@/lib/dates";
 import type { WalletAddressEntry } from "@/server/userSettings";
@@ -54,52 +65,58 @@ export function AccountOverview({ user, metrics, wallets, depositUiEnabled = tru
   const kycStatus = kyc?.status ?? "NOT_SUBMITTED";
 
   return (
-    <div className="space-y-6">
-      {/* Equity hero + identity */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <Card>
-          <CardHeader className="grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto]">
-            <CardTitle className="flex items-center gap-2">
-              <ChartNoAxesCombined size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
-              Equity
+    <div className="space-y-4">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <Card className="min-w-0 gap-0 overflow-hidden rounded-lg py-0 shadow-none">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+              <ChartNoAxesCombined size={15} strokeWidth={1.8} aria-hidden className="text-brand" />
+              Portfolio
             </CardTitle>
-            <div className="col-start-1 row-start-3 row-span-1 grid w-full grid-cols-2 justify-self-stretch gap-2 sm:col-start-2 sm:row-start-1 sm:row-span-2 sm:w-auto sm:grid-cols-none sm:flex sm:justify-self-end">
+            <div className="flex shrink-0 gap-2">
               {depositUiEnabled && (
-                <Button type="button" onClick={() => { setWalletMode("deposit"); setWalletOpen(true); }} className="w-full sm:w-auto">
+                <Button type="button" size="sm" onClick={() => { setWalletMode("deposit"); setWalletOpen(true); }}>
                   <ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Deposit
                 </Button>
               )}
-              <Button type="button" variant="outline" onClick={() => { setWalletMode("withdraw"); setWalletOpen(true); }} className="w-full sm:w-auto">
+              <Button type="button" size="sm" variant="outline" onClick={() => { setWalletMode("withdraw"); setWalletOpen(true); }}>
                 <ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Withdraw
               </Button>
             </div>
-            <div className="pt-1">
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-3">
-                <span className="text-3xl font-semibold tracking-tight tabular-nums">
-                  <span className="align-top text-lg font-normal text-muted-foreground">$</span>{money(metrics.equity)}
-                </span>
-                <span className={`text-sm font-medium tabular-nums ${floatingUp ? "text-up" : "text-down"}`}>
-                  {floatingUp ? "▲" : "▼"} {money(Math.abs(floating))} CFD floating P/L
-                </span>
+          </CardHeader>
+          <CardContent className="px-4 py-4 sm:px-5">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">Account equity</p>
+                <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">
+                  <span className="mr-1 text-xl font-normal text-muted-foreground">$</span>{money(metrics.equity)}
+                </p>
+              </div>
+              <div className="pb-1">
+                <p className="text-xs text-muted-foreground">Floating CFD P/L</p>
+                <p className={`mt-1 flex items-center gap-1 text-sm font-semibold tabular-nums ${floatingUp ? "text-up" : "text-down"}`}>
+                  {floatingUp
+                    ? <ArrowUpRight size={15} strokeWidth={2} aria-hidden />
+                    : <ArrowDownRight size={15} strokeWidth={2} aria-hidden />}
+                  {floatingUp ? "+" : "−"}${money(Math.abs(floating))}
+                </p>
               </div>
             </div>
-          </CardHeader>
-          <CardContent className="pt-2">
-            {/* Supporting metrics — one band under the hero, dividers between */}
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
+            <dl className="mt-4 grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 border-t border-border-soft pt-4 sm:grid-cols-3 2xl:grid-cols-6">
               <Metric label="Balance" value={money(metrics.balance)} />
-              <Metric label="Spot holdings" value={money(metrics.spotMarketValueUsd)} />
-              <Metric label="Free Margin" value={money(metrics.free)} />
-              <Metric label="Margin" value={money(metrics.margin)} icon={<Lock size={12} strokeWidth={1.75} aria-hidden />} />
+              <Metric label="Spot value" value={money(metrics.spotMarketValueUsd)} />
+              <Metric label="Free margin" value={money(metrics.free)} />
+              <Metric label="Margin used" value={money(metrics.margin)} icon={<Lock size={12} strokeWidth={1.75} aria-hidden />} />
               <Metric label="Credit" value={money(metrics.credit)} />
               <Metric
-                label="Margin Level"
+                label="Margin level"
                 value={ml != null ? `${ml.toFixed(2)}%` : "—"}
                 valueClass={mlTone}
+                note={ml == null ? undefined : ml < 100 ? "At risk" : ml < marginWarningPercent ? "Monitor" : "Healthy"}
               />
             </dl>
             {ml != null && ml < marginWarningPercent && (
-              <p className={`mt-4 flex items-start gap-1.5 text-xs ${ml < 100 ? "text-down" : "text-brand"}`} role="status">
+              <p className={`mt-4 flex items-start gap-1.5 border-t border-border-soft pt-3 text-xs ${ml < 100 ? "text-down" : "text-brand"}`} role="status">
                 <Info size={12} strokeWidth={2} aria-hidden className="mt-0.5 shrink-0" />
                 {ml < 100 ? "Margin call territory — reduce exposure or deposit funds." : "Approaching margin thresholds — monitor open positions."}
               </p>
@@ -107,23 +124,22 @@ export function AccountOverview({ user, metrics, wallets, depositUiEnabled = tru
           </CardContent>
         </Card>
 
-        {/* Identity + verification — compact companion column */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <UserRound size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
+        <Card className="min-w-0 gap-0 rounded-lg py-0 shadow-none">
+          <CardHeader className="border-b border-border-soft px-4 py-3 sm:px-5">
+            <CardTitle className="flex items-center gap-2 text-sm text-muted-foreground">
+              <UserRound size={15} strokeWidth={1.8} aria-hidden />
               Profile
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 px-4 py-4 sm:px-5">
             <div className="flex items-center gap-3">
               <UserAvatar identity={user.id} name={user.name || user.email} size="lg" />
               <div className="min-w-0">
-                <div className="truncate text-sm font-medium">{user.name}</div>
+                <div className="truncate text-sm font-semibold">{user.name || "Trader"}</div>
                 <div className="truncate text-xs text-muted-foreground">{user.email}</div>
               </div>
             </div>
-            <dl className="space-y-2.5 border-t-0 pt-4 text-sm">
+            <dl className="space-y-3 border-t border-border-soft pt-3 text-sm">
               <Row label="Account Number" value={user.accountNo} />
               <Row label="Member Since" value={fmtDate(user.createdAt)} />
               <div className="flex items-center justify-between gap-2">
@@ -153,41 +169,52 @@ export function AccountOverview({ user, metrics, wallets, depositUiEnabled = tru
         </Card>
       </div>
 
-      {/* Wallets */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Wallet size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
-            Wallets
-          </CardTitle>
-          <CardAction className="text-sm font-semibold tabular-nums">
-            {money(walletTotal)} <span className="font-normal text-muted-foreground">total</span>
-          </CardAction>
+      <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
+        <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <Wallet size={16} strokeWidth={1.8} aria-hidden className="shrink-0 text-brand" />
+            <div>
+              <CardTitle className="text-sm font-semibold">Wallets</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">Available cash and reserved funds</p>
+            </div>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-xs text-muted-foreground">Wallet total</p>
+            <p className="mt-0.5 text-sm font-semibold tabular-nums">{money(walletTotal)} <span className="font-normal text-muted-foreground">total</span></p>
+          </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-4 py-2 sm:px-5">
           {wallets.length > 0 ? (
-            <ul className="-my-2 space-y-1">
+            <div>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-border-soft py-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground sm:grid-cols-[minmax(0,1fr)_minmax(7rem,0.7fr)_minmax(9rem,1fr)]">
+                <span>Asset</span>
+                <span className="hidden text-right sm:block">Locked</span>
+                <span className="text-right">Available</span>
+              </div>
+              <ul className="divide-y divide-border-soft">
               {wallets.map((w) => (
-                <li key={w.asset} className="flex items-center justify-between gap-3 rounded-lg px-3 py-3 transition-colors bg-muted/30 hover:bg-muted/60">
-                  <div className="flex min-w-0 items-center gap-3">
+                <li key={w.asset} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(7rem,0.7fr)_minmax(9rem,1fr)]">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <InstrumentIcon symbol={w.asset} size={24} />
-                    <div className="min-w-0">
+                    <div className="min-w-0 leading-tight">
                       <div className="text-sm font-medium leading-none">{w.asset}</div>
                       {w.locked > 0 && (
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          {money(w.locked)} locked
-                        </div>
+                        <div className="mt-1 text-[11px] text-muted-foreground sm:hidden">Locked {money(w.locked)}</div>
                       )}
                     </div>
                   </div>
-                  <div className="whitespace-nowrap text-right text-sm font-medium tabular-nums">
-                    <span>{money(w.free)} <span className="font-normal text-muted-foreground">available</span></span>
+                  <div className="hidden text-right text-sm tabular-nums text-muted-foreground sm:block">
+                    {w.locked > 0 ? money(w.locked) : "—"}
+                  </div>
+                  <div className="text-right text-sm font-semibold tabular-nums">
+                    {money(w.free)}
                   </div>
                 </li>
               ))}
-            </ul>
+              </ul>
+            </div>
           ) : (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-xl bg-muted/40 py-10 text-center">
+            <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
               <Wallet size={18} strokeWidth={1.75} className="text-muted-foreground" aria-hidden />
               <p className="text-sm font-medium">No wallets yet</p>
               <p className="text-xs text-muted-foreground">Fund your account to open your first wallet.</p>
@@ -235,13 +262,26 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Metric({ label, value, valueClass = "", icon }: { label: string; value: string; valueClass?: string; icon?: React.ReactNode }) {
+function Metric({
+  label,
+  value,
+  valueClass = "",
+  icon,
+  note,
+}: {
+  label: string;
+  value: string;
+  valueClass?: string;
+  icon?: React.ReactNode;
+  note?: string;
+}) {
   return (
-    <div>
-      <dt className="flex items-center gap-1 text-xs text-muted-foreground">
+    <div className="min-w-0">
+      <dt className="flex min-w-0 items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
         {icon}{label}
       </dt>
-      <dd className={`mt-1 text-lg font-semibold tabular-nums leading-tight ${valueClass}`}>{value}</dd>
+      <dd className={`mt-1 whitespace-nowrap text-[clamp(0.75rem,0.9vw,0.875rem)] font-semibold tabular-nums leading-tight tracking-tight ${valueClass}`}>{value}</dd>
+      {note && <dd className={`mt-1 text-[10px] font-medium ${valueClass}`}>{note}</dd>}
     </div>
   );
 }

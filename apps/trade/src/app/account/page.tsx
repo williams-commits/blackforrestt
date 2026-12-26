@@ -178,6 +178,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     <div className="account-flat terminal-ui min-h-screen">
       <AccountBar
         current="account"
+        sticky
         depositUiEnabled={settings.deposits.uiEnabled}
         disabledPaymentMethods={["CARD", "BANK_TRANSFER", "CRYPTO"].filter(
           (method) => !settings.deposits.allowedMethods.includes(method),

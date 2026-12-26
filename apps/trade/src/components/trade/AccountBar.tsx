@@ -25,9 +25,11 @@ import type { WalletAddressEntry } from "@/server/userSettings";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
 
 interface Props {
   current?: "trade" | "spot" | "etfs" | "account";
+  sticky?: boolean;
   depositUiEnabled?: boolean;
   disabledPaymentMethods?: string[];
   walletAddresses?: WalletAddressEntry[];
@@ -36,6 +38,7 @@ interface Props {
 /** Compact workspace and account actions; market and account summaries live in the footer. */
 export function AccountBar({
   current = "trade",
+  sticky = false,
   depositUiEnabled = true,
   disabledPaymentMethods = [],
   walletAddresses = [],
@@ -53,7 +56,10 @@ export function AccountBar({
   const showAdmin = session?.user?.role === "admin";
 
   return (
-    <header className="relative z-40 flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-border-soft bg-canvas px-2 py-1 lg:px-3">
+    <header className={cn(
+      "flex min-h-12 shrink-0 items-center justify-between gap-2 bg-canvas px-2 py-1 lg:px-3",
+      sticky ? "sticky top-0 z-50" : "relative z-40",
+    )}>
       <div className="flex min-w-0 shrink-0 items-center gap-1">
         <WorkspaceMenu showAdmin={showAdmin} />
         <div className="flex items-center gap-2">

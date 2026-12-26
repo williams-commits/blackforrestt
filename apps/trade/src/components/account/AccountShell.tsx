@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, LayoutGrid } from "lucide-react";
+import { BadgeCheck, LayoutGrid, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { AccountOverview } from "./AccountOverview";
 import { PositionHistory } from "./PositionHistory";
@@ -27,9 +27,11 @@ import { IdentityTile } from "@/components/ui/Initial";
 import { AccountAssets } from "./AccountAssets";
 import type { getEtfPortfolio } from "@/server/etfInvestments";
 import type { getSpotHoldings } from "@/server/spotTrading";
+import { cn } from "@/lib/utils";
 
 type Tab = "overview" | "assets" | "positions" | "transactions" | "payments" | "reports" | "verification" | "notifications" | "messages" | "settings" | "referrals";
 const ACCOUNT_TAB_STORAGE_KEY = "blckforest:account-tab";
+const ACCOUNT_SIDEBAR_STORAGE_KEY = "blckforest:account-sidebar";
 
 interface Props {
   initialTab?: Tab;
@@ -120,9 +122,7 @@ const TABS: { key: Tab; label: string; description: string }[] = [
   { key: "settings", label: "Settings", description: "Manage your profile and account preferences." },
 ];
 
-/** Grouped account navigation — the information architecture of the portal.
- *  Rendered as the desktop sidebar and (grouped) inside the mobile section
- *  sheet from one source of truth. */
+/** Grouped account navigation — shared by the desktop sidebar and mobile sheet. */
 const NAV_GROUPS: { label: string | null; items: Tab[] }[] = [
   { label: null, items: ["overview"] },
   { label: "Trading", items: ["assets", "positions", "reports"] },
@@ -132,10 +132,9 @@ const NAV_GROUPS: { label: string | null; items: Tab[] }[] = [
   { label: "Rewards", items: ["referrals"] },
 ];
 
-/** Account portal shell: grouped navigation (sidebar on desktop, sheet on
- *  phones) over the tabbed sections. Tab selection, ?tab= deep links,
- *  localStorage restoration, Back/Forward, live badges and the realtime
- *  refresh behavior are unchanged from the previous tab-strip shell. */
+/** Account portal shell: fixed, collapsible desktop navigation and a grouped
+ *  mobile sheet over the tabbed sections. Tab deep links, history, live badges
+ *  and realtime refresh behavior remain shared across both navigation modes. */
 export function AccountShell(props: Props) {
   const marginWarningPercent = props.marginWarningPercent ?? 125;
   // Badge counts start from the server render and stay LIVE: a lightweight
@@ -198,9 +197,14 @@ export function AccountShell(props: Props) {
   }, [refreshCounts, operator]);
   const [tab, setTab] = useState<Tab>("overview");
   const [navOpen, setNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const router = useRouter();
   const realtimeAccount = useForexStore((state) => state.account);
   const realtimePositions = useForexStore((state) => state.positions);
+
+  useEffect(() => {
+    setSidebarCollapsed(window.localStorage.getItem(ACCOUNT_SIDEBAR_STORAGE_KEY) === "collapsed");
+  }, []);
 
   useEffect(() => {
     // An explicit ?tab= from the URL takes precedence (e.g. the header dropdown's
@@ -231,6 +235,12 @@ export function AccountShell(props: Props) {
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
     window.history.pushState(null, "", url);
+  }
+
+  function toggleSidebar(): void {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    window.localStorage.setItem(ACCOUNT_SIDEBAR_STORAGE_KEY, next ? "collapsed" : "open");
   }
 
   useEffect(() => {
@@ -306,18 +316,19 @@ export function AccountShell(props: Props) {
 
   // Live badge per section — icons first, badges after, one map reused by the
   // desktop sidebar and the mobile sheet.
-  const badgeFor = (key: Tab): React.ReactNode => {
+  const badgeFor = (key: Tab, collapsed = false): React.ReactNode => {
+    const placement = collapsed ? "absolute -right-1 -top-1 px-1" : "ml-auto px-1.5";
     if (key === "positions" && openPositionCount > 0) {
-      return <Badge variant="secondary" className="ml-auto px-1.5 font-semibold tabular-nums">{openPositionCount}</Badge>;
+      return <Badge variant="secondary" className={cn(placement, "font-semibold tabular-nums")}>{openPositionCount}</Badge>;
     }
     if (key === "verification" && verificationNeeded) {
-      return <Badge className="ml-auto px-1.5 font-bold">!</Badge>;
+      return <Badge className={cn(placement, "font-bold")}>!</Badge>;
     }
     if (key === "notifications" && unreadNotifications > 0) {
-      return <Badge className="ml-auto px-1.5 font-bold">{unreadNotifications > 99 ? "99+" : unreadNotifications}</Badge>;
+      return <Badge className={cn(placement, "font-bold")}>{unreadNotifications > 99 ? "99+" : unreadNotifications}</Badge>;
     }
     if (key === "messages" && unreadMessages > 0) {
-      return <Badge className="ml-auto px-1.5 font-bold">{unreadMessages > 99 ? "99+" : unreadMessages}</Badge>;
+      return <Badge className={cn(placement, "font-bold")}>{unreadMessages > 99 ? "99+" : unreadMessages}</Badge>;
     }
     return null;
   };
@@ -334,11 +345,11 @@ export function AccountShell(props: Props) {
     document.title = label ? `${label} — Account — ${brand.name}` : `Account — ${brand.name}`;
   }, [tab, brand.name]);
 
-  const navSection = (onSelect: (key: Tab) => void) => (
-    <nav aria-label="Account sections">
+  const navSection = (onSelect: (key: Tab) => void, collapsed = false, id?: string) => (
+    <nav id={id} aria-label="Account sections">
       {NAV_GROUPS.map((group) => (
-        <div key={group.label ?? "root"} className="mb-2 last:mb-0">
-          {group.label && (
+        <div key={group.label ?? "root"} className={cn("mb-2 last:mb-0", collapsed && "mb-3")}>
+          {group.label && !collapsed && (
             <div className="px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground first:pt-1">
               {group.label}
             </div>
@@ -354,13 +365,17 @@ export function AccountShell(props: Props) {
                     type="button"
                     onClick={() => onSelect(key)}
                     aria-current={active ? "true" : undefined}
-                    className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
-                      active ? "bg-brand-soft font-medium text-brand" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-                    }`}
+                    aria-label={collapsed ? item.label : undefined}
+                    title={collapsed ? item.label : undefined}
+                    className={cn(
+                      "relative flex w-full items-center rounded-md text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                      collapsed ? "mx-auto size-10 justify-center" : "gap-2.5 px-3 py-2 text-left",
+                      active ? "bg-brand-soft font-medium text-brand" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                    )}
                   >
                     {icon ? <TabIcon icon={icon} size={16} /> : null}
-                    <span className="min-w-0 truncate">{item.label}</span>
-                    {badgeFor(key)}
+                    <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"}>{item.label}</span>
+                    {badgeFor(key, collapsed)}
                   </button>
                 </li>
               );
@@ -372,11 +387,40 @@ export function AccountShell(props: Props) {
   );
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)]">
-      {/* Desktop sidebar — grouped account navigation */}
+    <div className={cn(
+      "grid min-w-0 grid-cols-1 gap-6 transition-[grid-template-columns] duration-200 motion-reduce:transition-none",
+      sidebarCollapsed
+        ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]"
+        : "lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)]",
+    )}>
+      {/* Desktop sidebar — fixed to the viewport and collapsible to an icon rail. */}
       <aside className="hidden lg:block">
-        <div className="bevel-surface sticky top-20 rounded-xl bg-card p-2">
-          {navSection(selectTab)}
+        <div
+          className={cn(
+            "fixed left-0 top-12 h-[calc(100dvh-3rem)] transition-[width] duration-200 ease-in-out motion-reduce:transition-none",
+            sidebarCollapsed ? "w-18" : "w-55 xl:w-60",
+          )}
+        >
+          <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-none bg-card p-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size={sidebarCollapsed ? "icon-sm" : "sm"}
+              onClick={toggleSidebar}
+              aria-label={sidebarCollapsed ? "Expand account navigation" : "Collapse account navigation"}
+              aria-expanded={!sidebarCollapsed}
+              aria-controls="account-desktop-navigation"
+              title={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
+              className={cn("mb-2 shrink-0 text-muted-foreground", sidebarCollapsed ? "mx-auto" : "w-full justify-start")}
+            >
+              {sidebarCollapsed
+                ? <PanelLeftOpen data-icon="inline-start" aria-hidden />
+                : <><PanelLeftClose data-icon="inline-start" aria-hidden /> Collapse</>}
+            </Button>
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+              {navSection(selectTab, sidebarCollapsed, "account-desktop-navigation")}
+            </div>
+          </div>
         </div>
       </aside>
 
@@ -491,7 +535,7 @@ export function AccountShell(props: Props) {
             {navSection((key) => {
               setNavOpen(false);
               selectTab(key);
-            })}
+            }, false, "account-mobile-navigation")}
           </div>
         </SheetContent>
       </Sheet>

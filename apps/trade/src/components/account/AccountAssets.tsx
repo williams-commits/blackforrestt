@@ -127,7 +127,7 @@ export function AccountAssets({
             </div>
           </CardHeader>
           <CardContent className="px-4 py-4 sm:px-5">
-            <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-8">
+            <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 xl:grid-cols-4">
               <AssetMetric label="Balance" value={formatUsd(metrics.balance)} />
               <AssetMetric label="Spot value" value={formatUsd(metrics.spotMarketValueUsd)} />
               <AssetMetric label="ETF principal" value={formatUsd(etfPrincipalUsd)} />

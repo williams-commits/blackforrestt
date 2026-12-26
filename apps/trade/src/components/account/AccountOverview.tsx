@@ -13,9 +13,9 @@ import {
   ArrowRight,
   ArrowUpFromLine,
   ArrowUpRight,
-  ChartNoAxesCombined,
   Info,
   Lock,
+  TrendingUpDown,
   UserRound,
   Wallet,
 } from "lucide-react";
@@ -71,7 +71,9 @@ export function AccountOverview({ user, metrics, etfPrincipalUsd, wallets, depos
         <Card className="min-w-0 gap-0 overflow-hidden rounded-lg py-0 shadow-none">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <ChartNoAxesCombined size={15} strokeWidth={1.8} aria-hidden />
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+                <TrendingUpDown size={16} strokeWidth={1.8} aria-hidden />
+              </span>
               Portfolio
             </CardTitle>
             <div className="flex shrink-0 gap-2">
@@ -108,7 +110,7 @@ export function AccountOverview({ user, metrics, etfPrincipalUsd, wallets, depos
               <Metric label="Spot value" value={money(metrics.spotMarketValueUsd)} />
               <Metric label="ETF principal" value={money(etfPrincipalUsd)} />
               <Metric label="Free margin" value={money(metrics.free)} />
-              <Metric label="Margin used" value={money(metrics.margin)} icon={<Lock size={12} strokeWidth={1.75} aria-hidden />} />
+              <Metric label="Margin used" value={money(metrics.margin)} icon={<Lock size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-brand" />} />
               <Metric label="Credit" value={money(metrics.credit)} />
               <Metric
                 label="Margin level"
@@ -128,8 +130,10 @@ export function AccountOverview({ user, metrics, etfPrincipalUsd, wallets, depos
 
         <Card className="min-w-0 gap-0 rounded-lg py-0 shadow-none">
           <CardHeader className="border-b border-border-soft px-4 py-3 sm:px-5">
-            <CardTitle className="flex items-center gap-2 text-sm text-muted-foreground">
-              <UserRound size={15} strokeWidth={1.8} aria-hidden />
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+                <UserRound size={16} strokeWidth={1.8} aria-hidden/>
+              </span>
               Profile
             </CardTitle>
           </CardHeader>
@@ -174,7 +178,9 @@ export function AccountOverview({ user, metrics, etfPrincipalUsd, wallets, depos
       <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
         <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
-            <Wallet size={16} strokeWidth={1.8} aria-hidden />
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+                <Wallet size={16} strokeWidth={1.8} aria-hidden />
+              </span>
             <div>
               <CardTitle className="text-sm font-semibold">Wallets</CardTitle>
               <p className="mt-1 text-xs text-muted-foreground">Available cash and reserved funds</p>

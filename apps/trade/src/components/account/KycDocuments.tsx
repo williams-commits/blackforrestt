@@ -3,6 +3,7 @@
 import { useCallback, useId, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
+import { SimpleDialog as Dialog } from "@/components/ui/Dialog";
 import { toast } from "@/lib/toast";
 import {
   ADDRESS_DOCUMENT_TYPES,
@@ -14,8 +15,9 @@ import {
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert } from "@/components/ui/Alert";
 import { Label } from "@/components/ui/label";
-
-import { BookUser, Car, CreditCard, FileText, IdCard, Landmark, Mail, ScrollText, Upload, X, type LucideIcon } from "lucide-react";
+import { KycDocumentDropzone, formatKycFileSize } from "@/components/account/KycDocumentDropzone";
+import { BookUser, Car, CreditCard, FileText, IdCard, Landmark, Mail, ScrollText, ShieldCheck, Upload, X, type LucideIcon } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 /** Document-type identity — one icon per KYC document kind. */
 const DOCUMENT_ICONS: Record<string, LucideIcon> = {
@@ -31,7 +33,6 @@ const DOCUMENT_ICONS: Record<string, LucideIcon> = {
 function documentIcon(value: string): LucideIcon {
   return DOCUMENT_ICONS[value] ?? FileText;
 }
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 interface DocumentView {
   id: string;
@@ -48,12 +49,6 @@ interface DocumentView {
 
 const MAX_BYTES = Number(process.env.NEXT_PUBLIC_KYC_MAX_BYTES ?? 10_485_760);
 
-function fmtSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function statusLabel(status: string): string {
   if (status === "CLEAN") return "Verified";
   if (status === "PENDING_SCAN") return "Awaiting verification";
@@ -68,6 +63,7 @@ export function KycDocuments() {
   const fileId = useId();
   const [selectedType, setSelectedType] = useState<KycDocumentType>("PASSPORT");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busyDocId, setBusyDocId] = useState<string | null>(null);
@@ -105,7 +101,7 @@ export function KycDocuments() {
     if (!allowedMime.has(file.type) && !allowedExtension) {
       return "Only JPEG, PNG, and PDF documents are accepted.";
     }
-    if (file.size <= 0 || file.size > MAX_BYTES) return `Document must be between 1 byte and ${fmtSize(MAX_BYTES)}.`;
+    if (file.size <= 0 || file.size > MAX_BYTES) return `Document must be between 1 byte and ${formatKycFileSize(MAX_BYTES)}.`;
     return null;
   }
 
@@ -141,8 +137,7 @@ export function KycDocuments() {
       }
 
       setSelectedFile(null);
-      const input = document.getElementById(fileId) as HTMLInputElement | null;
-      if (input) input.value = "";
+      setUploadOpen(false);
       toast.success("Document verified", `${kycDocumentLabel(selectedType)} uploaded and verified.`);
       await refresh();
     } catch (cause) {
@@ -169,22 +164,75 @@ export function KycDocuments() {
     }
   }
 
+  function selectFile(file: File | null): void {
+    setSelectedFile(file);
+    setError(file ? validateFile(file) : null);
+  }
+
   return (
     <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
-      <CardHeader className="border-b border-border-soft px-4 py-3 sm:px-5">
-        <CardTitle className="flex items-center gap-2">
-          <FileText size={16} strokeWidth={1.8} aria-hidden className="text-brand" />
-          Identity and proof-of-address documents
-        </CardTitle>
-        <CardDescription>
-          Upload at least one identity document and one proof-of-address document. Files are scanned and sealed in private storage.
-        </CardDescription>
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
+        <div className="min-w-0 flex-1">
+          <CardTitle className="flex items-center gap-2">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+              <FileText size={16} strokeWidth={1.8} aria-hidden />
+            </span>
+            Identity documents
+          </CardTitle>
+          <CardDescription className="mt-1">
+            Upload clear identity documents.
+          </CardDescription>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            setError(selectedFile ? validateFile(selectedFile) : null);
+            setUploadOpen(true);
+          }}
+        >
+          <Upload data-icon="inline-start" aria-hidden />
+          Add document
+        </Button>
       </CardHeader>
-      <CardContent className="space-y-4 px-4 py-4 sm:px-5">
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-end">
+      <CardContent className="flex flex-col gap-3 px-4 py-3 sm:px-5">
+        {queryError instanceof Error && <Alert tone="err">{queryError.message}</Alert>}
+        <div className="grid gap-x-8 sm:grid-cols-2">
+          {KYC_DOCUMENT_TYPES.map((type) => {
+            const latest = latestByType.get(type.value);
+            return (
+              <article key={type.value} className="flex min-w-0 items-center justify-between gap-3 border-b border-border-soft py-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  {(() => { const Icon = documentIcon(type.value); return <Icon size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-muted-foreground" />; })()}
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{type.label}</div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {latest ? `${statusLabel(latest.status)} · ${formatKycFileSize(latest.sizeBytes)}${latest.sha256 ? ` · ${latest.sha256.slice(0, 10)}…` : ""}` : "Not uploaded"}
+                    </div>
+                  </div>
+                </div>
+                {latest?.status === "PENDING_SCAN" && (
+                  <Button type="button" size="sm" variant="outline" loading={busyDocId === latest.id} onClick={() => void cancel(latest.id)}><X data-icon="inline-start" aria-hidden /> Cancel</Button>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </CardContent>
+      <Dialog
+        open={uploadOpen}
+        onClose={() => {
+          if (!loading) setUploadOpen(false);
+        }}
+        icon={<Upload size={15} strokeWidth={1.8} aria-hidden />}
+        title="Upload verification document"
+        description="Choose a document type, then drop a file or browse your device."
+        className="sm:max-w-xl"
+      >
+        <div className="flex flex-col gap-4 px-4 pb-4 sm:px-5 sm:pb-5">
           <div className="min-w-0">
             <Label htmlFor={selectId} className="text-xs font-medium text-muted-foreground">Document type</Label>
-            <Select value={selectedType} onValueChange={(value) => setSelectedType(value as KycDocumentType)}>
+            <Select value={selectedType} onValueChange={(value) => setSelectedType(value as KycDocumentType)} disabled={loading}>
               <SelectTrigger id={selectId} className="h-10 w-full" startIcon={<FileText size={13} strokeWidth={2} aria-hidden />}>
                 <SelectValue />
               </SelectTrigger>
@@ -206,45 +254,29 @@ export function KycDocuments() {
               </SelectContent>
             </Select>
           </div>
-          <div className="min-w-0">
-            <Label htmlFor={fileId} className="text-xs font-medium text-muted-foreground">File</Label>
-            <input
-              id={fileId}
-              type="file"
-              accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-              onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
-              className="block h-10 w-full min-w-0 max-w-full text-xs transition-colors file:mr-2 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1.5 file:text-xs file:text-muted-foreground"
-            />
+          <KycDocumentDropzone
+            id={fileId}
+            file={selectedFile}
+            maxBytes={MAX_BYTES}
+            disabled={loading}
+            onFileChange={selectFile}
+          />
+          {error && <Alert tone="err">{error}</Alert>}
+          <p className="flex items-start gap-2 border-t border-border-soft pt-3 text-xs leading-relaxed text-muted-foreground">
+            <ShieldCheck size={14} strokeWidth={1.8} aria-hidden className="mt-0.5 shrink-0 text-brand" />
+            Your document is scanned for malware before verification and stored privately.
+          </p>
+          <div className="flex flex-col-reverse gap-2 border-t border-border-soft pt-4 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" disabled={loading} onClick={() => setUploadOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" loading={loading} loadingLabel="Uploading" onClick={() => void upload()}>
+              <Upload data-icon="inline-start" aria-hidden />
+              Upload and verify
+            </Button>
           </div>
-          <Button type="button" variant="default" loading={loading} loadingLabel="Uploading" onClick={() => void upload()} className="w-full sm:w-auto">
-            <Upload size={13} strokeWidth={2} aria-hidden /> Upload and verify
-          </Button>
         </div>
-
-        {(error ?? (queryError instanceof Error ? queryError.message : null)) && <Alert tone="err">{error ?? (queryError instanceof Error ? queryError.message : null)}</Alert>}
-
-        <div className="grid gap-x-8 sm:grid-cols-2">
-          {KYC_DOCUMENT_TYPES.map((type) => {
-            const latest = latestByType.get(type.value);
-            return (
-              <article key={type.value} className="flex min-w-0 items-center justify-between gap-3 border-b border-border-soft py-3">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  {(() => { const Icon = documentIcon(type.value); return <Icon size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-muted-foreground" />; })()}
-                  <div className="min-w-0">
-                  <div className="truncate text-sm font-medium">{type.label}</div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {latest ? `${statusLabel(latest.status)} · ${fmtSize(latest.sizeBytes)}${latest.sha256 ? ` · ${latest.sha256.slice(0, 10)}…` : ""}` : "Not uploaded"}
-                  </div>
-                  </div>
-                </div>
-                {latest?.status === "PENDING_SCAN" && (
-                  <Button type="button" size="sm" variant="outline" loading={busyDocId === latest.id} onClick={() => void cancel(latest.id)}><X size={13} strokeWidth={2} aria-hidden /> Cancel</Button>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      </CardContent>
+      </Dialog>
     </Card>
   );
 }

@@ -67,6 +67,7 @@ export function VerificationTab({ kyc, checklist, onSubmitted }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const status = kyc?.status ?? "NOT_SUBMITTED";
+  const hasSubmittedSummary = (status === "PENDING" || status === "APPROVED") && kyc !== null;
   const docTypeId = useId();
 
   // "No scan issues" only counts as progress once documents actually exist —
@@ -205,7 +206,7 @@ export function VerificationTab({ kyc, checklist, onSubmitted }: Props) {
       ) : null}
 
           {status === "PENDING" && kyc && (
-            <Card className="min-w-0 gap-0 rounded-lg py-0 shadow-none">
+            <Card className={`min-w-0 gap-0 rounded-lg py-0 shadow-none ${hasSubmittedSummary ? "lg:h-full" : ""}`}>
               <CardHeader className="border-b border-border-soft px-4 py-3 sm:px-5">
                 <CardTitle className="flex items-center gap-2">
                   <FileText size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
@@ -213,31 +214,33 @@ export function VerificationTab({ kyc, checklist, onSubmitted }: Props) {
                 </CardTitle>
                 <CardDescription>Under compliance review — this is what we received.</CardDescription>
               </CardHeader>
-              <CardContent className="px-4 py-3 sm:px-5">
-                <dl className="text-sm">
-                  <SummaryRow icon={<User size={14} strokeWidth={1.75} aria-hidden />} label="Name" value={[kyc.firstName, kyc.lastName].filter(Boolean).join(" ")} />
-                  <SummaryRow icon={<IdCard size={14} strokeWidth={1.75} aria-hidden />} label="Document type" value={kyc.docType ?? "—"} />
-                  <SummaryRow icon={<Check size={14} strokeWidth={1.75} aria-hidden />} label="Submitted" value={kyc.submittedAt ? new Date(kyc.submittedAt).toLocaleString("en-US") : "—"} />
+              <CardContent className={`px-4 py-3 sm:px-5 ${hasSubmittedSummary ? "lg:flex lg:flex-1 lg:flex-col" : ""}`}>
+                <dl className={`text-sm ${hasSubmittedSummary ? "lg:flex lg:flex-1 lg:flex-col" : ""}`}>
+                  <SummaryRow className={hasSubmittedSummary ? "lg:flex-1" : ""} icon={<User size={14} strokeWidth={1.75} aria-hidden />} label="Name" value={[kyc.firstName, kyc.lastName].filter(Boolean).join(" ")} />
+                  <SummaryRow className={hasSubmittedSummary ? "lg:flex-1" : ""} icon={<IdCard size={14} strokeWidth={1.75} aria-hidden />} label="Document type" value={kyc.docType ?? "—"} />
+                  <SummaryRow className={hasSubmittedSummary ? "lg:flex-1" : ""} icon={<Check size={14} strokeWidth={1.75} aria-hidden />} label="Submitted" value={kyc.submittedAt ? new Date(kyc.submittedAt).toLocaleString("en-US") : "—"} />
                 </dl>
               </CardContent>
             </Card>
           )}
 
           {status === "APPROVED" && kyc && (
-            <Card className="min-w-0 gap-0 rounded-lg py-0 shadow-none">
+            <Card className={`min-w-0 gap-0 rounded-lg py-0 shadow-none ${hasSubmittedSummary ? "lg:h-full" : ""}`}>
               <CardHeader className="border-b border-border-soft px-4 py-3 sm:px-5">
                 <CardTitle className="flex items-center gap-2">
-                  <BadgeCheck size={16} strokeWidth={1.8} aria-hidden className="text-up" />
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+                    <BadgeCheck size={16} strokeWidth={1.8} aria-hidden className="text-up" />
+                  </span>
                   Verified identity
                 </CardTitle>
                 <CardDescription>Your compliance record on file.</CardDescription>
               </CardHeader>
-              <CardContent className="px-4 py-3 sm:px-5">
-                <dl className="text-sm">
-                  <SummaryRow icon={<User size={14} strokeWidth={1.75} aria-hidden />} label="Name" value={[kyc.firstName, kyc.lastName].filter(Boolean).join(" ")} />
-                  <SummaryRow icon={<IdCard size={14} strokeWidth={1.75} aria-hidden />} label="Document type" value={kyc.docType ?? "—"} />
-                  <SummaryRow icon={<Check size={14} strokeWidth={1.75} aria-hidden />} label="Submitted" value={kyc.submittedAt ? new Date(kyc.submittedAt).toLocaleDateString("en-US") : "—"} />
-                  <SummaryRow icon={<BadgeCheck size={14} strokeWidth={1.75} aria-hidden />} label="Approved" value={kyc.reviewedAt ? new Date(kyc.reviewedAt).toLocaleDateString("en-US") : "—"} />
+              <CardContent className={`px-4 py-3 sm:px-5 ${hasSubmittedSummary ? "lg:flex lg:flex-1 lg:flex-col" : ""}`}>
+                <dl className={`text-sm ${hasSubmittedSummary ? "lg:flex lg:flex-1 lg:flex-col" : ""}`}>
+                  <SummaryRow className={hasSubmittedSummary ? "lg:flex-1" : ""} icon={<User size={14} strokeWidth={1.75} aria-hidden />} label="Name" value={[kyc.firstName, kyc.lastName].filter(Boolean).join(" ")} />
+                  <SummaryRow className={hasSubmittedSummary ? "lg:flex-1" : ""} icon={<IdCard size={14} strokeWidth={1.75} aria-hidden />} label="Document type" value={kyc.docType ?? "—"} />
+                  <SummaryRow className={hasSubmittedSummary ? "lg:flex-1" : ""} icon={<Check size={14} strokeWidth={1.75} aria-hidden />} label="Submitted" value={kyc.submittedAt ? new Date(kyc.submittedAt).toLocaleDateString("en-US") : "—"} />
+                  <SummaryRow className={hasSubmittedSummary ? "lg:flex-1" : ""} icon={<BadgeCheck size={14} strokeWidth={1.75} aria-hidden />} label="Approved" value={kyc.reviewedAt ? new Date(kyc.reviewedAt).toLocaleDateString("en-US") : "—"} />
                 </dl>
               </CardContent>
             </Card>
@@ -246,27 +249,32 @@ export function VerificationTab({ kyc, checklist, onSubmitted }: Props) {
 
         {/* Aside — verification progress; sticky on desktop so it stays
             visible while the (long) form or summary scrolls. */}
-        <aside className="lg:sticky lg:top-20 lg:self-start">
-          <Card className="gap-0 rounded-lg py-0 shadow-none">
+        <aside className={hasSubmittedSummary ? "lg:self-stretch" : "lg:sticky lg:top-20 lg:self-start"}>
+          <Card className={`gap-0 rounded-lg py-0 shadow-none ${hasSubmittedSummary ? "lg:h-full" : ""}`}>
             <CardHeader className="border-b border-border-soft px-4 py-3 sm:px-5">
-              <div className="flex items-center justify-between gap-3">
-                <CardTitle id="verification-checklist-heading" className="flex items-center gap-2">
-                  <ClipboardCheck size={16} strokeWidth={1.8} aria-hidden className="text-brand" />
-                  Verification checklist
-                </CardTitle>
-                <span className="text-xs font-semibold tnum text-muted-foreground">{progress}% complete</span>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <CardTitle id="verification-checklist-heading" className="flex items-center gap-2">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+                      <ClipboardCheck size={16} strokeWidth={1.8} aria-hidden />
+                    </span>
+                    Verification checklist
+                  </CardTitle>
+                  <CardDescription className="mt-1">Required steps for verification.</CardDescription>
+                </div>
+                <span className="shrink-0 pt-1 text-xs font-semibold tnum text-muted-foreground">{progress}% complete</span>
               </div>
             </CardHeader>
-            <CardContent className="px-4 py-4 sm:px-5">
+            <CardContent className={`px-4 py-4 sm:px-5 ${hasSubmittedSummary ? "lg:flex lg:flex-1 lg:flex-col" : ""}`}>
               <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Verification progress">
                 <div className={`h-full rounded-full transition-all ${progress === 100 ? "bg-up" : "bg-brand"}`} style={{ width: `${progress}%` }} />
               </div>
-              <ol className="mt-3 divide-y divide-border-soft">
-                <ChecklistItem complete={status !== "NOT_SUBMITTED"} label="Identity and address details submitted" />
-                <ChecklistItem complete={checklist.cleanIdentityDocuments > 0} label={`Identity document verified (${checklist.cleanIdentityDocuments})`} />
-                <ChecklistItem complete={checklist.cleanAddressDocuments > 0} label={`Proof of address verified (${checklist.cleanAddressDocuments})`} />
-                <ChecklistItem complete={noScanIssues} label={hasDocuments ? "No document scan issues outstanding" : "Upload documents for scanning"} />
-                <ChecklistItem complete={status === "APPROVED"} label="Compliance review approved" />
+              <ol className={`mt-3 divide-y divide-border-soft ${hasSubmittedSummary ? "lg:flex lg:flex-1 lg:flex-col" : ""}`}>
+                <ChecklistItem fill={hasSubmittedSummary} complete={status !== "NOT_SUBMITTED"} label="Identity and address details submitted" />
+                <ChecklistItem fill={hasSubmittedSummary} complete={checklist.cleanIdentityDocuments > 0} label={`Identity document verified (${checklist.cleanIdentityDocuments})`} />
+                <ChecklistItem fill={hasSubmittedSummary} complete={checklist.cleanAddressDocuments > 0} label={`Proof of address verified (${checklist.cleanAddressDocuments})`} />
+                <ChecklistItem fill={hasSubmittedSummary} complete={noScanIssues} label={hasDocuments ? "No document scan issues outstanding" : "Upload documents for scanning"} />
+                <ChecklistItem fill={hasSubmittedSummary} complete={status === "APPROVED"} label="Compliance review approved" />
               </ol>
             </CardContent>
           </Card>
@@ -278,19 +286,24 @@ export function VerificationTab({ kyc, checklist, onSubmitted }: Props) {
   );
 }
 
-function SummaryRow({ label, value, icon }: { label: string; value: string; icon?: React.ReactNode }) {
+function SummaryRow({ label, value, icon, className = "" }: {
+  label: string;
+  value: string;
+  icon?: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border-soft py-2.5 last:border-0">
+    <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border-soft py-2.5 last:border-0 ${className}`}>
       <dt className="flex items-center gap-2 text-muted-foreground">{icon} {label}</dt>
       <dd className="font-medium tabular-nums">{value || "—"}</dd>
     </div>
   );
 }
 
-function ChecklistItem({ complete, label }: { complete: boolean; label: string }) {
+function ChecklistItem({ complete, label, fill = false }: { complete: boolean; label: string; fill?: boolean }) {
   return (
-    <li className="flex items-start gap-2.5 border-b border-border-soft py-2.5 last:border-0">
-      <span aria-hidden="true" className={`mt-0.5 flex size-4 shrink-0 items-center justify-center ${complete ? "text-up" : "text-muted-foreground"}`}>
+    <li className={`flex items-start gap-2.5 border-b border-border-soft py-2.5 last:border-0 ${fill ? "lg:flex-1 lg:items-center" : ""}`}>
+      <span aria-hidden="true" className={`mt-0.5 flex size-4 shrink-0 items-center justify-center ${fill ? "lg:mt-0" : ""} ${complete ? "text-up" : "text-muted-foreground"}`}>
         {complete ? <Check size={14} strokeWidth={2.5} /> : <Circle size={12} strokeWidth={2} />}
       </span>
       <span className={`min-w-0 flex-1 text-sm ${complete ? "font-medium text-foreground" : "text-muted-foreground"}`}>{label}</span>

@@ -258,7 +258,9 @@ function OperatorInbox({ threads }: { threads: { threads: ThreadRow[]; totalUnre
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <MessageCircle size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">  
+              <MessageCircle size={16} strokeWidth={1.8} aria-hidden />
+            </span>
             Recent conversations
           </CardTitle>
           <CardDescription>Newest activity first.</CardDescription>

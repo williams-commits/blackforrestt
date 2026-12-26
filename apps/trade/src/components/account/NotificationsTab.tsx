@@ -144,7 +144,9 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Bell size={16} strokeWidth={2} aria-hidden />
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">  
+            <Bell size={16} strokeWidth={1.8} aria-hidden />
+          </span>
           Notifications
         </CardTitle>
         <CardDescription>Your full notification history — available whenever you sign in.</CardDescription>

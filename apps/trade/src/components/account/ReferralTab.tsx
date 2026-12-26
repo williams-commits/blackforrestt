@@ -117,7 +117,9 @@ export function ReferralTab() {
       <Card>
         <CardHeader className="grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto]">
           <CardTitle className="flex items-center gap-2">
-            <Share2 size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">  
+              <Share2 size={16} strokeWidth={1.8} aria-hidden />
+            </span>
             Your Referral Link
           </CardTitle>
           <CardDescription>Share this link. When your referral makes their first deposit, you both earn a bonus.</CardDescription>

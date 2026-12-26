@@ -116,10 +116,14 @@ export function AccountAssets({
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
             <div className="min-w-0">
               <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                <ChartNoAxesCombined size={15} strokeWidth={1.8} aria-hidden className="text-brand" />
-                Portfolio value
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+                  <ChartNoAxesCombined size={16} strokeWidth={1.8} aria-hidden />
+                </span>
+                <div className="min-w-0">
+                  <CardTitle className="text-sm font-semibold">Portfolio value</CardTitle>
+                  <p className="mt-1 text-xs text-muted-foreground">Cash, holdings, and trading collateral</p>
+                </div>
               </CardTitle>
-              <p className="mt-1 text-xs text-muted-foreground">Cash, holdings, and trading collateral</p>
             </div>
             <div className="text-right">
               <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Account equity</p>
@@ -127,7 +131,7 @@ export function AccountAssets({
             </div>
           </CardHeader>
           <CardContent className="px-4 py-4 sm:px-5">
-            <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 xl:grid-cols-4">
+            <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-8">
               <AssetMetric label="Balance" value={formatUsd(metrics.balance)} />
               <AssetMetric label="Spot value" value={formatUsd(metrics.spotMarketValueUsd)} />
               <AssetMetric label="ETF principal" value={formatUsd(etfPrincipalUsd)} />
@@ -207,7 +211,9 @@ export function AccountAssets({
         <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
-              <Wallet size={16} strokeWidth={1.8} aria-hidden className="shrink-0 text-brand" />
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+                <Wallet size={16} strokeWidth={1.8} aria-hidden />
+              </span>
               <div className="min-w-0">
                 <CardTitle className="text-sm font-semibold">Wallets</CardTitle>
                 <p className="mt-1 text-xs text-muted-foreground">Available cash and reserved funds</p>

@@ -49,7 +49,9 @@ export function SettingsTab({ user }: { user: User }) {
       <Card>
         <CardHeader className="grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto]">
           <CardTitle className="flex items-center gap-2">
-            <User size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">  
+              <User size={16} strokeWidth={1.8} aria-hidden/>
+            </span>
             Account details
           </CardTitle>
           <CardDescription>Your identity on the platform.</CardDescription>

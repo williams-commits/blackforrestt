@@ -13,7 +13,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SimpleDialog as Dialog } from "@/components/ui/Dialog";
-import { Check, KeyRound, Lock, Pencil, ShieldCheck, User, X, Mail, StarCheck } from "lucide-react";
+import { Check, KeyRound, Lock, Pencil, ShieldCheck, User, X, StarCheck } from "lucide-react";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { Label } from "@/components/ui/label";
 
@@ -46,44 +46,46 @@ export function SettingsTab({ user }: { user: User }) {
   return (
     <div className="space-y-6">
       {/* Account details */}
-      <Card>
-        <CardHeader className="grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <CardTitle className="flex items-center gap-2">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">  
-              <User size={16} strokeWidth={1.8} aria-hidden/>
-            </span>
-            Account details
-          </CardTitle>
-          <CardDescription>Your identity on the platform.</CardDescription>
-          <div className="col-start-1 row-start-3 row-span-1 grid w-full grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:col-start-2 sm:row-start-1 sm:row-span-2 sm:flex sm:w-auto sm:justify-self-end">
+      <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
+        <CardHeader className="flex flex-col gap-3 border-b border-border-soft px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="min-w-0">
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+                <User size={16} strokeWidth={1.8} aria-hidden />
+              </span>
+              Account details
+            </CardTitle>
+            <CardDescription className="mt-1">Your identity on the platform.</CardDescription>
+          </div>
+          <div className="grid w-full grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:flex sm:w-auto">
             <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setProfileOpen(true)}>
-              <Pencil size={13} strokeWidth={2} aria-hidden /> Edit profile
+              <Pencil size={13} strokeWidth={2} data-icon="inline-start" aria-hidden /> Edit profile
             </Button>
             <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setPasswordOpen(true)}>
-              <KeyRound size={13} strokeWidth={2} aria-hidden /> Change password
+              <KeyRound size={13} strokeWidth={2} data-icon="inline-start" aria-hidden /> Change password
             </Button>
           </div>
         </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-center gap-4 pb-5">
+        <CardContent className="px-4 py-4 sm:px-5">
+          <div className="flex flex-wrap items-center gap-3 border-b border-border-soft pb-4">
             <UserAvatar identity={user.id} name={user.name || user.email} size="lg" />
-            <div className="min-w-0">
-              <div className="text-base font-semibold">{user.name}</div>
-              <div className="text-sm text-muted-foreground">{user.email}</div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate text-sm font-semibold sm:text-base">{user.name || "Trader"}</p>
+                {user.verified ? (
+                  <Badge variant="secondary" className="bg-(--term-success-bg) text-(--term-success-fg)">
+                    <ShieldCheck size={11} strokeWidth={2} data-icon="inline-start" aria-hidden /> Verified
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary" className="bg-(--term-danger-bg) text-(--term-danger-fg)">Unverified</Badge>
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-sm text-muted-foreground">{user.email}</p>
             </div>
-            {user.verified ? (
-              <Badge variant="secondary" className="bg-(--term-success-bg) text-(--term-success-fg)">
-                <ShieldCheck size={11} strokeWidth={2} aria-hidden /> Verified
-              </Badge>
-            ) : (
-              <Badge variant="secondary" className="bg-(--term-danger-bg) text-(--term-danger-fg)">Unverified</Badge>
-            )}
           </div>
-          <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
-            <DetailRow label="Display name" value={user.name} icon={<User size={14} strokeWidth={1.75} aria-hidden />} />
-            <DetailRow label="Email" value={user.email} icon={<Mail size={14} strokeWidth={1.75} aria-hidden />} />
-            <DetailRow label="Account number" value={<span className="font-mono">{user.accountNo}</span>} icon={<ShieldCheck size={14} strokeWidth={1.75} aria-hidden />}/>
-            <DetailRow label="Member since" value={fmtDate(user.createdAt)} icon={<StarCheck size={14} strokeWidth={1.75} aria-hidden />}/>
+          <dl className="mt-4 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+            <DetailRow label="Account number" value={<span className="font-mono">{user.accountNo}</span>} icon={<ShieldCheck size={14} strokeWidth={1.75} aria-hidden />} />
+            <DetailRow label="Member since" value={fmtDate(user.createdAt)} icon={<StarCheck size={14} strokeWidth={1.75} aria-hidden />} />
           </dl>
         </CardContent>
       </Card>
@@ -98,9 +100,9 @@ export function SettingsTab({ user }: { user: User }) {
 
 function DetailRow({ label, value, icon }: { label: string; value: React.ReactNode; icon?: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg px-3 py-2 transition-colors bg-muted/30 hover:bg-muted/60">
-      <dt className="flex items-center gap-2 text-sm text-muted-foreground">{icon} {label}</dt>
-      <dd className="min-w-0 truncate text-sm font-medium">{value}</dd>
+    <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/30 px-3 py-2.5">
+      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{icon} {label}</dt>
+      <dd className="min-w-0 truncate text-sm font-semibold">{value}</dd>
     </div>
   );
 }

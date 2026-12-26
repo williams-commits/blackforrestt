@@ -39,6 +39,7 @@ interface Props {
     free: number;
     floatingPl: number;
   };
+  etfPrincipalUsd: number;
   wallets: { asset: string; free: number; locked: number }[];
   depositUiEnabled?: boolean;
   disabledPaymentMethods?: string[];
@@ -48,7 +49,7 @@ interface Props {
 
 /** Account overview in native shadcn structure — equity hero Card, identity
  *  Card, wallet Card. All values come from the live account metrics. */
-export function AccountOverview({ user, metrics, wallets, depositUiEnabled = true, disabledPaymentMethods = [], walletAddresses = [], kyc, onOpenVerification, marginWarningPercent = 125, }: Props) {
+export function AccountOverview({ user, metrics, etfPrincipalUsd, wallets, depositUiEnabled = true, disabledPaymentMethods = [], walletAddresses = [], kyc, onOpenVerification, marginWarningPercent = 125, }: Props) {
   const router = useRouter();
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletMode, setWalletMode] = useState<"deposit" | "withdraw">("deposit");
@@ -70,7 +71,7 @@ export function AccountOverview({ user, metrics, wallets, depositUiEnabled = tru
         <Card className="min-w-0 gap-0 overflow-hidden rounded-lg py-0 shadow-none">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-              <ChartNoAxesCombined size={15} strokeWidth={1.8} aria-hidden className="text-brand" />
+              <ChartNoAxesCombined size={15} strokeWidth={1.8} aria-hidden />
               Portfolio
             </CardTitle>
             <div className="flex shrink-0 gap-2">
@@ -105,6 +106,7 @@ export function AccountOverview({ user, metrics, wallets, depositUiEnabled = tru
             <dl className="mt-4 grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 border-t border-border-soft pt-4 sm:grid-cols-3 xl:grid-cols-4">
               <Metric label="Balance" value={money(metrics.balance)} />
               <Metric label="Spot value" value={money(metrics.spotMarketValueUsd)} />
+              <Metric label="ETF principal" value={money(etfPrincipalUsd)} />
               <Metric label="Free margin" value={money(metrics.free)} />
               <Metric label="Margin used" value={money(metrics.margin)} icon={<Lock size={12} strokeWidth={1.75} aria-hidden />} />
               <Metric label="Credit" value={money(metrics.credit)} />
@@ -172,7 +174,7 @@ export function AccountOverview({ user, metrics, wallets, depositUiEnabled = tru
       <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
         <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
-            <Wallet size={16} strokeWidth={1.8} aria-hidden className="shrink-0 text-brand" />
+            <Wallet size={16} strokeWidth={1.8} aria-hidden />
             <div>
               <CardTitle className="text-sm font-semibold">Wallets</CardTitle>
               <p className="mt-1 text-xs text-muted-foreground">Available cash and reserved funds</p>

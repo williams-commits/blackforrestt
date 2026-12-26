@@ -51,6 +51,7 @@ interface Props {
     free: number;
     floatingPl: number;
   };
+  etfPrincipalUsd: number;
   wallets: { asset: string; free: number; locked: number }[];
   etfEnrollments: Awaited<ReturnType<typeof getEtfPortfolio>>["enrollments"];
   spotHoldings: Awaited<ReturnType<typeof getSpotHoldings>>;
@@ -422,6 +423,7 @@ export function AccountShell(props: Props) {
           <AccountOverview
             user={{ ...props.user, createdAt: new Date(props.user.createdAt) }}
             metrics={metrics}
+            etfPrincipalUsd={props.etfPrincipalUsd}
             wallets={props.wallets}
             depositUiEnabled={props.depositUiEnabled}
             disabledPaymentMethods={props.disabledPaymentMethods}

@@ -129,6 +129,10 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     prisma.kycDocument.count({ where: { userId, deletedAt: null, status: { in: ["BLOCKED", "QUARANTINED"] } } }),
   ]);
 
+  const etfPrincipalUsd = etfPortfolio.enrollments
+    .filter((enrollment) => enrollment.status === "OPEN")
+    .reduce((total, enrollment) => total + Number(enrollment.principalUsd), 0);
+
   // Instrument metadata for digit formatting.
   const symbols = Array.from(new Set([...openPositions, ...closedPositions].map((p) => p.symbol)));
   const instruments = await prisma.instrument.findMany({ where: { symbol: { in: symbols } } });
@@ -206,6 +210,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             free: Number(metrics?.free ?? 0),
             floatingPl: Number(metrics?.floatingPl ?? 0),
           }}
+          etfPrincipalUsd={etfPrincipalUsd}
           wallets={wallets.map((w) => ({ asset: w.asset, free: Number(w.free), locked: Number(w.locked) }))}
           etfEnrollments={etfPortfolio.enrollments}
           spotHoldings={spotHoldings}

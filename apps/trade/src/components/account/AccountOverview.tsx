@@ -102,7 +102,7 @@ export function AccountOverview({ user, metrics, wallets, depositUiEnabled = tru
                 </p>
               </div>
             </div>
-            <dl className="mt-4 grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 border-t border-border-soft pt-4 sm:grid-cols-3 2xl:grid-cols-6">
+            <dl className="mt-4 grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 border-t border-border-soft pt-4 sm:grid-cols-3 xl:grid-cols-4">
               <Metric label="Balance" value={money(metrics.balance)} />
               <Metric label="Spot value" value={money(metrics.spotMarketValueUsd)} />
               <Metric label="Free margin" value={money(metrics.free)} />

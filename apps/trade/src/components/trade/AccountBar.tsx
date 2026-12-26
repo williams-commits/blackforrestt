@@ -57,7 +57,7 @@ export function AccountBar({
 
   return (
     <header className={cn(
-      "flex min-h-12 shrink-0 items-center justify-between gap-2 bg-canvas px-2 py-1 lg:px-3",
+      "flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-border-soft bg-canvas px-2 py-1 lg:px-3",
       sticky ? "sticky top-0 z-50" : "relative z-40",
     )}>
       <div className="flex min-w-0 shrink-0 items-center gap-1">

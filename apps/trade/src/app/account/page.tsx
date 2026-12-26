@@ -186,7 +186,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         walletAddresses={settings.deposits.walletAddresses}
       />
 
-      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-360 px-4 py-8 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:px-6 sm:py-8 md:pb-6 lg:px-8">
+      <main id="main-content" tabIndex={-1} className="w-full min-w-0">
         <AccountShell
           unreadNotifications={unreadNotifications}
           operator={isOperator}

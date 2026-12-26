@@ -1,11 +1,10 @@
 "use client";
 
-import { BriefcaseBusiness, CandlestickChart, ChartNoAxesCombined, Coins, LockKeyhole, Wallet } from "lucide-react";
+import { BriefcaseBusiness, CandlestickChart, ChartNoAxesCombined, ChevronDown, Coins, LockKeyhole, Wallet } from "lucide-react";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RecordList, RecordStatusChip, type RecordDetailMeta } from "@/components/ui/RecordList";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "@/components/ui/Tabs";
-import { Separator } from "@/components/ui/separator";
 import type { getEtfPortfolio } from "@/server/etfInvestments";
 import type { getSpotHoldings } from "@/server/spotTrading";
 import type { InstrumentView } from "@/lib/types";
@@ -68,12 +67,21 @@ function BalanceItem({ label, value, description, valueClass = "" }: {
   valueClass?: string;
 }) {
   return (
-    <div className="min-w-52 flex-1 rounded-lg bg-muted/30 px-3 py-2.5">
-      <div className="flex items-center justify-between gap-3">
+    <div className="min-w-0 border-b border-border-soft py-3 last:border-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <dt className="text-sm font-medium">{label}</dt>
-        <dd className={`shrink-0 text-sm font-semibold tabular-nums ${valueClass}`}>{value}</dd>
+        <dd className={`text-sm font-semibold tabular-nums ${valueClass}`}>{value}</dd>
       </div>
       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p>
+    </div>
+  );
+}
+
+function AssetMetric({ label, value, valueClass = "" }: { label: string; value: string; valueClass?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+      <dd className={`mt-1 whitespace-nowrap text-[clamp(0.75rem,0.9vw,0.875rem)] font-semibold tabular-nums tracking-tight ${valueClass}`}>{value}</dd>
     </div>
   );
 }
@@ -91,126 +99,165 @@ export function AccountAssets({
   const openEtfEnrollments = etfEnrollments.filter((enrollment) => enrollment.status === "OPEN");
   const marginLevel = metrics.marginLevel;
   const etfPrincipalUsd = openEtfEnrollments.reduce((sum, enrollment) => sum + Number(enrollment.principalUsd), 0);
+  const walletTotal = wallets.reduce((total, wallet) => total + wallet.free + wallet.locked, 0);
+  const marginLevelTone = marginLevel == null ? "" : marginLevel < 100 ? "text-down" : marginLevel < marginWarningPercent ? "text-brand" : "text-up";
 
   return (
-    <TabsRoot defaultValue="wallet" className="w-full">
-      <TabsList aria-label="Asset categories" className="w-full justify-start overflow-x-auto">
-        <TabsTrigger value="wallet"><Wallet data-icon="inline-start" />Wallet</TabsTrigger>
-        <TabsTrigger value="positions"><CandlestickChart data-icon="inline-start" />Position</TabsTrigger>
-        <TabsTrigger value="etfs"><BriefcaseBusiness data-icon="inline-start" />ETF Holding</TabsTrigger>
-        <TabsTrigger value="spot"><Coins data-icon="inline-start" />Spot Holding</TabsTrigger>
+    <TabsRoot defaultValue="wallet" className="w-full gap-4">
+      <TabsList variant="line" aria-label="Asset categories" className="w-full justify-start overflow-x-auto border-b border-border-soft p-0">
+        <TabsTrigger value="wallet" className="h-10 flex-none rounded-none px-3 text-xs sm:text-sm"><Wallet data-icon="inline-start" />Wallet</TabsTrigger>
+        <TabsTrigger value="positions" className="h-10 flex-none rounded-none px-3 text-xs sm:text-sm"><CandlestickChart data-icon="inline-start" />Positions</TabsTrigger>
+        <TabsTrigger value="etfs" className="h-10 flex-none rounded-none px-3 text-xs sm:text-sm"><BriefcaseBusiness data-icon="inline-start" />ETFs</TabsTrigger>
+        <TabsTrigger value="spot" className="h-10 flex-none rounded-none px-3 text-xs sm:text-sm"><Coins data-icon="inline-start" />Spot</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="wallet" className="flex flex-col gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Wallet size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
-              Wallets
-            </CardTitle>
-            <CardDescription>
-              Available and reserved wallet funds. The account balance total also includes principal invested in open ETFs.
-            </CardDescription>
-            <CardAction className="text-sm font-semibold tabular-nums">
-              {formatUsd(metrics.balance)} <span className="font-normal text-muted-foreground">account balance</span>
-            </CardAction>
+      <TabsContent value="wallet" className="flex min-w-0 flex-col gap-4">
+        <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
+            <div className="min-w-0">
+              <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+                <ChartNoAxesCombined size={15} strokeWidth={1.8} aria-hidden className="text-brand" />
+                Portfolio value
+              </CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">Cash, holdings, and trading collateral</p>
+            </div>
+            <div className="text-right">
+              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Account equity</p>
+              <p className="mt-0.5 text-lg font-semibold tabular-nums">{formatUsd(metrics.equity)}</p>
+            </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-4 py-4 sm:px-5">
+            <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-8">
+              <AssetMetric label="Balance" value={formatUsd(metrics.balance)} />
+              <AssetMetric label="Spot value" value={formatUsd(metrics.spotMarketValueUsd)} />
+              <AssetMetric label="ETF principal" value={formatUsd(etfPrincipalUsd)} />
+              <AssetMetric label="Free margin" value={formatUsd(metrics.free)} />
+              <AssetMetric label="Margin used" value={formatUsd(metrics.margin)} />
+              <AssetMetric label="Credit" value={formatUsd(metrics.credit)} />
+              <AssetMetric label="Margin level" value={formatPercent(marginLevel)} valueClass={marginLevelTone} />
+              <AssetMetric label="Floating P/L" value={formatUsd(metrics.floatingPl)} valueClass={metrics.floatingPl >= 0 ? "text-up" : "text-down"} />
+            </dl>
+            {marginLevel != null && marginLevel < marginWarningPercent && (
+              <p className={`mt-4 flex items-start gap-1.5 border-t border-border-soft pt-3 text-xs ${marginLevel < 100 ? "text-down" : "text-brand"}`} role="status">
+                <LockKeyhole size={13} strokeWidth={1.8} aria-hidden className="mt-0.5 shrink-0" />
+                {marginLevel < 100 ? "Margin call territory — reduce exposure or deposit funds." : "Approaching margin thresholds — monitor open positions."}
+              </p>
+            )}
+            <details className="group mt-4 border-t border-border-soft pt-3">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-1 text-sm font-medium">
+                <span>Balance calculations</span>
+                <ChevronDown size={15} aria-hidden className="text-muted-foreground transition-transform group-open:rotate-180" />
+              </summary>
+              <dl className="mt-2 grid min-w-0 gap-x-6 sm:grid-cols-2">
+                <BalanceItem
+                  label="Equity"
+                  value={formatUsd(metrics.equity)}
+                  description="Account value after including wallet cash, open ETF principal, spot holdings, and floating CFD P/L."
+                />
+                <BalanceItem
+                  label="Balance"
+                  value={formatUsd(metrics.balance)}
+                  description="Total USD across available cash, reserved funds, and principal in open ETF enrollments. Spot market value is included separately in equity."
+                />
+                <BalanceItem
+                  label="Spot holdings"
+                  value={formatUsd(metrics.spotMarketValueUsd)}
+                  description="Current USD market value of spot assets. This contributes to equity but is not available cash or free margin."
+                />
+                <BalanceItem
+                  label="ETF principal"
+                  value={formatUsd(etfPrincipalUsd)}
+                  description="Principal in open ETF enrollments; already included in Balance and Equity, but separately tracked until returned at close. Credited profit is added to balance."
+                />
+                <BalanceItem
+                  label="Free margin"
+                  value={formatUsd(metrics.free)}
+                  description="Margin available to open new positions."
+                />
+                <BalanceItem
+                  label="Margin"
+                  value={formatUsd(metrics.margin)}
+                  description="Collateral currently held against open positions."
+                />
+                <BalanceItem
+                  label="Credit"
+                  value={formatUsd(metrics.credit)}
+                  description="Outstanding repayable advance. Already included in balance; shown separately for repayment tracking."
+                />
+                <BalanceItem
+                  label="Margin level"
+                  value={formatPercent(marginLevel)}
+                  description={`Margin level = equity ÷ margin. Below ${marginWarningPercent}% is a warning; below 100% risks a margin call.`}
+                />
+                <BalanceItem
+                  label="Floating P/L"
+                  value={formatUsd(metrics.floatingPl)}
+                  description="Unrealized profit or loss from open CFD and STRIKE positions; it changes with market prices."
+                  valueClass={metrics.floatingPl >= 0 ? "text-up" : "text-down"}
+                />
+              </dl>
+            </details>
+            <p className="mt-3 flex items-start gap-2 border-t border-border-soft pt-3 text-xs leading-relaxed text-muted-foreground">
+              <LockKeyhole size={13} strokeWidth={1.8} aria-hidden className="mt-0.5 shrink-0" />
+              Spot values use the latest available market data. Position P/L and margin move with live prices; ETF profit is shown after it is credited.
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border-soft px-4 py-3 sm:px-5">
+            <div className="flex min-w-0 items-center gap-3">
+              <Wallet size={16} strokeWidth={1.8} aria-hidden className="shrink-0 text-brand" />
+              <div className="min-w-0">
+                <CardTitle className="text-sm font-semibold">Wallets</CardTitle>
+                <p className="mt-1 text-xs text-muted-foreground">Available cash and reserved funds</p>
+              </div>
+            </div>
+            <div className="text-right">
+              <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Wallet total</p>
+              <p className="mt-0.5 text-sm font-semibold tabular-nums">{formatUsd(walletTotal)}</p>
+            </div>
+          </CardHeader>
+          <CardContent className="px-4 py-2 sm:px-5">
             {wallets.length > 0 ? (
-              <ul className="flex flex-col gap-1">
+              <>
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-border-soft py-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground sm:grid-cols-[minmax(0,1fr)_minmax(7rem,0.7fr)_minmax(9rem,1fr)]">
+                  <span>Asset</span>
+                  <span className="hidden text-right sm:block">Locked</span>
+                  <span className="text-right">Available</span>
+                </div>
+                <ul className="divide-y divide-border-soft">
                 {wallets.map((wallet) => (
-                  <li key={wallet.asset} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted/30 px-3 py-3">
-                    <div className="flex min-w-0 items-center gap-3">
+                  <li key={wallet.asset} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(7rem,0.7fr)_minmax(9rem,1fr)]">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <InstrumentIcon symbol={wallet.asset} size={24} />
-                      <div className="min-w-0">
+                      <div className="min-w-0 leading-tight">
                         <div className="truncate text-sm font-medium">{wallet.asset}</div>
                         {wallet.locked > 0 && (
-                          <div className="text-xs text-muted-foreground">
-                            {formatUsd(wallet.locked)} locked
-                          </div>
+                          <div className="mt-1 text-[11px] text-muted-foreground sm:hidden">Locked {formatUsd(wallet.locked)}</div>
                         )}
                       </div>
                     </div>
-                    <div className="text-right">
-                      <div className="text-sm font-semibold tabular-nums">{formatUsd(wallet.free)}</div>
-                      <div className="text-xs text-muted-foreground">available</div>
+                    <div className="hidden text-right text-sm tabular-nums text-muted-foreground sm:block">
+                      {wallet.locked > 0 ? formatUsd(wallet.locked) : "—"}
+                    </div>
+                    <div className="text-right text-sm font-semibold tabular-nums">
+                      {formatUsd(wallet.free)}
                     </div>
                   </li>
                 ))}
-              </ul>
+                </ul>
+              </>
             ) : (
-              <p className="rounded-lg bg-muted/30 px-3 py-6 text-center text-sm text-muted-foreground">No wallets yet.</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">No wallets yet.</p>
             )}
-
-            <Separator className="my-4" />
-
-            <div className="flex items-center gap-2">
-              <ChartNoAxesCombined size={15} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
-              <div>
-                <h3 className="text-sm font-semibold">Balance breakdown</h3>
-                <p className="text-xs text-muted-foreground">How your available balance, equity, and margin are calculated.</p>
-              </div>
-            </div>
-            <dl className="mt-3 grid gap-2">
-              <BalanceItem
-                label="Equity"
-                value={formatUsd(metrics.equity)}
-                description="Account value after including wallet cash, open ETF principal, spot holdings, and floating CFD P/L."
-              />
-              <BalanceItem
-                label="Balance"
-                value={formatUsd(metrics.balance)}
-                description="Total USD across available cash, reserved funds, and principal in open ETF enrollments. Spot market value is included separately in equity."
-              />
-              <BalanceItem
-                label="Spot holdings"
-                value={formatUsd(metrics.spotMarketValueUsd)}
-                description="Current USD market value of spot assets. This contributes to equity but is not available cash or free margin."
-              />
-              <BalanceItem
-                label="ETF principal"
-                value={formatUsd(etfPrincipalUsd)}
-                description="Principal in open ETF enrollments; already included in Balance and Equity, but separately tracked until returned at close. Credited profit is added to balance."
-              />
-              <BalanceItem
-                label="Free margin"
-                value={formatUsd(metrics.free)}
-                description="Margin available to open new positions."
-              />
-              <BalanceItem
-                label="Margin"
-                value={formatUsd(metrics.margin)}
-                description="Collateral currently held against open positions."
-              />
-              <BalanceItem
-                label="Credit"
-                value={formatUsd(metrics.credit)}
-                description="Outstanding repayable advance. Already included in balance; shown separately for repayment tracking."
-              />
-              <BalanceItem
-                label="Margin level"
-                value={formatPercent(marginLevel)}
-                description={`Margin level = equity ÷ margin. Below ${marginWarningPercent}% is a warning; below 100% risks a margin call.`}
-              />
-              <BalanceItem
-                label="Floating P/L"
-                value={formatUsd(metrics.floatingPl)}
-                description="Unrealized profit or loss from open CFD and STRIKE positions; it changes with market prices."
-                valueClass={metrics.floatingPl >= 0 ? "text-up" : "text-down"}
-              />
-            </dl>
-
-            <Separator className="my-4" />
-            <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-              <LockKeyhole size={13} strokeWidth={1.8} aria-hidden className="mt-0.5 shrink-0" />
-              Spot market values are estimates from the latest available market data. Position floating P/L and margin change as live prices move; ETF profit is shown only after it has been credited.
-            </p>
           </CardContent>
         </Card>
       </TabsContent>
 
       <TabsContent value="positions" className="min-w-0">
         <RecordList<Position>
+          className="rounded-lg shadow-none"
           ariaLabel="Open positions"
           title="Open positions"
           count={`${openPositions.length}`}
@@ -267,6 +314,7 @@ export function AccountAssets({
 
       <TabsContent value="etfs" className="min-w-0">
         <RecordList<EtfEnrollment>
+          className="rounded-lg shadow-none"
           ariaLabel="ETF holdings"
           title="ETF holdings"
           count={`${openEtfEnrollments.length}`}
@@ -331,6 +379,7 @@ export function AccountAssets({
 
       <TabsContent value="spot" className="min-w-0">
         <RecordList<SpotHolding>
+          className="rounded-lg shadow-none"
           ariaLabel="Spot holdings"
           title="Spot holdings"
           count={`${spotHoldings.length}`}

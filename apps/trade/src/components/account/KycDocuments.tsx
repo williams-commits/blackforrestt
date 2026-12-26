@@ -170,17 +170,17 @@ export function KycDocuments() {
   }
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-none">
+      <CardHeader className="border-b border-border-soft px-4 py-3 sm:px-5">
         <CardTitle className="flex items-center gap-2">
-          <FileText size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
+          <FileText size={16} strokeWidth={1.8} aria-hidden className="text-brand" />
           Identity and proof-of-address documents
         </CardTitle>
         <CardDescription>
           Upload at least one identity document and one proof-of-address document. Files are scanned and sealed in private storage.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 px-4 py-4 sm:px-5">
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-end">
           <div className="min-w-0">
             <Label htmlFor={selectId} className="text-xs font-medium text-muted-foreground">Document type</Label>
@@ -223,11 +223,11 @@ export function KycDocuments() {
 
         {(error ?? (queryError instanceof Error ? queryError.message : null)) && <Alert tone="err">{error ?? (queryError instanceof Error ? queryError.message : null)}</Alert>}
 
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-x-8 sm:grid-cols-2">
           {KYC_DOCUMENT_TYPES.map((type) => {
             const latest = latestByType.get(type.value);
             return (
-              <article key={type.value} className="flex min-w-0 items-center justify-between gap-3 rounded-xl bg-muted/50 p-3">
+              <article key={type.value} className="flex min-w-0 items-center justify-between gap-3 border-b border-border-soft py-3">
                 <div className="flex min-w-0 items-center gap-2.5">
                   {(() => { const Icon = documentIcon(type.value); return <Icon size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-muted-foreground" />; })()}
                   <div className="min-w-0">

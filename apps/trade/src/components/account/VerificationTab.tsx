@@ -111,22 +111,22 @@ export function VerificationTab({ kyc, checklist, onSubmitted }: Props) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <StatusBanner status={status} kyc={kyc} />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         {/* Main column — the current action: submit (or re-submit) for
             unverified accounts; the submitted identity summary otherwise. */}
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-4">
           {status === "NOT_SUBMITTED" || status === "REJECTED" ? (
-        <Card>
-          <CardHeader>
+        <Card className="min-w-0 gap-0 rounded-lg py-0 shadow-none">
+          <CardHeader className="border-b border-border-soft px-4 py-3 sm:px-5">
             <CardTitle className="flex items-center gap-2">
-              <BadgeCheck size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
+              <BadgeCheck size={16} strokeWidth={1.8} aria-hidden className="text-brand" />
               {status === "REJECTED" ? "Re-submit verification" : "Verify your identity"}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-4 py-4 sm:px-5">
             <form onSubmit={submit} className="space-y-4">
               {status === "REJECTED" && kyc?.note ? (
                 <Alert tone="err">Previous submission rejected: {kyc.note}</Alert>
@@ -205,16 +205,16 @@ export function VerificationTab({ kyc, checklist, onSubmitted }: Props) {
       ) : null}
 
           {status === "PENDING" && kyc && (
-            <Card>
-              <CardHeader>
+            <Card className="min-w-0 gap-0 rounded-lg py-0 shadow-none">
+              <CardHeader className="border-b border-border-soft px-4 py-3 sm:px-5">
                 <CardTitle className="flex items-center gap-2">
                   <FileText size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
                   Submitted details
                 </CardTitle>
                 <CardDescription>Under compliance review — this is what we received.</CardDescription>
               </CardHeader>
-              <CardContent>
-                <dl className="space-y-2.5 text-sm">
+              <CardContent className="px-4 py-3 sm:px-5">
+                <dl className="text-sm">
                   <SummaryRow icon={<User size={14} strokeWidth={1.75} aria-hidden />} label="Name" value={[kyc.firstName, kyc.lastName].filter(Boolean).join(" ")} />
                   <SummaryRow icon={<IdCard size={14} strokeWidth={1.75} aria-hidden />} label="Document type" value={kyc.docType ?? "—"} />
                   <SummaryRow icon={<Check size={14} strokeWidth={1.75} aria-hidden />} label="Submitted" value={kyc.submittedAt ? new Date(kyc.submittedAt).toLocaleString("en-US") : "—"} />
@@ -224,16 +224,16 @@ export function VerificationTab({ kyc, checklist, onSubmitted }: Props) {
           )}
 
           {status === "APPROVED" && kyc && (
-            <Card>
-              <CardHeader>
+            <Card className="min-w-0 gap-0 rounded-lg py-0 shadow-none">
+              <CardHeader className="border-b border-border-soft px-4 py-3 sm:px-5">
                 <CardTitle className="flex items-center gap-2">
-                  <BadgeCheck size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
+                  <BadgeCheck size={16} strokeWidth={1.8} aria-hidden className="text-up" />
                   Verified identity
                 </CardTitle>
                 <CardDescription>Your compliance record on file.</CardDescription>
               </CardHeader>
-              <CardContent>
-                <dl className="space-y-2.5 text-sm">
+              <CardContent className="px-4 py-3 sm:px-5">
+                <dl className="text-sm">
                   <SummaryRow icon={<User size={14} strokeWidth={1.75} aria-hidden />} label="Name" value={[kyc.firstName, kyc.lastName].filter(Boolean).join(" ")} />
                   <SummaryRow icon={<IdCard size={14} strokeWidth={1.75} aria-hidden />} label="Document type" value={kyc.docType ?? "—"} />
                   <SummaryRow icon={<Check size={14} strokeWidth={1.75} aria-hidden />} label="Submitted" value={kyc.submittedAt ? new Date(kyc.submittedAt).toLocaleDateString("en-US") : "—"} />
@@ -247,21 +247,21 @@ export function VerificationTab({ kyc, checklist, onSubmitted }: Props) {
         {/* Aside — verification progress; sticky on desktop so it stays
             visible while the (long) form or summary scrolls. */}
         <aside className="lg:sticky lg:top-20 lg:self-start">
-          <Card>
-            <CardHeader className="gap-2">
+          <Card className="gap-0 rounded-lg py-0 shadow-none">
+            <CardHeader className="border-b border-border-soft px-4 py-3 sm:px-5">
               <div className="flex items-center justify-between gap-3">
                 <CardTitle id="verification-checklist-heading" className="flex items-center gap-2">
-                  <ClipboardCheck size={16} strokeWidth={1.8} aria-hidden className="text-muted-foreground" />
+                  <ClipboardCheck size={16} strokeWidth={1.8} aria-hidden className="text-brand" />
                   Verification checklist
                 </CardTitle>
                 <span className="text-xs font-semibold tnum text-muted-foreground">{progress}% complete</span>
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="px-4 py-4 sm:px-5">
               <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Verification progress">
                 <div className={`h-full rounded-full transition-all ${progress === 100 ? "bg-up" : "bg-brand"}`} style={{ width: `${progress}%` }} />
               </div>
-              <ol className="mt-4 space-y-1.5">
+              <ol className="mt-3 divide-y divide-border-soft">
                 <ChecklistItem complete={status !== "NOT_SUBMITTED"} label="Identity and address details submitted" />
                 <ChecklistItem complete={checklist.cleanIdentityDocuments > 0} label={`Identity document verified (${checklist.cleanIdentityDocuments})`} />
                 <ChecklistItem complete={checklist.cleanAddressDocuments > 0} label={`Proof of address verified (${checklist.cleanAddressDocuments})`} />
@@ -280,7 +280,7 @@ export function VerificationTab({ kyc, checklist, onSubmitted }: Props) {
 
 function SummaryRow({ label, value, icon }: { label: string; value: string; icon?: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg px-3 py-2 transition-colors bg-muted/30 hover:bg-muted/60">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border-soft py-2.5 last:border-0">
       <dt className="flex items-center gap-2 text-muted-foreground">{icon} {label}</dt>
       <dd className="font-medium tabular-nums">{value || "—"}</dd>
     </div>
@@ -289,53 +289,54 @@ function SummaryRow({ label, value, icon }: { label: string; value: string; icon
 
 function ChecklistItem({ complete, label }: { complete: boolean; label: string }) {
   return (
-    <li className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors ${complete ? "bg-(--term-success-bg)/40" : "bg-muted/40"}`}>
-      <span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full ${complete ? "bg-up/15 text-up" : "bg-muted text-muted-foreground"}`}>
-        {complete ? <Check size={13} strokeWidth={2.5} /> : <Circle size={12} strokeWidth={2} />}
+    <li className="flex items-start gap-2.5 border-b border-border-soft py-2.5 last:border-0">
+      <span aria-hidden="true" className={`mt-0.5 flex size-4 shrink-0 items-center justify-center ${complete ? "text-up" : "text-muted-foreground"}`}>
+        {complete ? <Check size={14} strokeWidth={2.5} /> : <Circle size={12} strokeWidth={2} />}
       </span>
-      <span className={`text-sm ${complete ? "font-medium text-foreground" : "text-muted-foreground"}`}>{label}</span>
-      <span className={`ml-auto text-xs font-medium ${complete ? "text-up" : "text-muted-foreground"}`}>{complete ? "Complete" : "Pending"}</span>
+      <span className={`min-w-0 flex-1 text-sm ${complete ? "font-medium text-foreground" : "text-muted-foreground"}`}>{label}</span>
+      <span className={`shrink-0 text-[10px] font-medium uppercase tracking-wide ${complete ? "text-up" : "text-muted-foreground"}`}>{complete ? "Complete" : "Pending"}</span>
       <span className="sr-only">{complete ? "Complete" : "Incomplete"}</span>
     </li>
   );
 }
 
 function StatusBanner({ status, kyc }: { status: Kyc["status"]; kyc: Kyc | null }) {
-  if (status === "APPROVED") {
-    return (
-      <Alert tone="ok">
-        <strong className="font-medium">Identity verified</strong>
-        <div className="text-xs text-muted-foreground">
-          {kyc?.reviewedAt ? `Approved ${new Date(kyc.reviewedAt).toLocaleDateString("en-US")}. ` : ""}
-          Your account is verified.
-        </div>
-      </Alert>
-    );
-  }
-  if (status === "PENDING") {
-    return (
-      <Alert tone="info" className="border-primary/30 bg-primary/10">
-        <strong className="font-medium text-primary">Verification under review</strong>
-        <div className="text-xs text-muted-foreground">
-          {kyc?.submittedAt ? `Submitted ${new Date(kyc.submittedAt).toLocaleDateString("en-US")}. ` : ""}
-          You will be notified after review.
-        </div>
-      </Alert>
-    );
-  }
-  if (status === "REJECTED") {
-    return (
-      <Alert tone="err">
-        <strong className="font-medium">Verification rejected</strong>
-        <div className="text-xs text-muted-foreground">Review the compliance note and submit corrected details.</div>
-      </Alert>
-    );
-  }
+  const content = {
+    APPROVED: {
+      title: "Identity verified",
+      description: `${kyc?.reviewedAt ? `Approved ${new Date(kyc.reviewedAt).toLocaleDateString("en-US")}. ` : ""}Your account is verified.`,
+      tone: "text-up",
+      Icon: BadgeCheck,
+    },
+    PENDING: {
+      title: "Verification under review",
+      description: `${kyc?.submittedAt ? `Submitted ${new Date(kyc.submittedAt).toLocaleDateString("en-US")}. ` : ""}You will be notified after review.`,
+      tone: "text-brand",
+      Icon: FileText,
+    },
+    REJECTED: {
+      title: "Verification rejected",
+      description: "Review the compliance note and submit corrected details.",
+      tone: "text-down",
+      Icon: ClipboardCheck,
+    },
+    NOT_SUBMITTED: {
+      title: "Not verified",
+      description: "Complete identity verification before production withdrawals.",
+      tone: "text-muted-foreground",
+      Icon: Circle,
+    },
+  }[status];
+  const Icon = content.Icon;
+
   return (
-    <Alert tone="info">
-      <strong className="font-medium">Not verified</strong>
-      <div className="text-xs text-muted-foreground">Complete identity verification before production withdrawals.</div>
-    </Alert>
+    <div role="status" className={`flex items-start gap-3 border-l-2 border-current px-3 py-2.5 ${content.tone}`}>
+      <Icon size={17} strokeWidth={1.9} aria-hidden className={`mt-0.5 shrink-0 ${content.tone}`} />
+      <div className="min-w-0">
+        <p className={`text-sm font-semibold ${content.tone}`}>{content.title}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{content.description}</p>
+      </div>
+    </div>
   );
 }
 

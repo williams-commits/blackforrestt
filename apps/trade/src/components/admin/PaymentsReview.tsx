@@ -189,10 +189,10 @@ export function PaymentsReview({
               {r.status.replaceAll("_", " ")}
             </RecordStatusChip>
           ) },
-          { key: "proof", label: "Proof", render: (r) => (
+          { key: "proof", label: "Details", render: (r) => (
             <span className="text-xs text-muted-foreground">
-              {r.type === "DEPOSIT" && r.method !== "CARD"
-                ? (r.proofs.some((proof) => proof.status === "CLEAN") ? "clean" : "missing")
+              {r.proofs.length > 0
+                ? r.proofs.map((proof) => proof.status.toLowerCase().replaceAll("_", " ")).join(", ")
                 : r.methodDetailsSummary ?? r.beneficiarySummary ?? "—"}
             </span>
           ) },
@@ -235,7 +235,7 @@ export function PaymentsReview({
           { label: "Created", value: fmtDateTime(r.createdAt) },
           ...(r.riskHoldUntil && new Date(r.riskHoldUntil) > new Date() ? [{ label: "Cooling-off until", value: fmtDateTime(r.riskHoldUntil) }] : []),
           ...(r.reviewerNote ? [{ label: "Reviewer note", value: r.reviewerNote }] : []),
-          { label: "Documents", value: `${r.proofs.length} uploaded` },
+          ...(r.proofs.length > 0 ? [{ label: "Documents", value: `${r.proofs.length} on file` }] : []),
         ]}
         renderDetailExtra={(r) => (
           <div className="space-y-3">

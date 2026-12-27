@@ -196,26 +196,6 @@ export async function putQuarantineObject(input: {
   );
 }
 
-/** Write a manual-payment proof to its private quarantine bucket. */
-export async function putPaymentProofQuarantineObject(input: {
-  key: string;
-  contentType: string;
-  bytes: Buffer;
-}): Promise<void> {
-  const s3 = getStorage();
-  await putWithBucketEnsure(() =>
-    s3.send(
-      new PutObjectCommand({
-        Bucket: paymentProofQuarantineBucket(),
-        Key: input.key,
-        ContentType: input.contentType,
-        Body: input.bytes,
-        ...sseParams(),
-      }),
-    ).then(() => undefined),
-  );
-}
-
 /** Stream an object's body as a Node Buffer (used for hashing/scan/download). */
 export async function readObjectBuffer(input: {
   key: string;
@@ -251,24 +231,6 @@ export async function copyToSealed(input: {
       Bucket: sealed,
       Key: input.key,
       CopySource: `${quarantineBucket()}/${input.key}`,
-      MetadataDirective: "COPY",
-      ...sseParams(),
-    }),
-  );
-  return { key: input.key, bucket: sealed };
-}
-
-/** Copy a verified payment proof into its sealed bucket without deleting source. */
-export async function copyPaymentProofToSealed(input: {
-  key: string;
-}): Promise<{ key: string; bucket: string }> {
-  const s3 = getStorage();
-  const sealed = paymentProofSealedBucket();
-  await s3.send(
-    new CopyObjectCommand({
-      Bucket: sealed,
-      Key: input.key,
-      CopySource: `${paymentProofQuarantineBucket()}/${input.key}`,
       MetadataDirective: "COPY",
       ...sseParams(),
     }),

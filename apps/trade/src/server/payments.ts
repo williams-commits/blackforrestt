@@ -1,7 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   type PaymentEventType,
-  type PaymentProofStatus,
   type PaymentRequestType,
   type Prisma,
 } from "@prisma/client";
@@ -15,28 +14,16 @@ import {
   reverseLedgerTransaction,
   userLedgerBalances,
 } from "./ledger";
-import {
-  deleteObject,
-  headObject,
-  copyPaymentProofToSealed,
-  paymentProofQuarantineBucket,
-  putPaymentProofQuarantineObject,
-  readObjectBuffer,
-} from "./storage";
+import { deleteObject } from "./storage";
 import {
   encryptSensitiveString,
   hashBeneficiaryDetails,
 } from "./security/crypto";
-import { getScanner, type ScanStatus } from "./security/scanner";
 import { queueUserEmail } from "./email/service";
 import { emitCrmEvent } from "./crmEvents";
 import { resolveUserSettings } from "./userSettings";
-import { PAYMENT_PROOF_MAX_BYTES } from "@/lib/paymentProofs";
 
 type Tx = Prisma.TransactionClient;
-
-/** Types a payment proof may resolve to, from magic bytes (see resolveProofMime). */
-type AllowedProofMime = "image/jpeg" | "image/png" | "application/pdf";
 
 export interface BeneficiaryDetails {
   accountName: string;
@@ -60,11 +47,6 @@ function assertExternalPaymentRequest(request: { type: PaymentRequestType }): vo
       "INTERNAL_ADJUSTMENT",
     );
   }
-}
-
-function paymentProofMaxBytes(): number {
-  const value = Number(process.env.PAYMENT_PROOF_MAX_BYTES ?? PAYMENT_PROOF_MAX_BYTES);
-  return Number.isFinite(value) && value > 0 ? Math.floor(value) : PAYMENT_PROOF_MAX_BYTES;
 }
 
 function beneficiaryCoolingOffHours(): number {
@@ -99,28 +81,6 @@ function strictDualFinanceReview(): boolean {
  *  collapsing the separate Prepare step. Default: false (two-step maker-checker). */
 export function simplePaymentApproval(): boolean {
   return (process.env.SIMPLE_PAYMENT_APPROVAL ?? "false").toLowerCase() === "true";
-}
-
-function detectMime(bytes: Buffer): AllowedProofMime | null {
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
-  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
-  if (bytes.length >= 4 && bytes.subarray(0, 4).toString("latin1") === "%PDF") return "application/pdf";
-  return null;
-}
-
-/**
- * Resolve a payment proof's type from its magic bytes — the declared MIME is
- * ignored for acceptance. Browsers derive file.type from OS registry mappings,
- * where `.jpeg` files often carry an exotic non-empty type (image/jpx,
- * vendor-specific, …) that would wrongly reject a genuine JPEG, while `.jpg`
- * maps to image/jpeg and passes. Sniffing the content removes any dependency
- * on the client's MIME reporting; finalize re-sniffs the stored object, so
- * storage tampering between receive and finalize is still blocked.
- */
-function resolveProofMime(bytes: Buffer): AllowedProofMime {
-  const detected = detectMime(bytes);
-  if (detected) return detected;
-  throw new PaymentError("Only JPEG, PNG, and PDF payment proofs are accepted.");
 }
 
 function commandFingerprint(type: PaymentEventType, payload: Record<string, string | null>): string {
@@ -332,164 +292,6 @@ export async function withdrawalRiskHold(
   return hours === 0 ? null : new Date(now.getTime() + hours * 3_600_000);
 }
 
-export async function receivePaymentProof(input: {
-  userId: string;
-  paymentRequestId: string;
-  bytes: Buffer;
-}): Promise<{ proofId: string }> {
-  if (input.bytes.length <= 0 || input.bytes.length > paymentProofMaxBytes()) {
-    throw new PaymentError(`Payment proof size must be between 1 and ${paymentProofMaxBytes()} bytes.`);
-  }
-  const declaredMime = resolveProofMime(input.bytes);
-  const request = await prisma.paymentRequest.findFirst({
-    where: { id: input.paymentRequestId, userId: input.userId, status: "PENDING" },
-    select: { id: true, type: true },
-  });
-  if (!request) throw new PaymentError("Payment request not found or no longer accepts proofs.", 404);
-
-  const proofId = randomUUID();
-  const storageKey = `payment-proof/${input.paymentRequestId}/${proofId}`;
-  await putPaymentProofQuarantineObject({
-    key: storageKey,
-    contentType: declaredMime,
-    bytes: input.bytes,
-  });
-  try {
-    await withSerializableRetry(async (tx) => {
-      await tx.paymentProof.create({
-        data: {
-          id: proofId,
-          paymentRequestId: input.paymentRequestId,
-          storageKey,
-          bucket: paymentProofQuarantineBucket(),
-          declaredMime,
-          sizeBytes: input.bytes.length,
-          sha256: "pending",
-          uploadedBy: input.userId,
-        },
-      });
-      await recordPaymentEvent(tx, {
-        paymentRequestId: input.paymentRequestId,
-        type: "PROOF_RECEIVED",
-        actorId: input.userId,
-        metadata: { declaredMime, sizeBytes: input.bytes.length },
-      });
-      await appendAuditEvent(tx, {
-        actorId: input.userId,
-        action: "PAYMENT_PROOF_RECEIVED",
-        entityType: "PaymentProof",
-        entityId: proofId,
-        metadata: { paymentRequestId: input.paymentRequestId, declaredMime, sizeBytes: input.bytes.length },
-      });
-    });
-  } catch (error) {
-    await deleteObject({ key: storageKey, bucket: paymentProofQuarantineBucket() }).catch(() => undefined);
-    throw error;
-  }
-  return { proofId };
-}
-
-export async function finalizePaymentProof(input: {
-  userId: string;
-  proofId: string;
-}): Promise<{ proofId: string; status: PaymentProofStatus; sha256: string; detectedMime: string; sizeBytes: number }> {
-  const proof = await prisma.paymentProof.findFirst({
-    where: { id: input.proofId, paymentRequest: { userId: input.userId } },
-    include: { paymentRequest: { select: { id: true, userId: true, type: true, amount: true, asset: true, method: true } } },
-  });
-  if (!proof) throw new PaymentError("Payment proof not found.", 404);
-  if (proof.status !== "PENDING_SCAN") throw new PaymentError("This payment proof has already been finalized.", 409);
-
-  let head: { sizeBytes: number };
-  try {
-    head = await headObject({ key: proof.storageKey, bucket: proof.bucket });
-  } catch {
-    throw new PaymentError("Uploaded payment proof was not found. Please upload it again.", 409);
-  }
-  if (head.sizeBytes !== proof.sizeBytes) {
-    return blockPaymentProof(proof, "UPLOADED_SIZE_MISMATCH");
-  }
-  const bytes = await readObjectBuffer({ key: proof.storageKey, bucket: proof.bucket });
-  const detectedMime = detectMime(bytes);
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  if (!detectedMime || detectedMime !== proof.declaredMime) {
-    return blockPaymentProof(proof, "MIME_MISMATCH", sha256, detectedMime);
-  }
-  const scan = await getScanner().scan({ key: proof.storageKey, sizeBytes: bytes.length, sha256, bytes });
-  if (scan.status !== "CLEAN") {
-    return blockPaymentProof(proof, scan.reason, sha256, detectedMime, scan.status);
-  }
-
-  const sealed = await copyPaymentProofToSealed({ key: proof.storageKey });
-  await withSerializableRetry(async (tx) => {
-    const updated = await tx.paymentProof.updateMany({
-      where: { id: proof.id, status: "PENDING_SCAN", bucket: proof.bucket },
-      data: { status: "CLEAN", detectedMime, sha256, finalizedAt: new Date(), bucket: sealed.bucket },
-    });
-    if (updated.count !== 1) {
-      throw new PaymentError("Payment proof state changed while finalizing. Refresh and retry.", 409);
-    }
-    await recordPaymentEvent(tx, {
-      paymentRequestId: proof.paymentRequestId,
-      type: "PROOF_FINALIZED",
-      actorId: input.userId,
-      metadata: { proofId: proof.id, detectedMime, sizeBytes: bytes.length },
-    });
-    await appendAuditEvent(tx, {
-      actorId: input.userId,
-      action: "PAYMENT_PROOF_FINALIZED",
-      entityType: "PaymentProof",
-      entityId: proof.id,
-      metadata: { paymentRequestId: proof.paymentRequestId, detectedMime, sizeBytes: bytes.length },
-    });
-    await queueUserEmail(tx, {
-      userId: input.userId,
-      template: "payment-proof-received",
-      variables: {
-        paymentType: proof.paymentRequest.type === "WITHDRAWAL" ? "Withdrawal" : "Deposit",
-        amount: proof.paymentRequest.amount.toFixed(2),
-        asset: proof.paymentRequest.asset,
-        method: proof.paymentRequest.method,
-      },
-    });
-  }, { operation: `finalize payment proof ${proof.id}` });
-  await deleteObject({ key: proof.storageKey, bucket: proof.bucket }).catch((error) => {
-    console.warn(`Unable to remove finalized payment-proof quarantine copy ${proof.id}:`, error);
-  });
-  return { proofId: proof.id, status: "CLEAN", sha256, detectedMime, sizeBytes: bytes.length };
-}
-
-async function blockPaymentProof(
-  proof: { id: string; paymentRequestId: string; storageKey: string; bucket: string; paymentRequest: { userId: string } },
-  reason: string,
-  sha256 = "",
-  detectedMime: string | null = null,
-  status: ScanStatus = "BLOCKED",
-): Promise<{ proofId: string; status: PaymentProofStatus; sha256: string; detectedMime: string; sizeBytes: number }> {
-  const terminal: PaymentProofStatus = status === "QUARANTINED" ? "QUARANTINED" : "BLOCKED";
-  await withSerializableRetry(async (tx) => {
-    await tx.paymentProof.update({
-      where: { id: proof.id },
-      data: { status: terminal, sha256: sha256 || "rejected", detectedMime, finalizedAt: new Date() },
-    });
-    await recordPaymentEvent(tx, {
-      paymentRequestId: proof.paymentRequestId,
-      type: "PROOF_BLOCKED",
-      actorId: proof.paymentRequest.userId,
-      metadata: { proofId: proof.id, reason },
-    });
-    await appendAuditEvent(tx, {
-      actorId: proof.paymentRequest.userId,
-      action: "PAYMENT_PROOF_BLOCKED",
-      entityType: "PaymentProof",
-      entityId: proof.id,
-      metadata: { paymentRequestId: proof.paymentRequestId, reason },
-    });
-  });
-  await deleteObject({ key: proof.storageKey, bucket: proof.bucket }).catch(() => undefined);
-  return { proofId: proof.id, status: terminal, sha256, detectedMime: detectedMime ?? "", sizeBytes: 0 };
-}
-
 export async function preparePayment(input: {
   paymentRequestId: string;
   actorId: string;
@@ -500,7 +302,6 @@ export async function preparePayment(input: {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payment:${input.paymentRequestId}`}))`;
     const request = await tx.paymentRequest.findUnique({
       where: { id: input.paymentRequestId },
-      include: { proofs: { where: { deletedAt: null }, select: { status: true } } },
     });
     if (!request) throw new PaymentError("Payment request not found.", 404);
     assertExternalPaymentRequest(request);
@@ -510,13 +311,6 @@ export async function preparePayment(input: {
     }
     if (request.userId === input.actorId) throw new PaymentError("A payment maker cannot prepare their own request.", 403);
     if (request.status !== "PENDING") throw new PaymentError(`Payment request is already ${request.status.toLowerCase()}.`, 409);
-    // Proof-of-payment receipts are required for bank and crypto deposits —
-    // those settle against free-form transfer references. Card deposits are
-    // verified against the card processor's transaction reference instead, so
-    // a receipt is optional supporting material for them.
-    if (request.type === "DEPOSIT" && request.method !== "CARD" && !request.proofs.some((proof) => proof.status === "CLEAN")) {
-      throw new PaymentError("A clean payment proof is required before a deposit can be prepared.", 409);
-    }
     if (request.type === "WITHDRAWAL") {
       const block = await tx.reconciliationBlock.findFirst({
         where: { userId: request.userId, scope: "WITHDRAW", releasedAt: null },

@@ -115,9 +115,7 @@ export async function POST(req: Request) {
           userId,
           type: "PAYMENT_CREATED",
           title: "Deposit request created",
-          body: parsed.data.method === "CARD"
-            ? "Your card deposit is queued for finance review against the card processor reference."
-            : "Upload and verify your payment proof so finance can review this deposit.",
+          body: "Your deposit request is queued for finance review. Track its status in Payment history.",
           metadata: { paymentRequestId: paymentRequest.id },
         },
       });
@@ -151,8 +149,6 @@ export async function POST(req: Request) {
       transaction: result.transaction.id,
       paymentRequest: result.paymentRequest?.id,
       status: result.transaction.status,
-      // Card deposits settle against the processor reference — no receipt needed.
-      proofRequired: parsed.data.method !== "CARD",
     }, { status: result.replayed ? 200 : 202 });
   });
 }

@@ -10,12 +10,11 @@ import { Badge } from "@/components/ui/badge";
 import { RecordList, RecordStatusChip } from "@/components/ui/RecordList";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { ArrowDownToLine, ArrowUpFromLine, Ban, Upload } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Ban } from "lucide-react";
 import { IdentityTile } from "@/components/ui/Initial";
 import { MethodDetailsGrid } from "@/components/payments/MethodDetailsGrid";
 import { fmtDateTime } from "@/lib/dates";
 import { fmtAmount } from "@/lib/format";
-import { PAYMENT_PROOF_MAX_BYTES, compressProofImage, isHeicFile } from "@/lib/paymentProofs";
 import type { ServerMessage } from "@/lib/ws/client";
 
 interface PaymentProofView {
@@ -102,7 +101,7 @@ function paymentTypeLabel(request: PaymentView): string {
 /** Payment history on the enterprise RecordList, with details in the side panel. */
 export function PaymentTimeline() {
   const [busy, setBusy] = useState<string | null>(null);
-  // Action failures (cancel/upload) are distinct from query failures.
+  // Cancellation failures are distinct from query failures.
   const [actionError, setActionError] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<"ALL" | "DEPOSIT" | "WITHDRAWAL">("ALL");
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
@@ -151,37 +150,6 @@ export function PaymentTimeline() {
     () => requests.filter((r) => typeFilter === "ALL" || r.type === typeFilter),
     [requests, typeFilter],
   );
-
-  async function upload(requestId: string, file: File) {
-    setBusy(requestId);
-
-    try {
-      if (await isHeicFile(file)) {
-        setActionError("iPhone HEIC photos aren’t supported. Convert the photo to JPEG or PNG (or take a screenshot of it) and try again.");
-        return;
-      }
-      // Oversized JPEG/PNG images are resized locally; PDFs must already fit.
-      const prepared = await compressProofImage(file, PAYMENT_PROOF_MAX_BYTES);
-      if (prepared.size > PAYMENT_PROOF_MAX_BYTES) {
-        setActionError("The supporting document must be 1 MB or smaller. Images are resized automatically — export a smaller PDF or a more compressed image.");
-        return;
-      }
-      const body = new FormData();
-      body.set("file", prepared);
-      const uploaded = await fetch(`/api/wallet/payments/${requestId}/proofs/upload`, { method: "POST", body });
-      const uploadData = await uploaded.json().catch(() => null) as { proofId?: string; error?: string } | null;
-      if (!uploaded.ok || !uploadData?.proofId) throw new Error(uploadData?.error ?? "Proof upload failed.");
-      const finalized = await fetch(`/api/wallet/payment-proofs/${uploadData.proofId}/finalize`, { method: "POST" });
-      const finalizeData = await finalized.json().catch(() => null) as { error?: string } | null;
-      if (!finalized.ok) throw new Error(finalizeData?.error ?? "Proof verification failed.");
-      setActionError(null);
-      await refresh();
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : "Unable to upload the proof.");
-    } finally {
-      setBusy(null);
-    }
-  }
 
   async function cancel(requestId: string) {
     setBusy(requestId);
@@ -287,7 +255,6 @@ export function PaymentTimeline() {
         request={detail}
         busy={busy === detail.id}
         onOpenChange={(open) => { if (!open) setDetailId(null); }}
-        onUpload={(file) => void upload(detail.id, file)}
         onCancel={() => setConfirmCancelId(detail.id)}
       />}
 
@@ -305,30 +272,20 @@ export function PaymentTimeline() {
   );
 }
 
-/** The slide-over detail for one payment request: status hero, settlement
- *  metadata, proofs, upload/cancel actions. */
+/** The slide-over detail for one payment request: status, settlement metadata,
+ *  legacy proof records, and cancellation. */
 function PaymentDetailSheet({
   request,
   busy,
   onOpenChange,
-  onUpload,
   onCancel,
 }: {
   request: PaymentView;
   busy: boolean;
   onOpenChange: (open: boolean) => void;
-  onUpload: (file: File) => void;
   onCancel: () => void;
 }) {
   const canCancel = request.status === "PENDING" || request.status === "AWAITING_APPROVAL";
-  const hasCleanProof = request.proofs.some((proof) => proof.status === "CLEAN");
-  // Bank and crypto deposits settle against free-form transfer references,
-  // so a scanned receipt is mandatory. Card deposits are verified via the
-  // processor reference — a receipt is optional.
-  const proofRequired = request.type === "DEPOSIT" && request.method !== "CARD" && request.method !== "MANUAL" && !hasCleanProof;
-  const canUploadSupport = request.status === "PENDING"
-    && request.method !== "MANUAL"
-    && (proofRequired || request.type === "WITHDRAWAL" || (request.type === "DEPOSIT" && request.method === "CARD"));
 
   return (
     <Sheet open onOpenChange={onOpenChange}>
@@ -369,7 +326,7 @@ function PaymentDetailSheet({
                 {request.reconciliationStatus}
               </RecordStatusChip>
             } />}
-            {request.method !== "MANUAL" && <DetailRow label="Documents" value={`${request.proofs.length} uploaded`} />}
+            {request.proofs.length > 0 && <DetailRow label="Documents" value={`${request.proofs.length} on file`} />}
             {request.reviewerNote && <DetailRow label="Finance note" value={request.reviewerNote} />}
           </dl>
 
@@ -408,24 +365,11 @@ function PaymentDetailSheet({
             </div>
           )}
 
-          {(canUploadSupport || canCancel) && (
+          {canCancel && (
             <div className="flex flex-col gap-2">
-              {canUploadSupport && (
-                <label className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-input bg-background text-xs font-medium shadow-xs transition-colors hover:bg-accent/60">
-                  <Upload size={13} strokeWidth={2} aria-hidden />
-                  <input type="file" accept="image/jpeg,image/png,application/pdf" className="sr-only" disabled={busy} onChange={(event) => {
-                    const file = event.currentTarget.files?.[0];
-                    if (file) onUpload(file);
-                    event.currentTarget.value = "";
-                  }} />
-                  {busy ? "Uploading document…" : proofRequired ? "Upload required payment proof" : "Upload supporting document"}
-                </label>
-              )}
-              {canCancel && (
-                <Button type="button" variant="outline" size="sm" className="w-full text-down" loading={busy} onClick={onCancel}>
-                  <Ban size={13} strokeWidth={2} aria-hidden /> Cancel request
-                </Button>
-              )}
+              <Button type="button" variant="outline" size="sm" className="w-full text-down" loading={busy} onClick={onCancel}>
+                <Ban size={13} strokeWidth={2} aria-hidden /> Cancel request
+              </Button>
             </div>
           )}
         </div>

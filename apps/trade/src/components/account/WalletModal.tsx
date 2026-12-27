@@ -9,11 +9,9 @@ import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { toast } from "@/lib/toast";
 import type { WalletAddressEntry } from "@/server/userSettings";
 import { WITHDRAWAL_CRYPTO_NETWORKS } from "@/lib/paymentNetworks";
-import { PAYMENT_PROOF_MAX_BYTES, compressProofImage, isHeicFile } from "@/lib/paymentProofs";
 import { WALLET_ICONS, TabIcon } from "@/components/ui/tabIcons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/Input";
-import { Label } from "@/components/ui/label";
 import { ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpFromLine, Bitcoin, Check, CheckCircle2, Copy, CreditCard, DollarSign, Globe, Hash, Landmark, Link2, Lock, QrCode as QrCodeIcon, Receipt, ShieldCheck, Tag, UserRound, Wallet, X } from "lucide-react";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Alert } from "@/components/ui/Alert";
@@ -42,20 +40,12 @@ interface ApiResponse {
   error?: string;
   code?: string;
   paymentRequest?: string;
-  proofId?: string;
   status?: string;
-}
-
-interface CreatedPayment {
-  id: string;
-  mode: WalletMode;
-  proofFile: File | null;
-  proofUploaded: boolean;
 }
 
 const EMPTY_CARD = { cardholderName: "", cardBrand: "VISA", last4: "", providerReference: "" };
 const EMPTY_BANK = { accountName: "", accountNumber: "", institution: "", country: "", routingCode: "", transferReference: "" };
-const EMPTY_CRYPTO = { asset: "USDT", network: "TRON (TRC20)", transactionHash: "", senderAddress: "", walletAddress: "", destinationTag: "" };
+const EMPTY_CRYPTO = { asset: "USDT", network: "TRON (TRC20)", transactionHash: "", senderAddress: "", walletAddress: "", memo: "" };
 
 const ALL_METHODS: PaymentMethod[] = ["BANK_TRANSFER", "CARD", "CRYPTO"];
 const AMOUNT_PRESETS = [100, 500, 1000, 5000];
@@ -112,19 +102,16 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
   const [cryptoDetails, setCryptoDetails] = useState(EMPTY_CRYPTO);
   const [walletIndex, setWalletIndex] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
-  const [proofFile, setProofFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [needsStepUp, setNeedsStepUp] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
-  const [createdPayment, setCreatedPayment] = useState<CreatedPayment | null>(null);
+  const [createdPayment, setCreatedPayment] = useState(false);
   const idempotencyKey = useRef<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const proofInputRef = useRef<HTMLInputElement>(null);
   const amountId = useId();
-  const proofId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -141,14 +128,13 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
       setCryptoDetails((v) => ({ ...v, asset: walletAddresses[0].asset, network: walletAddresses[0].network }));
     }
     setCopied(false);
-    setProofFile(null);
     setLoading(false);
     setError(null);
     setProgress(null);
     setNeedsStepUp(false);
     setCurrentPassword("");
     setMfaCode("");
-    setCreatedPayment(null);
+    setCreatedPayment(false);
     idempotencyKey.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, effectiveInitialMode]);
@@ -195,7 +181,6 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
       ? { ...EMPTY_CRYPTO, asset: firstWallet.asset, network: firstWallet.network }
       : EMPTY_CRYPTO);
     setWalletIndex(firstWallet ? 0 : null);
-    setProofFile(null);
     setCopied(false);
     setError(null);
     setProgress(null);
@@ -206,7 +191,6 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
   }
   function changeMethod(next: PaymentMethod): void {
     setMethod(next);
-    setProofFile(null);
     setError(null);
     invalidateRequestKey();
   }
@@ -223,7 +207,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
     }
     return mode === "deposit"
       ? { asset: cryptoDetails.asset, network: cryptoDetails.network.trim(), transactionHash: cryptoDetails.transactionHash.trim(), ...(selectedWallet ? { depositAddress: selectedWallet.address, ...(selectedWallet.label ? { depositWalletLabel: selectedWallet.label } : {}) } : {}), ...(cryptoDetails.senderAddress.trim() ? { senderAddress: cryptoDetails.senderAddress.trim() } : {}) }
-      : { asset: cryptoDetails.asset, network: cryptoDetails.network.trim(), walletAddress: cryptoDetails.walletAddress.trim(), ...(cryptoDetails.destinationTag.trim() ? { destinationTag: cryptoDetails.destinationTag.trim() } : {}) };
+      : { asset: cryptoDetails.asset, network: cryptoDetails.network.trim(), walletAddress: cryptoDetails.walletAddress.trim(), ...(cryptoDetails.memo.trim() ? { memo: cryptoDetails.memo.trim() } : {}) };
   }
 
   function validateAmount(): string | null {
@@ -248,50 +232,12 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
       if (mode === "deposit" && cryptoDetails.transactionHash.trim().length < 12) return "Enter the blockchain transaction hash.";
       if (mode === "withdraw" && cryptoDetails.walletAddress.trim().length < 8) return "Enter the destination wallet address.";
     }
-    // Card deposits settle against the card processor reference — a receipt is
-    // optional supporting material. Bank and crypto deposits require one.
-    if (mode === "deposit" && method !== "CARD" && !proofFile) return "Upload the payment receipt or transaction proof before submitting a deposit.";
-    if (proofFile && proofFile.size > PAYMENT_PROOF_MAX_BYTES) return "The supporting document must be 1 MB or smaller.";
     if (mode === "withdraw" && needsStepUp && (!currentPassword.trim() || !mfaCode.trim())) return "Enter your password and authenticator or recovery code to verify this withdrawal.";
     return null;
   }
 
   function clientValidate(): string | null {
     return validateAmount() ?? validateDetails();
-  }
-
-  /** Validate and shrink the picked file BEFORE submit so the size/type rules
-   *  hold at the moment of upload instead of failing after the request was
-   *  already created. Rejects iPhone HEIC photos with actionable copy and
-   *  auto-resizes oversized JPEG/PNG images. */
-  async function prepareProofFile(file: File | null, input: HTMLInputElement): Promise<void> {
-    if (!file) { setProofFile(null); return; }
-    if (await isHeicFile(file)) {
-      input.value = "";
-      setProofFile(null);
-      setError("iPhone HEIC photos aren’t supported. Convert the photo to JPEG or PNG (or take a screenshot of it) and select that instead.");
-      return;
-    }
-    setError(null);
-    try {
-      setProofFile(await compressProofImage(file, PAYMENT_PROOF_MAX_BYTES));
-    } catch (cause) {
-      setProofFile(null);
-      setError(cause instanceof Error ? `Unable to prepare this document: ${cause.message}` : "Unable to prepare this document.");
-    }
-  }
-
-  async function uploadProof(paymentRequestId: string, file: File): Promise<void> {
-    setProgress("Uploading supporting document…");
-    const body = new FormData();
-    body.set("file", file);
-    const uploaded = await fetch(`/api/wallet/payments/${paymentRequestId}/proofs/upload`, { method: "POST", body });
-    const uploadData = await readResponse(uploaded);
-    if (!uploaded.ok || !uploadData.proofId) throw new Error(uploadData.error ?? "Supporting document upload failed.");
-    setProgress("Scanning and sealing supporting document…");
-    const finalized = await fetch(`/api/wallet/payment-proofs/${uploadData.proofId}/finalize`, { method: "POST" });
-    const finalizeData = await readResponse(finalized);
-    if (!finalized.ok) throw new Error(finalizeData.error ?? "Supporting document verification failed.");
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
@@ -347,29 +293,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
       }
       if (!data.paymentRequest) throw new Error("The server did not return a payment request identifier.");
 
-      const created: CreatedPayment = {
-        id: data.paymentRequest,
-        mode,
-        proofFile,
-        proofUploaded: !proofFile,
-      };
-      setCreatedPayment(created);
-      if (proofFile) {
-        try {
-          await uploadProof(data.paymentRequest, proofFile);
-        } catch (uploadError) {
-          setError(`Your ${mode} request was created, but the document upload failed: ${uploadError instanceof Error ? uploadError.message : "Upload failed."} Retry the upload here or continue from Payment history.`);
-          setProgress(null);
-          try {
-            await Promise.resolve(onDone());
-          } catch {
-            // The payment request is already created; keep its recovery UI active.
-          }
-          return;
-        }
-        setCreatedPayment({ ...created, proofUploaded: true });
-      }
-
+      setCreatedPayment(true);
       setProgress(null);
       try {
         await Promise.resolve(onDone());
@@ -377,34 +301,13 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
         idempotencyKey.current = null;
         onClose();
       } catch {
-        setError(`Your ${mode} request was created${proofFile ? " and its proof was uploaded" : ""}, but the account view could not refresh. Check Payment history before submitting another request.`);
+        setError(`Your ${mode} request was created, but the account view could not refresh. Check Payment history before submitting another request.`);
       }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "The request could not be confirmed. Retry safely using the same operation.";
       setError(message);
       toast.error("Request failed", message);
     } finally {
-      setLoading(false);
-    }
-  }
-
-  async function retryProofUpload(): Promise<void> {
-    if (!createdPayment?.proofFile || createdPayment.proofUploaded || loading) return;
-    setLoading(true);
-    setError(null);
-    try {
-      await uploadProof(createdPayment.id, createdPayment.proofFile);
-      setCreatedPayment({ ...createdPayment, proofUploaded: true });
-      setProgress(null);
-      await Promise.resolve(onDone());
-      toast.success("Payment proof uploaded", "Your request is ready for finance review.");
-      onClose();
-    } catch (cause) {
-      setError(cause instanceof Error
-        ? `The request exists, but proof upload or refresh did not complete: ${cause.message}`
-        : "The request exists, but proof upload or refresh did not complete.");
-    } finally {
-      setProgress(null);
       setLoading(false);
     }
   }
@@ -419,7 +322,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
         isDeposit
           ? method === "CARD"
             ? "verified by finance against your card processor reference."
-            : "payment proof is required, then finance review before settlement."
+            : "reviewed by finance against your transfer reference before settlement."
           : "available funds are reserved immediately and released after review."
       }${method === "CRYPTO" ? " The requested amount is in USD; the selected asset and network identify the transfer rail." : ""}`
     : "Choose a preset or enter any amount up to $1,000,000.";
@@ -440,11 +343,12 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
         ? [
             ["Asset and network", selectedWallet ? `${selectedWallet.asset} · ${selectedWallet.network}` : `${cryptoDetails.asset} · ${cryptoDetails.network}`],
             ["Transaction hash", cryptoDetails.transactionHash.trim()],
+            ...(cryptoDetails.senderAddress.trim() ? [["Sender wallet address", cryptoDetails.senderAddress.trim()] as [string, string]] : []),
           ]
         : [
             ["Asset and network", `${cryptoDetails.asset} · ${cryptoDetails.network}`],
             ["Destination wallet", cryptoDetails.walletAddress.trim()],
-            ...(cryptoDetails.destinationTag.trim() ? [["Destination tag", cryptoDetails.destinationTag.trim()] as [string, string]] : []),
+            ...(cryptoDetails.memo.trim() ? [["Memo / destination tag", cryptoDetails.memo.trim()] as [string, string]] : []),
           ];
   const MethodIcon = method === "CARD" ? CreditCard : method === "BANK_TRANSFER" ? Landmark : Bitcoin;
   const methodStepDescription = method === "CARD"
@@ -484,27 +388,13 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold">Request created</h3>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Your {createdPayment.mode} request for {Number(amount).toLocaleString("en-US", { style: "currency", currency: "USD" })} is recorded. You can track its status in Payment history.
+                  Your {mode} request for {Number(amount).toLocaleString("en-US", { style: "currency", currency: "USD" })} is recorded. You can track its status in Payment history.
                 </p>
               </div>
             </div>
-            {createdPayment.proofFile && (
-              <div className="rounded-lg border border-border/70 p-3">
-                <p className="text-xs font-medium">{createdPayment.mode === "deposit" ? "Payment proof" : "Supporting document"}</p>
-                <p className="mt-1 break-all text-xs text-muted-foreground">{createdPayment.proofFile.name}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {createdPayment.proofUploaded ? "Uploaded and ready for review." : "Upload did not complete. Retry it to attach the proof to this request."}
-                </p>
-              </div>
-            )}
             {progress && <Alert tone="info" className="px-3 py-2 text-xs">{progress}</Alert>}
             {error && <Alert tone="err" className="px-3 py-2 text-xs">{error}</Alert>}
             <div className="flex flex-col gap-2 sm:flex-row">
-              {createdPayment.proofFile && !createdPayment.proofUploaded && (
-                <Button type="button" variant="brand" loading={loading} loadingLabel={progress ?? "Retrying upload"} onClick={() => void retryProofUpload()} className="h-10 flex-1">
-                  <Receipt data-icon="inline-start" aria-hidden /> Retry proof upload
-                </Button>
-              )}
               <Link
                 href="/account?tab=payments"
                 onClick={onClose}
@@ -782,42 +672,12 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
                   <Input required maxLength={120} value={cryptoDetails.network} onChange={(e)=>{setWalletIndex(null); setCryptoDetails((v)=>({...v,network:e.target.value}));}} placeholder="Network, e.g. TRON (TRC20)" aria-label="Blockchain network" className="h-10 min-w-0" startIcon={<Globe size={13} strokeWidth={2} aria-hidden />} />
                 </div>
               )}
-              {isDeposit ? <><Input required maxLength={256} value={cryptoDetails.transactionHash} onChange={(e)=>setCryptoDetails((v)=>({...v,transactionHash:e.target.value}))} placeholder="Transaction hash" aria-label="Transaction hash" className="h-10" startIcon={<Link2 size={13} strokeWidth={2} aria-hidden />} /><Input maxLength={256} value={cryptoDetails.senderAddress} onChange={(e)=>setCryptoDetails((v)=>({...v,senderAddress:e.target.value}))} placeholder="Sender wallet address (optional)" aria-label="Sender wallet address" className="h-10" startIcon={<Wallet size={13} strokeWidth={2} aria-hidden />} /></> : <><Input required maxLength={256} value={cryptoDetails.walletAddress} onChange={(e)=>setCryptoDetails((v)=>({...v,walletAddress:e.target.value}))} placeholder="Destination wallet address" aria-label="Destination wallet address" className="h-10" startIcon={<Wallet size={13} strokeWidth={2} aria-hidden />} /><Input maxLength={120} value={cryptoDetails.destinationTag} onChange={(e)=>setCryptoDetails((v)=>({...v,destinationTag:e.target.value}))} placeholder="Destination tag / memo (optional)" aria-label="Destination tag or memo" className="h-10" startIcon={<Tag size={13} strokeWidth={2} aria-hidden />} /></>}
+              {isDeposit ? <><Input required maxLength={256} value={cryptoDetails.transactionHash} onChange={(e)=>setCryptoDetails((v)=>({...v,transactionHash:e.target.value}))} placeholder="Transaction hash" aria-label="Transaction hash" className="h-10" startIcon={<Link2 size={13} strokeWidth={2} aria-hidden />} /><Input maxLength={256} value={cryptoDetails.senderAddress} onChange={(e)=>setCryptoDetails((v)=>({...v,senderAddress:e.target.value}))} placeholder="Sender wallet address (optional)" aria-label="Sender wallet address" className="h-10" startIcon={<Wallet size={13} strokeWidth={2} aria-hidden />} /></> : <><Input required maxLength={256} value={cryptoDetails.walletAddress} onChange={(e)=>setCryptoDetails((v)=>({...v,walletAddress:e.target.value}))} placeholder="Destination wallet address" aria-label="Destination wallet address" className="h-10" startIcon={<Wallet size={13} strokeWidth={2} aria-hidden />} /><Input maxLength={120} value={cryptoDetails.memo} onChange={(e)=>setCryptoDetails((v)=>({...v,memo:e.target.value}))} placeholder="Memo / destination tag (optional)" aria-label="Memo or destination tag" className="h-10" startIcon={<Tag size={13} strokeWidth={2} aria-hidden />} /></>}
             </>}
           </fieldset>
 
           {!isDeposit && needsStepUp && <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/10 p-3"><p className="text-xs text-muted-foreground">Confirm this withdrawal with your password and authenticator or recovery code.</p><Input type="password" required maxLength={128} value={currentPassword} onChange={(e)=>setCurrentPassword(e.target.value)} autoComplete="current-password" placeholder="Current password" aria-label="Current password" className="h-10" startIcon={<Lock size={13} strokeWidth={2} aria-hidden />} /><Input type="text" required maxLength={64} value={mfaCode} onChange={(e)=>setMfaCode(e.target.value)} autoComplete="one-time-code" placeholder="Authenticator or recovery code" aria-label="Authenticator or recovery code" className="h-10" startIcon={<ShieldCheck size={13} strokeWidth={2} aria-hidden />} /></div>}
 
-          <div>
-            <Label htmlFor={proofId} className="mb-1.5 block text-xs font-semibold text-foreground">
-              {isDeposit ? (method === "CARD" ? "Payment receipt (optional)" : "Payment proof (required)") : "Supporting document (optional)"}
-            </Label>
-            <input
-              ref={proofInputRef}
-              id={proofId}
-              type="file"
-              accept="image/jpeg,image/png,application/pdf"
-              required={isDeposit && method !== "CARD"}
-              onChange={(event)=>{const input = event.currentTarget; void prepareProofFile(input.files?.[0] ?? null, input); invalidateRequestKey();}}
-              className="block w-full cursor-pointer rounded-lg border border-border/70 bg-muted/20 p-2 text-xs text-muted-foreground transition-colors file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border-0 file:bg-primary/10 file:px-3 file:font-medium file:text-primary hover:file:bg-primary/15"
-            />
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              {isDeposit && method === "CARD"
-                ? "A receipt is optional for card deposits — finance verifies the card processor reference. JPEG, PNG, or PDF, maximum 1 MB."
-                : "JPEG, PNG, or PDF, maximum 1 MB. Images over the limit are resized automatically; PDFs must already be under 1 MB. Files are quarantined, scanned, and stored privately."}
-            </p>
-            {proofFile && (
-              <div className="mt-2 flex items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2">
-                <span className="min-w-0">
-                  <span className="block truncate text-xs font-medium">{proofFile.name}</span>
-                  <span className="text-[11px] text-muted-foreground">{(proofFile.size / 1024).toFixed(0)} KB</span>
-                </span>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove payment proof" onClick={() => { setProofFile(null); if (proofInputRef.current) proofInputRef.current.value = ""; }}>
-                  <X aria-hidden />
-                </Button>
-              </div>
-            )}
-          </div>
           </div>
 
           <aside className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-0">
@@ -847,7 +707,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
               {isDeposit
                 ? method === "CARD"
                   ? "Finance checks your processor reference before crediting the deposit."
-                  : "Attach clear payment proof. The deposit is credited only after finance review."
+                  : "Finance reviews your transfer reference before crediting the deposit."
                 : "The requested amount is reserved from available funds after submission and reviewed by finance."}
             </Alert>
             {!isDeposit && needsStepUp && (
@@ -869,7 +729,6 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
                   <ReviewRow label="Amount" value={Number(amount).toLocaleString("en-US", { style: "currency", currency: "USD" })} />
                   <ReviewRow label="Payment method" value={methodLabel(method)} />
                   {reviewDetails.map(([label, value]) => <ReviewRow key={label} label={label} value={value || "—"} breakAll={label === "Destination wallet" || label === "Transaction hash"} />)}
-                  {proofFile && <ReviewRow label="Proof" value={proofFile.name} breakAll />}
                 </dl>
               </section>
               {method === "CRYPTO" && (

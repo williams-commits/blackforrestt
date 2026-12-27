@@ -185,7 +185,7 @@ export async function POST(req: Request) {
       if (result.kind === "conflict") return NextResponse.json({ error: "Idempotency key is already in use." }, { status: 409 });
       if (result.kind === "blocked") return NextResponse.json({ error: "Withdrawals are blocked while an account discrepancy is under reconciliation review.", code: "RECONCILIATION_BLOCK" }, { status: 403 });
       if (result.kind === "insufficient") return NextResponse.json({ error: "Insufficient withdrawable balance or free margin." }, { status: 400 });
-      return NextResponse.json({ ok: true, replayed: result.replayed, transaction: result.transaction.id, paymentRequest: result.paymentRequest?.id, status: result.transaction.status, proofRequired: false }, { status: result.replayed ? 200 : 202 });
+      return NextResponse.json({ ok: true, replayed: result.replayed, transaction: result.transaction.id, paymentRequest: result.paymentRequest?.id, status: result.transaction.status }, { status: result.replayed ? 200 : 202 });
     });
   } catch (error) {
     if (error instanceof PaymentError) return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });

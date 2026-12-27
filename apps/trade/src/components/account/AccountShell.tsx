@@ -29,7 +29,6 @@ import type { getEtfPortfolio } from "@/server/etfInvestments";
 import type { getSpotHoldings } from "@/server/spotTrading";
 import { cn } from "@/lib/utils";
 import { AccountBar } from "@/components/trade/AccountBar";
-import { Logo } from "@/components/trade/Logo";
 
 type Tab = "overview" | "assets" | "positions" | "transactions" | "payments" | "reports" | "verification" | "notifications" | "messages" | "settings" | "referrals";
 const ACCOUNT_TAB_STORAGE_KEY = "blckforest:account-tab";
@@ -347,9 +346,38 @@ export function AccountShell(props: Props) {
     document.title = label ? `${label} — Account — ${brand.name}` : `Account — ${brand.name}`;
   }, [tab, brand.name]);
 
-  const navSection = (onSelect: (key: Tab) => void, collapsed = false, id?: string) => (
+  const navButton = (key: Tab, onSelect: (key: Tab) => void, collapsed = false) => {
+    const item = TABS.find((tabItem) => tabItem.key === key)!;
+    const icon = ACCOUNT_TAB_ICONS[key];
+    const active = tab === key;
+    return (
+      <button
+        type="button"
+        onClick={() => onSelect(key)}
+        aria-current={active ? "true" : undefined}
+        aria-label={collapsed ? item.label : undefined}
+        title={collapsed ? item.label : undefined}
+        className={cn(
+          "relative flex w-full items-center rounded-md text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          collapsed ? "mx-auto size-10 justify-center" : "gap-2.5 px-3 py-2 text-left",
+          active
+            ? "bg-brand-soft font-medium text-brand before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand"
+            : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+        )}
+      >
+        {icon ? <TabIcon icon={icon} size={16} /> : null}
+        <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"}>{item.label}</span>
+        {badgeFor(key, collapsed)}
+      </button>
+    );
+  };
+
+  const navSection = (onSelect: (key: Tab) => void, collapsed = false, id?: string, excludeSettings = false) => (
     <nav id={id} aria-label="Account sections">
-      {NAV_GROUPS.map((group) => (
+      {NAV_GROUPS.map((group) => {
+        const items = excludeSettings ? group.items.filter((key) => key !== "settings") : group.items;
+        if (!items.length) return null;
+        return (
         <div key={group.label ?? "root"} className={cn("mb-2 last:mb-0", collapsed && "mb-1")}>
           {group.label && !collapsed && (
             <div className="px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground first:pt-1">
@@ -357,94 +385,68 @@ export function AccountShell(props: Props) {
             </div>
           )}
           <ul>
-            {group.items.map((key) => {
-              const item = TABS.find((t) => t.key === key)!;
-              const icon = ACCOUNT_TAB_ICONS[key];
-              const active = tab === key;
-              return (
-                <li key={key}>
-                  <button
-                    type="button"
-                    onClick={() => onSelect(key)}
-                    aria-current={active ? "true" : undefined}
-                    aria-label={collapsed ? item.label : undefined}
-                    title={collapsed ? item.label : undefined}
-                    className={cn(
-                      "relative flex w-full items-center rounded-md text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                      collapsed ? "mx-auto size-10 justify-center" : "gap-2.5 px-3 py-2 text-left",
-                      active
-                        ? "bg-brand-soft font-medium text-brand before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand"
-                        : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                    )}
-                  >
-                    {icon ? <TabIcon icon={icon} size={16} /> : null}
-                    <span className={collapsed ? "sr-only" : "min-w-0 flex-1 truncate"}>{item.label}</span>
-                    {badgeFor(key, collapsed)}
-                  </button>
-                </li>
-              );
-            })}
+            {items.map((key) => <li key={key}>{navButton(key, onSelect, collapsed)}</li>)}
           </ul>
         </div>
-      ))}
+        );
+      })}
     </nav>
   );
 
   return (
+    <>
+    <AccountBar
+      current="account"
+      sticky
+      accountSidebar
+      accountSidebarToggle={
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={toggleSidebar}
+          aria-label={sidebarCollapsed ? "Expand account navigation" : "Collapse account navigation"}
+          aria-expanded={!sidebarCollapsed}
+          aria-controls="account-desktop-navigation"
+          title={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
+          className="shrink-0 text-muted-foreground"
+        >
+          {sidebarCollapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+        </Button>
+      }
+      depositUiEnabled={props.depositUiEnabled}
+      disabledPaymentMethods={props.disabledPaymentMethods}
+      walletAddresses={props.walletAddresses}
+    />
     <div className={cn(
       "grid min-w-0 grid-cols-1 transition-[grid-template-columns] duration-200 motion-reduce:transition-none lg:gap-0",
       sidebarCollapsed
         ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]"
         : "lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)]",
-      "lg:pr-8",
     )}>
-      {/* Desktop brand and account navigation share one fixed left rail. */}
+      {/* Desktop navigation rail sits below the full-width account header. */}
       <aside className="hidden lg:block">
         <div
           className={cn(
-            "fixed inset-y-0 left-0 z-40 transition-[width] duration-200 ease-in-out motion-reduce:transition-none",
+            "fixed left-0 top-12 z-30 h-[calc(100dvh-3rem)] transition-[width] duration-200 ease-in-out motion-reduce:transition-none",
             sidebarCollapsed ? "w-18" : "w-55 xl:w-60",
           )}
         >
-          <div className="flex h-full min-h-0 flex-col overflow-hidden border-r border-border-soft bg-card p-2">
-            <div className="flex h-12 shrink-0 items-center justify-between border-b border-border-soft px-1">
-              {!sidebarCollapsed && (
-                <Logo className="min-w-0" />
-              )}
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={toggleSidebar}
-                aria-label={sidebarCollapsed ? "Expand account navigation" : "Collapse account navigation"}
-                aria-expanded={!sidebarCollapsed}
-                aria-controls="account-desktop-navigation"
-                title={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
-                className={cn("shrink-0 text-muted-foreground", sidebarCollapsed && "mx-auto")}
-              >
-                {sidebarCollapsed
-                  ? <PanelLeftOpen aria-hidden />
-                  : <PanelLeftClose aria-hidden />}
-              </Button>
-            </div>
+          <div className="flex h-full min-h-0 flex-col overflow-hidden bg-canvas p-2">
             <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-              {navSection(selectTab, sidebarCollapsed, "account-desktop-navigation")}
+              {navSection(selectTab, sidebarCollapsed, "account-desktop-navigation", true)}
+            </div>
+            <div className="shrink-0 border-t border-border-soft pt-2">
+              {navButton("settings", selectTab, sidebarCollapsed)}
             </div>
           </div>
         </div>
       </aside>
 
       {/* Content column */}
-      <div className="min-w-0">
-        <AccountBar
-          current="account"
-          sticky
-          accountSidebar
-          depositUiEnabled={props.depositUiEnabled}
-          disabledPaymentMethods={props.disabledPaymentMethods}
-          walletAddresses={props.walletAddresses}
-        />
-        <div className="mx-auto w-full max-w-360 px-4 py-8 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:px-6 sm:py-8 md:pb-6 lg:px-6">
+      <div className="min-w-0 bg-canvas lg:pr-4">
+        <div className="min-h-screen min-w-0 lg:min-h-[calc(100dvh-3rem)] lg:rounded-t-2xl lg:bg-panel">
+          <div className="mx-auto w-full max-w-360 px-4 py-8 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:px-6 sm:py-8 md:pb-6 lg:px-8">
         {/* Mobile section bar (<lg): current section + grouped sheet selector */}
         <button
           type="button"
@@ -540,8 +542,9 @@ export function AccountShell(props: Props) {
         {tab === "messages" && <MessagesTab />}
         {tab === "referrals" && <ReferralTab />}
         {tab === "settings" && <SettingsTab user={props.user} />}
+          </div>
         </div>
-        </div>
+      </div>
       </div>
 
       {/* Mobile grouped-section sheet */}
@@ -560,5 +563,6 @@ export function AccountShell(props: Props) {
         </SheetContent>
       </Sheet>
     </div>
+    </>
   );
 }

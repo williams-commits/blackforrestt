@@ -31,6 +31,7 @@ interface Props {
   current?: "trade" | "spot" | "etfs" | "account";
   sticky?: boolean;
   accountSidebar?: boolean;
+  accountSidebarToggle?: React.ReactNode;
   depositUiEnabled?: boolean;
   disabledPaymentMethods?: string[];
   walletAddresses?: WalletAddressEntry[];
@@ -41,6 +42,7 @@ export function AccountBar({
   current = "trade",
   sticky = false,
   accountSidebar = false,
+  accountSidebarToggle,
   depositUiEnabled = true,
   disabledPaymentMethods = [],
   walletAddresses = [],
@@ -59,19 +61,23 @@ export function AccountBar({
 
   return (
     <header className={cn(
-      "flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-border-soft bg-canvas px-2 py-1 lg:px-3",
-      sticky ? "sticky top-0 z-50" : "relative z-40",
+      "flex min-h-12 shrink-0 items-center justify-between gap-2 bg-canvas px-2 py-1 lg:px-3",
+      sticky ? "sticky top-0 z-40" : "relative z-40",
     )}>
       <div className="flex min-w-0 shrink-0 items-center gap-1">
-        <WorkspaceMenu showAdmin={showAdmin} />
-        <div className="flex items-center gap-2">
-          {!accountSidebar && <Logo inverted={theme === "dim"} />}
-          <WorkspaceNavigation
-            current={current}
-            showAdmin={showAdmin}
-            className="hidden shrink-0 xl:flex"
-          />
-        </div>
+        {accountSidebar && (
+          <span className="hidden lg:flex">
+            {accountSidebarToggle}
+          </span>
+        )}
+        {!accountSidebar && <WorkspaceMenu showAdmin={showAdmin} />}
+        <Logo inverted={theme === "dim"} />
+        {accountSidebar && <WorkspaceMenu showAdmin={showAdmin} />}
+        <WorkspaceNavigation
+          current={current}
+          showAdmin={showAdmin}
+          className="hidden shrink-0 xl:flex"
+        />
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">

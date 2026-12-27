@@ -31,6 +31,7 @@ interface Props {
   current?: "trade" | "spot" | "etfs" | "account";
   sticky?: boolean;
   accountSidebar?: boolean;
+  accountSidebarCollapsed?: boolean;
   accountSidebarToggle?: React.ReactNode;
   depositUiEnabled?: boolean;
   disabledPaymentMethods?: string[];
@@ -42,6 +43,7 @@ export function AccountBar({
   current = "trade",
   sticky = false,
   accountSidebar = false,
+  accountSidebarCollapsed = false,
   accountSidebarToggle,
   depositUiEnabled = true,
   disabledPaymentMethods = [],
@@ -60,18 +62,30 @@ export function AccountBar({
   const showAdmin = session?.user?.role === "admin";
 
   return (
+    <>
+    {accountSidebar && (
+      <div className={cn(
+        "fixed left-0 top-0 z-30 hidden h-12 items-center bg-canvas px-2 lg:flex",
+        accountSidebarCollapsed ? "w-18 justify-center" : "w-55 justify-between xl:w-60",
+      )}>
+        {accountSidebarToggle}
+        {!accountSidebarCollapsed && <Logo inverted={theme === "dim"} />}
+      </div>
+    )}
     <header className={cn(
-      "flex min-h-12 shrink-0 items-center justify-between gap-2 bg-canvas px-2 py-1 lg:px-3",
-      sticky ? "sticky top-0 z-40" : "relative z-40",
+      "flex h-12 shrink-0 items-center justify-between gap-2 bg-canvas px-2 py-1 lg:px-3",
+      sticky
+        ? accountSidebar ? "sticky top-0 z-0" : "sticky top-0 z-40"
+        : "relative z-40",
     )}>
-      <div className="flex min-w-0 shrink-0 items-center gap-1">
-        {accountSidebar && (
-          <span className="hidden lg:flex">
-            {accountSidebarToggle}
-          </span>
-        )}
+      <div className={cn(
+        "flex min-w-0 shrink-0 items-center gap-1",
+        accountSidebar && (accountSidebarCollapsed ? "lg:pl-18" : "lg:pl-55 xl:pl-60"),
+      )}>
         {!accountSidebar && <WorkspaceMenu showAdmin={showAdmin} />}
-        <Logo inverted={theme === "dim"} />
+        <div className={cn(accountSidebar && "lg:hidden")}>
+          <Logo inverted={theme === "dim"} />
+        </div>
         {accountSidebar && <WorkspaceMenu showAdmin={showAdmin} />}
         <WorkspaceNavigation
           current={current}
@@ -181,6 +195,7 @@ export function AccountBar({
         onDone={() => router.refresh()}
       />
     </header>
+    </>
   );
 }
 

@@ -399,6 +399,7 @@ export function AccountShell(props: Props) {
       current="account"
       sticky
       accountSidebar
+      accountSidebarCollapsed={sidebarCollapsed}
       accountSidebarToggle={
         <Button
           type="button"
@@ -419,7 +420,7 @@ export function AccountShell(props: Props) {
       walletAddresses={props.walletAddresses}
     />
     <div className={cn(
-      "grid min-w-0 grid-cols-1 transition-[grid-template-columns] duration-200 motion-reduce:transition-none lg:gap-0",
+      "relative z-10 grid min-w-0 grid-cols-1 bg-canvas transition-[grid-template-columns] duration-200 motion-reduce:transition-none lg:gap-0",
       sidebarCollapsed
         ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]"
         : "lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)]",
@@ -445,7 +446,7 @@ export function AccountShell(props: Props) {
 
       {/* Content column */}
       <div className="min-w-0 bg-canvas lg:pr-4">
-        <div className="min-h-screen min-w-0 lg:min-h-[calc(100dvh-3rem)] lg:rounded-t-2xl lg:bg-panel">
+        <div className="min-h-screen min-w-0 border-4 border-border lg:min-h-[calc(100dvh-3rem)] lg:rounded-t-2xl lg:bg-panel">
           <div className="mx-auto w-full max-w-360 px-4 py-8 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:px-6 sm:py-8 md:pb-6 lg:px-8">
         {/* Mobile section bar (<lg): current section + grouped sheet selector */}
         <button

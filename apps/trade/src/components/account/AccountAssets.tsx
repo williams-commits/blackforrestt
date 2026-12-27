@@ -104,7 +104,7 @@ export function AccountAssets({
 
   return (
     <TabsRoot defaultValue="wallet" className="w-full gap-4">
-      <TabsList variant="line" aria-label="Asset categories" className="w-full justify-start overflow-x-auto border-b border-border-soft p-0">
+      <TabsList variant="line" aria-label="Asset categories" className="w-full justify-start overflow-x-auto p-0">
         <TabsTrigger value="wallet" className="h-10 flex-none rounded-none px-3 text-xs sm:text-sm"><Wallet data-icon="inline-start" />Wallet</TabsTrigger>
         <TabsTrigger value="positions" className="h-10 flex-none rounded-none px-3 text-xs sm:text-sm"><CandlestickChart data-icon="inline-start" />Positions</TabsTrigger>
         <TabsTrigger value="etfs" className="h-10 flex-none rounded-none px-3 text-xs sm:text-sm"><BriefcaseBusiness data-icon="inline-start" />ETFs</TabsTrigger>

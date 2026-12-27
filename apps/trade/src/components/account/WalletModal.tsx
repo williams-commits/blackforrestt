@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { SimpleDialog as Dialog } from "@/components/ui/Dialog";
 import { QrCode } from "@/components/ui/QrCode";
@@ -13,9 +14,10 @@ import { WALLET_ICONS, TabIcon } from "@/components/ui/tabIcons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/label";
-import { ArrowDownToLine, ArrowUpFromLine, Bitcoin, Check, Copy, CreditCard, DollarSign, Globe, Hash, Landmark, Link2, Lock, QrCode as QrCodeIcon, Receipt, ShieldCheck, Tag, UserRound, Wallet, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpFromLine, Bitcoin, Check, CheckCircle2, Copy, CreditCard, DollarSign, Globe, Hash, Landmark, Link2, Lock, QrCode as QrCodeIcon, Receipt, ShieldCheck, Tag, UserRound, Wallet, X } from "lucide-react";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Alert } from "@/components/ui/Alert";
+import { cn } from "@/lib/utils";
 
 /** Widened view of the server-enforced presets for string-indexed lookups. */
 const WITHDRAWAL_NETWORKS: Record<string, readonly string[]> = WITHDRAWAL_CRYPTO_NETWORKS;
@@ -42,6 +44,13 @@ interface ApiResponse {
   paymentRequest?: string;
   proofId?: string;
   status?: string;
+}
+
+interface CreatedPayment {
+  id: string;
+  mode: WalletMode;
+  proofFile: File | null;
+  proofUploaded: boolean;
 }
 
 const EMPTY_CARD = { cardholderName: "", cardBrand: "VISA", last4: "", providerReference: "" };
@@ -97,6 +106,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
   const [mode, setMode] = useState<WalletMode>(initialMode);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<PaymentMethod>(defaultMethod(disabledMethods));
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [card, setCard] = useState(EMPTY_CARD);
   const [bank, setBank] = useState(EMPTY_BANK);
   const [cryptoDetails, setCryptoDetails] = useState(EMPTY_CRYPTO);
@@ -109,9 +119,11 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
   const [needsStepUp, setNeedsStepUp] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
+  const [createdPayment, setCreatedPayment] = useState<CreatedPayment | null>(null);
   const idempotencyKey = useRef<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const proofInputRef = useRef<HTMLInputElement>(null);
   const amountId = useId();
-  const methodId = useId();
   const proofId = useId();
 
   useEffect(() => {
@@ -119,6 +131,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
     setMode(effectiveInitialMode);
     setAmount("");
     setMethod(defaultMethod(disabledMethods));
+    setStep(1);
     setCard(EMPTY_CARD);
     setBank(EMPTY_BANK);
     setCryptoDetails(EMPTY_CRYPTO);
@@ -135,9 +148,14 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
     setNeedsStepUp(false);
     setCurrentPassword("");
     setMfaCode("");
+    setCreatedPayment(null);
     idempotencyKey.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, effectiveInitialMode]);
+
+  useEffect(() => {
+    if (open) scrollContainerRef.current?.scrollTo({ top: 0 });
+  }, [open, step, createdPayment]);
 
   const selectedWallet = isDepositWalletContext(mode, method, walletIndex, walletAddresses);
 
@@ -146,7 +164,13 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
     if (!wallet) return;
     setWalletIndex(index);
     setCopied(false);
-    setCryptoDetails((v) => ({ ...v, asset: wallet.asset, network: wallet.network }));
+    setCryptoDetails((v) => ({
+      ...v,
+      asset: wallet.asset,
+      network: wallet.network,
+      transactionHash: "",
+      senderAddress: "",
+    }));
     invalidateRequestKey();
   }
 
@@ -161,12 +185,23 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
 
   function invalidateRequestKey(): void { idempotencyKey.current = null; }
   function switchMode(next: WalletMode): void {
+    const firstWallet = next === "deposit" ? walletAddresses[0] : undefined;
     setMode(next);
+    setStep(1);
     setMethod(defaultMethod(disabledMethods));
+    setCard(EMPTY_CARD);
+    setBank(EMPTY_BANK);
+    setCryptoDetails(firstWallet
+      ? { ...EMPTY_CRYPTO, asset: firstWallet.asset, network: firstWallet.network }
+      : EMPTY_CRYPTO);
+    setWalletIndex(firstWallet ? 0 : null);
     setProofFile(null);
+    setCopied(false);
     setError(null);
     setProgress(null);
     setNeedsStepUp(false);
+    setCurrentPassword("");
+    setMfaCode("");
     invalidateRequestKey();
   }
   function changeMethod(next: PaymentMethod): void {
@@ -191,9 +226,14 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
       : { asset: cryptoDetails.asset, network: cryptoDetails.network.trim(), walletAddress: cryptoDetails.walletAddress.trim(), ...(cryptoDetails.destinationTag.trim() ? { destinationTag: cryptoDetails.destinationTag.trim() } : {}) };
   }
 
-  function clientValidate(): string | null {
+  function validateAmount(): string | null {
     const canonicalAmount = amount.trim();
     if (!/^(?:(?:0|[1-9]\d{0,5})(?:\.\d{1,8})?|1000000(?:\.0{1,8})?)$/.test(canonicalAmount)) return "Enter an amount up to USD 1,000,000 with at most 8 decimal places.";
+    if (Number(canonicalAmount) <= 0) return "Enter an amount greater than zero.";
+    return null;
+  }
+
+  function validateDetails(): string | null {
     if (method === "CARD") {
       if (!card.cardholderName.trim() || !/^\d{4}$/.test(card.last4.trim())) return "Enter the cardholder name and final four card digits.";
       if (mode === "deposit" && card.providerReference.trim().length < 3) return "Enter the card provider transaction reference.";
@@ -212,7 +252,12 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
     // optional supporting material. Bank and crypto deposits require one.
     if (mode === "deposit" && method !== "CARD" && !proofFile) return "Upload the payment receipt or transaction proof before submitting a deposit.";
     if (proofFile && proofFile.size > PAYMENT_PROOF_MAX_BYTES) return "The supporting document must be 1 MB or smaller.";
+    if (mode === "withdraw" && needsStepUp && (!currentPassword.trim() || !mfaCode.trim())) return "Enter your password and authenticator or recovery code to verify this withdrawal.";
     return null;
+  }
+
+  function clientValidate(): string | null {
+    return validateAmount() ?? validateDetails();
   }
 
   /** Validate and shrink the picked file BEFORE submit so the size/type rules
@@ -228,7 +273,12 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
       return;
     }
     setError(null);
-    setProofFile(await compressProofImage(file, PAYMENT_PROOF_MAX_BYTES));
+    try {
+      setProofFile(await compressProofImage(file, PAYMENT_PROOF_MAX_BYTES));
+    } catch (cause) {
+      setProofFile(null);
+      setError(cause instanceof Error ? `Unable to prepare this document: ${cause.message}` : "Unable to prepare this document.");
+    }
   }
 
   async function uploadProof(paymentRequestId: string, file: File): Promise<void> {
@@ -249,6 +299,19 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
     if (loading) return;
     setError(null);
     setProgress(null);
+    if (createdPayment) return;
+    if (step === 1) {
+      const validation = validateAmount();
+      if (validation) { setError(validation); return; }
+      setStep(2);
+      return;
+    }
+    if (step === 2) {
+      const validation = validateDetails();
+      if (validation) { setError(validation); return; }
+      setStep(3);
+      return;
+    }
     const validation = clientValidate();
     if (validation) { setError(validation); return; }
 
@@ -259,7 +322,11 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
         setProgress("Confirming withdrawal security…");
         const stepUp = await fetch("/api/security/step-up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword, code: mfaCode }) });
         const stepUpData = await readResponse(stepUp);
-        if (!stepUp.ok) throw new Error(stepUpData.error ?? "Step-up authentication failed.");
+        if (!stepUp.ok) {
+          setStep(2);
+          setError(stepUpData.error ?? "Step-up authentication failed. Check your password and authenticator code.");
+          return;
+        }
       }
 
       setProgress(`Creating ${mode} request…`);
@@ -270,31 +337,74 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
       });
       const data = await readResponse(response);
       if (!response.ok) {
-        if (data.code === "STEP_UP_REQUIRED") setNeedsStepUp(true);
+        if (data.code === "STEP_UP_REQUIRED") {
+          setNeedsStepUp(true);
+          setStep(2);
+          setError("Verify this withdrawal with your password and authenticator or recovery code, then review it again.");
+          return;
+        }
         throw new Error(data.error ?? `Request failed with status ${response.status}.`);
       }
       if (!data.paymentRequest) throw new Error("The server did not return a payment request identifier.");
 
+      const created: CreatedPayment = {
+        id: data.paymentRequest,
+        mode,
+        proofFile,
+        proofUploaded: !proofFile,
+      };
+      setCreatedPayment(created);
       if (proofFile) {
         try {
           await uploadProof(data.paymentRequest, proofFile);
         } catch (uploadError) {
-          await Promise.resolve(onDone());
-          toast.error("Document upload failed", `${uploadError instanceof Error ? uploadError.message : "Upload failed."} The ${mode} request was created; open Payments to retry the document upload.`);
+          setError(`Your ${mode} request was created, but the document upload failed: ${uploadError instanceof Error ? uploadError.message : "Upload failed."} Retry the upload here or continue from Payment history.`);
           setProgress(null);
-          idempotencyKey.current = null;
+          try {
+            await Promise.resolve(onDone());
+          } catch {
+            // The payment request is already created; keep its recovery UI active.
+          }
           return;
         }
+        setCreatedPayment({ ...created, proofUploaded: true });
       }
 
-      toast.success(`${mode === "deposit" ? "Deposit" : "Withdrawal"} request submitted`, "Your request has been queued for finance review.");
       setProgress(null);
-      idempotencyKey.current = null;
+      try {
+        await Promise.resolve(onDone());
+        toast.success(`${mode === "deposit" ? "Deposit" : "Withdrawal"} request submitted`, "Your request has been queued for finance review.");
+        idempotencyKey.current = null;
+        onClose();
+      } catch {
+        setError(`Your ${mode} request was created${proofFile ? " and its proof was uploaded" : ""}, but the account view could not refresh. Check Payment history before submitting another request.`);
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "The request could not be confirmed. Retry safely using the same operation.";
+      setError(message);
+      toast.error("Request failed", message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function retryProofUpload(): Promise<void> {
+    if (!createdPayment?.proofFile || createdPayment.proofUploaded || loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await uploadProof(createdPayment.id, createdPayment.proofFile);
+      setCreatedPayment({ ...createdPayment, proofUploaded: true });
+      setProgress(null);
       await Promise.resolve(onDone());
+      toast.success("Payment proof uploaded", "Your request is ready for finance review.");
       onClose();
     } catch (cause) {
-      toast.error("Request failed", cause instanceof Error ? cause.message : "The request could not be confirmed. Retry safely using the same operation.");
+      setError(cause instanceof Error
+        ? `The request exists, but proof upload or refresh did not complete: ${cause.message}`
+        : "The request exists, but proof upload or refresh did not complete.");
     } finally {
+      setProgress(null);
       setLoading(false);
     }
   }
@@ -311,24 +421,131 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
             ? "verified by finance against your card processor reference."
             : "payment proof is required, then finance review before settlement."
           : "available funds are reserved immediately and released after review."
-      }`
+      }${method === "CRYPTO" ? " The requested amount is in USD; the selected asset and network identify the transfer rail." : ""}`
     : "Choose a preset or enter any amount up to $1,000,000.";
+  const reviewDetails = method === "CARD"
+    ? [
+        ["Card", `${card.cardBrand} ···· ${card.last4}`],
+        ...(isDeposit ? [["Processor reference", card.providerReference.trim()] as [string, string]] : []),
+      ]
+    : method === "BANK_TRANSFER"
+      ? [
+          ["Account holder", bank.accountName.trim()],
+          ["Bank", [bank.institution.trim(), bank.country.trim().toUpperCase()].filter(Boolean).join(" · ")],
+          ...(isDeposit
+            ? [["Transfer reference", bank.transferReference.trim()] as [string, string]]
+            : [["Destination account", `····${bank.accountNumber.trim().slice(-4)}`] as [string, string]]),
+        ]
+      : isDeposit
+        ? [
+            ["Asset and network", selectedWallet ? `${selectedWallet.asset} · ${selectedWallet.network}` : `${cryptoDetails.asset} · ${cryptoDetails.network}`],
+            ["Transaction hash", cryptoDetails.transactionHash.trim()],
+          ]
+        : [
+            ["Asset and network", `${cryptoDetails.asset} · ${cryptoDetails.network}`],
+            ["Destination wallet", cryptoDetails.walletAddress.trim()],
+            ...(cryptoDetails.destinationTag.trim() ? [["Destination tag", cryptoDetails.destinationTag.trim()] as [string, string]] : []),
+          ];
+  const MethodIcon = method === "CARD" ? CreditCard : method === "BANK_TRANSFER" ? Landmark : Bitcoin;
+  const methodStepDescription = method === "CARD"
+    ? isDeposit
+      ? "Enter the card details and processor reference for finance to verify."
+      : "Provide the card used for an approved deposit. Withdrawals to cards are handled as refunds."
+    : method === "BANK_TRANSFER"
+      ? isDeposit
+        ? "Enter the sender and transfer details exactly as they appear on your bank receipt."
+        : "Enter the bank account that should receive the withdrawal."
+      : isDeposit
+        ? "Confirm the asset and network, then provide the transaction hash."
+        : "Confirm the asset and network, then enter the destination wallet.";
 
   return (
     <Dialog
       open={open}
       onClose={loading ? () => undefined : onClose}
-      title={isDeposit ? "Deposit funds" : "Withdraw funds"}
-      description={isDeposit
+      title={createdPayment ? "Request created" : isDeposit ? "Deposit funds" : "Withdraw funds"}
+      description={createdPayment
+        ? "Your request is recorded. You can track it in Payment history."
+        : isDeposit
         ? "Create a deposit request. Your funds are credited after finance review."
         : "Request a withdrawal from your available balance. Security verification may be required."}
       icon={isDeposit
         ? <ArrowDownToLine size={15} strokeWidth={2} aria-hidden />
         : <ArrowUpFromLine size={15} strokeWidth={2} aria-hidden />}
-      className="max-w-xl"
+      className="w-[calc(100%-2rem)] max-w-3xl overflow-hidden sm:max-w-3xl"
     >
-      <div className="max-h-[min(72dvh,calc(100dvh-14rem),900px)] overflow-y-auto overscroll-contain">
+      <div ref={scrollContainerRef} className="max-h-[min(84dvh,calc(100dvh-4rem),900px)] overflow-y-auto overscroll-contain">
+        {createdPayment ? (
+          <div className="flex flex-col gap-4 p-4 sm:p-5">
+            <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <CheckCircle2 size={18} strokeWidth={2} aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold">Request created</h3>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Your {createdPayment.mode} request for {Number(amount).toLocaleString("en-US", { style: "currency", currency: "USD" })} is recorded. You can track its status in Payment history.
+                </p>
+              </div>
+            </div>
+            {createdPayment.proofFile && (
+              <div className="rounded-lg border border-border/70 p-3">
+                <p className="text-xs font-medium">{createdPayment.mode === "deposit" ? "Payment proof" : "Supporting document"}</p>
+                <p className="mt-1 break-all text-xs text-muted-foreground">{createdPayment.proofFile.name}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {createdPayment.proofUploaded ? "Uploaded and ready for review." : "Upload did not complete. Retry it to attach the proof to this request."}
+                </p>
+              </div>
+            )}
+            {progress && <Alert tone="info" className="px-3 py-2 text-xs">{progress}</Alert>}
+            {error && <Alert tone="err" className="px-3 py-2 text-xs">{error}</Alert>}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {createdPayment.proofFile && !createdPayment.proofUploaded && (
+                <Button type="button" variant="brand" loading={loading} loadingLabel={progress ?? "Retrying upload"} onClick={() => void retryProofUpload()} className="h-10 flex-1">
+                  <Receipt data-icon="inline-start" aria-hidden /> Retry proof upload
+                </Button>
+              )}
+              <Link
+                href="/account?tab=payments"
+                onClick={onClose}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border px-3 text-sm font-medium transition-colors hover:bg-muted"
+              >
+                Payment history <ArrowRight size={14} strokeWidth={2} aria-hidden />
+              </Link>
+              <Button type="button" variant="outline" disabled={loading} onClick={onClose} className="h-10 flex-1">
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={submit} className="flex flex-col gap-4 p-4 sm:p-5">
+          <ol className="grid grid-cols-3 gap-2" aria-label="Payment request steps">
+            {(["Amount", "Details", "Review"] as const).map((label, index) => {
+              const stepNumber = (index + 1) as 1 | 2 | 3;
+              const active = step === stepNumber;
+              const complete = step > stepNumber;
+              return (
+                <li
+                  key={label}
+                  aria-current={active ? "step" : undefined}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-medium",
+                    active ? "bg-primary/10 text-primary" : complete ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  <span className={cn(
+                    "flex size-5 shrink-0 items-center justify-center rounded-full border text-[10px]",
+                    active ? "border-primary bg-primary text-primary-foreground" : complete ? "border-primary/40 bg-primary/10 text-primary" : "border-border",
+                  )}>
+                    {complete ? <Check size={12} strokeWidth={2.5} aria-hidden /> : stepNumber}
+                  </span>
+                  {label}
+                </li>
+              );
+            })}
+          </ol>
+          {step === 1 && (
+            <div className="flex flex-col gap-4">
           {depositEnabled && (
             <ChipGroup
               ariaLabel="Wallet operation"
@@ -381,39 +598,80 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
             </p>
           </section>
 
-          <div>
-            <Label htmlFor={methodId} className="mb-1.5 block text-xs font-semibold text-foreground">Payment method</Label>
-            <Select value={method} onValueChange={(value) => changeMethod(value as PaymentMethod)}>
-              <SelectTrigger id={methodId} className="h-10 w-full" startIcon={<Wallet size={13} strokeWidth={2} aria-hidden />}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {enabledMethods.map((m) => (
-                  <SelectItem key={m} value={m}>{methodLabel(m)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <fieldset>
+            <legend className="mb-1 text-xs font-semibold text-foreground">Payment method</legend>
+            {enabledMethods.length ? (
+              <ChipGroup<PaymentMethod>
+                ariaLabel="Payment method"
+                value={method}
+                onChange={changeMethod}
+                className="grid w-full grid-cols-1 gap-2"
+                chipClassName="flex h-auto w-full min-w-0 items-center justify-start gap-3 whitespace-normal rounded-lg border border-border bg-card px-3 py-2.5 text-left text-foreground aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-foreground"
+                options={enabledMethods.map((paymentMethod) => {
+                  const Icon = paymentMethod === "CARD" ? CreditCard : paymentMethod === "BANK_TRANSFER" ? Landmark : Bitcoin;
+                  const description = paymentMethod === "CARD"
+                    ? isDeposit ? "Use your processor reference" : "Refund to an approved card"
+                    : paymentMethod === "BANK_TRANSFER"
+                      ? isDeposit ? "Report your transfer details" : "Request a bank payout"
+                      : isDeposit ? "Send crypto and provide its transaction hash" : "Choose the asset and destination network";
+                  return {
+                    value: paymentMethod,
+                    label: (
+                      <>
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-text-muted">
+                          <Icon size={16} strokeWidth={1.8} aria-hidden />
+                        </span>
+                        <span className="min-w-0 flex-1 text-left">
+                          <span className="block text-sm font-medium">{methodLabel(paymentMethod)}</span>
+                          <span className="block text-xs text-muted-foreground">{description}</span>
+                        </span>
+                        <span className="size-4 shrink-0 rounded-full border-2 border-current opacity-60" aria-hidden />
+                      </>
+                    ),
+                  };
+                })}
+              />
+            ) : (
+              <Alert tone="info" className="text-xs">No payment methods are currently available. Contact support for assistance.</Alert>
+            )}
+          </fieldset>
+            </div>
+          )}
+
+          {step === 2 && (
+            <>
+          <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
+          <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/30 p-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <MethodIcon size={18} strokeWidth={1.8} aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">{methodLabel(method)} details</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{methodStepDescription}</p>
+            </div>
           </div>
 
-          <fieldset className="flex flex-col gap-3 rounded-xl border border-border/70 bg-muted/10 p-3 sm:p-4">
-            <legend className="px-1 text-xs font-semibold text-foreground">{isDeposit ? "Payment source" : "Withdrawal destination"}</legend>
-            <p className="-mt-2 text-xs text-muted-foreground">{methodLabel(method)} details</p>
-            {method === "CARD" && <>
-              <p className="text-xs text-muted-foreground">For PCI safety, never enter a full card number or CVV. Only the brand and final four digits are collected.</p>
-              {!isDeposit && <p className="text-xs text-muted-foreground">Card withdrawals are refunds: use the original verified card deposit reference — the brand and last four digits must match an approved card deposit on your account.</p>}
-              <Input required maxLength={120} value={card.cardholderName} onChange={(e) => setCard((v) => ({...v, cardholderName:e.target.value}))} placeholder="Cardholder name" aria-label="Cardholder name" className="h-10" startIcon={<UserRound size={13} strokeWidth={2} aria-hidden />} />
-              <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2"><Select value={card.cardBrand} onValueChange={(value) => setCard((v)=>({...v,cardBrand:value}))}>
+          <fieldset className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/70 bg-card p-4 sm:p-5">
+            <legend className="px-1 text-sm font-semibold text-foreground">{isDeposit ? "Payment source" : "Withdrawal destination"}</legend>
+            {method === "CARD" && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <p className="text-xs text-muted-foreground sm:col-span-2">For PCI safety, never enter a full card number or CVV. Only the brand and final four digits are collected.</p>
+              {!isDeposit && <p className="text-xs text-muted-foreground sm:col-span-2">Card withdrawals are refunds: use the original verified card deposit reference — the brand and last four digits must match an approved card deposit on your account.</p>}
+              <Input required maxLength={120} value={card.cardholderName} onChange={(e) => setCard((v) => ({...v, cardholderName:e.target.value}))} placeholder="Cardholder name" aria-label="Cardholder name" className="h-10 sm:col-span-2" startIcon={<UserRound size={13} strokeWidth={2} aria-hidden />} />
+              <Select value={card.cardBrand} onValueChange={(value) => setCard((v)=>({...v,cardBrand:value}))}>
                   <SelectTrigger aria-label="Card brand" className="h-10" startIcon={<CreditCard size={13} strokeWidth={2} aria-hidden />}><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="VISA">VISA</SelectItem><SelectItem value="MASTERCARD">MASTERCARD</SelectItem><SelectItem value="AMEX">AMEX</SelectItem><SelectItem value="OTHER">OTHER</SelectItem></SelectContent>
-                </Select><Input required inputMode="numeric" pattern="\d{4}" maxLength={4} value={card.last4} onChange={(e)=>setCard((v)=>({...v,last4:e.target.value.replace(/\D/g,"").slice(0,4)}))} placeholder="Last 4 digits" aria-label="Last four card digits" className="h-10" startIcon={<Hash size={13} strokeWidth={2} aria-hidden />} /></div>
-              {isDeposit && <Input required maxLength={160} value={card.providerReference} onChange={(e) => setCard((v)=>({...v,providerReference:e.target.value}))} placeholder="Card processor transaction reference" aria-label="Card processor transaction reference" className="h-10" startIcon={<Receipt size={13} strokeWidth={2} aria-hidden />} />}
-            </>}
-            {method === "BANK_TRANSFER" && <>
-              <Input required maxLength={120} value={bank.accountName} onChange={(e)=>setBank((v)=>({...v,accountName:e.target.value}))} placeholder={isDeposit ? "Sender account name" : "Beneficiary account name"} aria-label="Account name" className="h-10" startIcon={<UserRound size={13} strokeWidth={2} aria-hidden />} />
-              {!isDeposit && <Input required maxLength={128} value={bank.accountNumber} onChange={(e)=>setBank((v)=>({...v,accountNumber:e.target.value}))} placeholder="Account number or IBAN" aria-label="Account number or IBAN" className="h-10" startIcon={<Landmark size={13} strokeWidth={2} aria-hidden />} />}
-              <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-[minmax(0,1fr)_100px]"><Input required maxLength={120} value={bank.institution} onChange={(e)=>setBank((v)=>({...v,institution:e.target.value}))} placeholder="Bank / institution" aria-label="Bank or institution" className="h-10 min-w-0" startIcon={<Landmark size={13} strokeWidth={2} aria-hidden />} /><Input required maxLength={2} value={bank.country} onChange={(e)=>setBank((v)=>({...v,country:e.target.value.toUpperCase()}))} placeholder="US" aria-label="Country code" className="h-10 uppercase" /></div>
-              {isDeposit ? <Input required maxLength={160} value={bank.transferReference} onChange={(e)=>setBank((v)=>({...v,transferReference:e.target.value}))} placeholder="Bank transfer reference" aria-label="Bank transfer reference" className="h-10" startIcon={<Receipt size={13} strokeWidth={2} aria-hidden />} /> : <Input maxLength={64} value={bank.routingCode} onChange={(e)=>setBank((v)=>({...v,routingCode:e.target.value}))} placeholder="Routing / SWIFT / BIC (optional)" aria-label="Routing or SWIFT code" className="h-10" startIcon={<Hash size={13} strokeWidth={2} aria-hidden />} />}
-            </>}
+                </Select>
+              <Input required inputMode="numeric" pattern="\d{4}" maxLength={4} value={card.last4} onChange={(e)=>setCard((v)=>({...v,last4:e.target.value.replace(/\D/g,"").slice(0,4)}))} placeholder="Last 4 digits" aria-label="Last four card digits" className="h-10" startIcon={<Hash size={13} strokeWidth={2} aria-hidden />} />
+              {isDeposit && <Input required maxLength={160} value={card.providerReference} onChange={(e) => setCard((v)=>({...v,providerReference:e.target.value}))} placeholder="Card processor transaction reference" aria-label="Card processor transaction reference" className="h-10 sm:col-span-2" startIcon={<Receipt size={13} strokeWidth={2} aria-hidden />} />}
+            </div>}
+            {method === "BANK_TRANSFER" && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input required maxLength={120} value={bank.accountName} onChange={(e)=>setBank((v)=>({...v,accountName:e.target.value}))} placeholder={isDeposit ? "Sender account name" : "Beneficiary account name"} aria-label="Account name" className="h-10 sm:col-span-2" startIcon={<UserRound size={13} strokeWidth={2} aria-hidden />} />
+              {!isDeposit && <Input required maxLength={128} value={bank.accountNumber} onChange={(e)=>setBank((v)=>({...v,accountNumber:e.target.value}))} placeholder="Account number or IBAN" aria-label="Account number or IBAN" className="h-10 sm:col-span-2" startIcon={<Landmark size={13} strokeWidth={2} aria-hidden />} />}
+              <Input required maxLength={120} value={bank.institution} onChange={(e)=>setBank((v)=>({...v,institution:e.target.value}))} placeholder="Bank / institution" aria-label="Bank or institution" className="h-10" startIcon={<Landmark size={13} strokeWidth={2} aria-hidden />} />
+              <Input required maxLength={2} value={bank.country} onChange={(e)=>setBank((v)=>({...v,country:e.target.value.toUpperCase()}))} placeholder="US" aria-label="Country code" className="h-10 uppercase" />
+              {isDeposit ? <Input required maxLength={160} value={bank.transferReference} onChange={(e)=>setBank((v)=>({...v,transferReference:e.target.value}))} placeholder="Bank transfer reference" aria-label="Bank transfer reference" className="h-10 sm:col-span-2" startIcon={<Receipt size={13} strokeWidth={2} aria-hidden />} /> : <Input maxLength={64} value={bank.routingCode} onChange={(e)=>setBank((v)=>({...v,routingCode:e.target.value}))} placeholder="Routing / SWIFT / BIC (optional)" aria-label="Routing or SWIFT code" className="h-10 sm:col-span-2" startIcon={<Hash size={13} strokeWidth={2} aria-hidden />} />}
+            </div>}
             {method === "CRYPTO" && <>
               {isDeposit && walletAddresses.length > 0 && (
                 <div className="space-y-2">
@@ -535,6 +793,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
               {isDeposit ? (method === "CARD" ? "Payment receipt (optional)" : "Payment proof (required)") : "Supporting document (optional)"}
             </Label>
             <input
+              ref={proofInputRef}
               id={proofId}
               type="file"
               accept="image/jpeg,image/png,application/pdf"
@@ -547,28 +806,131 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
                 ? "A receipt is optional for card deposits — finance verifies the card processor reference. JPEG, PNG, or PDF, maximum 1 MB."
                 : "JPEG, PNG, or PDF, maximum 1 MB. Images over the limit are resized automatically; PDFs must already be under 1 MB. Files are quarantined, scanned, and stored privately."}
             </p>
+            {proofFile && (
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2">
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-medium">{proofFile.name}</span>
+                  <span className="text-[11px] text-muted-foreground">{(proofFile.size / 1024).toFixed(0)} KB</span>
+                </span>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove payment proof" onClick={() => { setProofFile(null); if (proofInputRef.current) proofInputRef.current.value = ""; }}>
+                  <X aria-hidden />
+                </Button>
+              </div>
+            )}
           </div>
+          </div>
+
+          <aside className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-0">
+            <section className="rounded-xl border border-border/70 bg-muted/20 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Request summary</p>
+              <p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums">
+                {Number(amount).toLocaleString("en-US", { style: "currency", currency: "USD" })}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">{isDeposit ? "Deposit amount" : "Withdrawal amount"}</p>
+              <div className="mt-4 flex items-center gap-2 border-t border-border/70 pt-3">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-text-muted">
+                  <MethodIcon size={15} strokeWidth={1.8} aria-hidden />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-medium">{methodLabel(method)}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground">
+                    {method === "CRYPTO"
+                      ? isDeposit
+                        ? `${selectedWallet?.asset ?? cryptoDetails.asset} · ${selectedWallet?.network ?? cryptoDetails.network}`
+                        : `${cryptoDetails.asset} · ${cryptoDetails.network}`
+                      : isDeposit ? "Finance review before settlement" : "Reserved for finance review"}
+                  </span>
+                </span>
+              </div>
+            </section>
+            <Alert tone="info" className="text-xs leading-relaxed">
+              {isDeposit
+                ? method === "CARD"
+                  ? "Finance checks your processor reference before crediting the deposit."
+                  : "Attach clear payment proof. The deposit is credited only after finance review."
+                : "The requested amount is reserved from available funds after submission and reviewed by finance."}
+            </Alert>
+            {!isDeposit && needsStepUp && (
+              <div className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs leading-relaxed text-muted-foreground">
+                <ShieldCheck size={15} className="mt-0.5 shrink-0 text-primary" aria-hidden />
+                Withdrawal security verification is required before this request can be submitted.
+              </div>
+            )}
+          </aside>
+          </div>
+            </>
+          )}
+
+          {step === 3 && (
+            <div className="flex flex-col gap-4">
+              <section className="rounded-xl border border-border/70 bg-muted/20 p-4">
+                <h3 className="text-sm font-semibold">Review your {isDeposit ? "deposit" : "withdrawal"}</h3>
+                <dl className="mt-3 divide-y divide-border/70">
+                  <ReviewRow label="Amount" value={Number(amount).toLocaleString("en-US", { style: "currency", currency: "USD" })} />
+                  <ReviewRow label="Payment method" value={methodLabel(method)} />
+                  {reviewDetails.map(([label, value]) => <ReviewRow key={label} label={label} value={value || "—"} breakAll={label === "Destination wallet" || label === "Transaction hash"} />)}
+                  {proofFile && <ReviewRow label="Proof" value={proofFile.name} breakAll />}
+                </dl>
+              </section>
+              {method === "CRYPTO" && (
+                <Alert tone="info" className="text-xs">
+                  Check the asset and network carefully. Crypto transfers sent using the wrong network may not be recoverable.
+                </Alert>
+              )}
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {isDeposit
+                  ? "Deposits are credited after finance review. Requests are not settled automatically."
+                  : "The requested amount is in USD. Funds are reserved immediately and released after finance review."}
+              </p>
+            </div>
+          )}
 
           <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-1 flex flex-col gap-3 border-t border-border/70 bg-overlay-surface/95 px-4 py-3 backdrop-blur-sm sm:-mx-5 sm:-mb-5 sm:px-5 sm:py-4">
             {progress && <Alert tone="info" className="px-3 py-2 text-xs">{progress}</Alert>}
             {error && <Alert tone="err" className="px-3 py-2 text-xs">{error}</Alert>}
             <div className="flex gap-2">
-              <Button type="button" variant="outline" disabled={loading} onClick={onClose} className="h-10 flex-1">
-                <X size={14} strokeWidth={2} aria-hidden /> Cancel
-              </Button>
-              <Button type="submit" variant="brand" loading={loading} loadingLabel={progress ?? (isDeposit ? "Submitting deposit" : "Submitting withdrawal")} className="h-10 flex-2">
-                {isDeposit
-                  ? <><ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Submit deposit</>
-                  : <><ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Submit withdrawal</>}
+              {step > 1 ? (
+                <Button type="button" variant="outline" disabled={loading} onClick={() => { setStep((step - 1) as 1 | 2); setError(null); }} className="h-10 flex-1">
+                  <ArrowLeft data-icon="inline-start" aria-hidden /> Back
+                </Button>
+              ) : (
+                <Button type="button" variant="outline" disabled={loading} onClick={onClose} className="h-10 flex-1">
+                  <X data-icon="inline-start" aria-hidden /> Cancel
+                </Button>
+              )}
+              <Button type="submit" variant="brand" disabled={enabledMethods.length === 0} loading={loading} loadingLabel={progress ?? (isDeposit ? "Submitting deposit" : "Submitting withdrawal")} className="h-10 flex-2">
+                {step < 3
+                  ? <>{step === 1 ? "Continue to details" : "Review request"} <ArrowRight data-icon="inline-end" aria-hidden /></>
+                  : isDeposit
+                    ? <><ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Submit deposit</>
+                    : <><ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Submit withdrawal</>}
               </Button>
             </div>
-            <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
+            {step < 3 && <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
               <ShieldCheck size={12} className="mr-1 inline-block align-[-2px]" aria-hidden />
               Requests require finance review and are not settled automatically.
-            </p>
+            </p>}
           </div>
         </form>
+        )}
       </div>
     </Dialog>
+  );
+}
+
+function ReviewRow({
+  label,
+  value,
+  breakAll = false,
+}: {
+  label: string;
+  value: string;
+  breakAll?: boolean;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2.5 text-xs">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className={cn("min-w-0 text-right font-medium", breakAll && "break-all")}>{value}</dd>
+    </div>
   );
 }

@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 interface Props {
   current?: "trade" | "spot" | "etfs" | "account";
   sticky?: boolean;
+  accountSidebar?: boolean;
   depositUiEnabled?: boolean;
   disabledPaymentMethods?: string[];
   walletAddresses?: WalletAddressEntry[];
@@ -39,6 +40,7 @@ interface Props {
 export function AccountBar({
   current = "trade",
   sticky = false,
+  accountSidebar = false,
   depositUiEnabled = true,
   disabledPaymentMethods = [],
   walletAddresses = [],
@@ -63,7 +65,7 @@ export function AccountBar({
       <div className="flex min-w-0 shrink-0 items-center gap-1">
         <WorkspaceMenu showAdmin={showAdmin} />
         <div className="flex items-center gap-2">
-          <Logo inverted={theme === "dim"} />
+          {!accountSidebar && <Logo inverted={theme === "dim"} />}
           <WorkspaceNavigation
             current={current}
             showAdmin={showAdmin}

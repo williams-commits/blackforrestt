@@ -28,6 +28,8 @@ import { AccountAssets } from "./AccountAssets";
 import type { getEtfPortfolio } from "@/server/etfInvestments";
 import type { getSpotHoldings } from "@/server/spotTrading";
 import { cn } from "@/lib/utils";
+import { AccountBar } from "@/components/trade/AccountBar";
+import { Logo } from "@/components/trade/Logo";
 
 type Tab = "overview" | "assets" | "positions" | "transactions" | "payments" | "reports" | "verification" | "notifications" | "messages" | "settings" | "referrals";
 const ACCOUNT_TAB_STORAGE_KEY = "blckforest:account-tab";
@@ -390,26 +392,24 @@ export function AccountShell(props: Props) {
 
   return (
     <div className={cn(
-      "grid min-w-0 grid-cols-1 gap-6 transition-[grid-template-columns] duration-200 motion-reduce:transition-none",
+      "grid min-w-0 grid-cols-1 transition-[grid-template-columns] duration-200 motion-reduce:transition-none lg:gap-0",
       sidebarCollapsed
         ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]"
         : "lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)]",
       "lg:pr-8",
     )}>
-      {/* Desktop sidebar — fixed to the viewport and collapsible to an icon rail. */}
+      {/* Desktop brand and account navigation share one fixed left rail. */}
       <aside className="hidden lg:block">
         <div
           className={cn(
-            "fixed left-0 top-12 z-30 h-[calc(100dvh-3rem)] transition-[width] duration-200 ease-in-out motion-reduce:transition-none",
+            "fixed inset-y-0 left-0 z-40 transition-[width] duration-200 ease-in-out motion-reduce:transition-none",
             sidebarCollapsed ? "w-18" : "w-55 xl:w-60",
           )}
         >
           <div className="flex h-full min-h-0 flex-col overflow-hidden border-r border-border-soft bg-card p-2">
-            <div className="mb-2 flex h-9 shrink-0 items-center justify-between px-1">
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-border-soft px-1">
               {!sidebarCollapsed && (
-                <span className="truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Account
-                </span>
+                <Logo className="min-w-0" />
               )}
               <Button
                 type="button"
@@ -435,7 +435,16 @@ export function AccountShell(props: Props) {
       </aside>
 
       {/* Content column */}
-      <div className="mx-auto w-full min-w-0 max-w-360 px-4 py-8 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:px-6 sm:py-8 md:pb-6 lg:px-0">
+      <div className="min-w-0">
+        <AccountBar
+          current="account"
+          sticky
+          accountSidebar
+          depositUiEnabled={props.depositUiEnabled}
+          disabledPaymentMethods={props.disabledPaymentMethods}
+          walletAddresses={props.walletAddresses}
+        />
+        <div className="mx-auto w-full max-w-360 px-4 py-8 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:px-6 sm:py-8 md:pb-6 lg:px-6">
         {/* Mobile section bar (<lg): current section + grouped sheet selector */}
         <button
           type="button"
@@ -531,6 +540,7 @@ export function AccountShell(props: Props) {
         {tab === "messages" && <MessagesTab />}
         {tab === "referrals" && <ReferralTab />}
         {tab === "settings" && <SettingsTab user={props.user} />}
+        </div>
         </div>
       </div>
 

@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { prisma, resolveUserId } from "@/server/db";
 import { auth } from "@/auth";
-import { AccountBar } from "@/components/trade/AccountBar";
 import { AccountShell } from "@/components/account/AccountShell";
 import { MobileTabBar } from "@/components/trade/MobileTabBar";
 import type { InstrumentView } from "@/lib/types";
@@ -176,16 +175,6 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="account-flat terminal-ui min-h-screen">
-      <AccountBar
-        current="account"
-        sticky
-        depositUiEnabled={settings.deposits.uiEnabled}
-        disabledPaymentMethods={["CARD", "BANK_TRANSFER", "CRYPTO"].filter(
-          (method) => !settings.deposits.allowedMethods.includes(method),
-        )}
-        walletAddresses={settings.deposits.walletAddresses}
-      />
-
       <main id="main-content" tabIndex={-1} className="w-full min-w-0">
         <AccountShell
           unreadNotifications={unreadNotifications}

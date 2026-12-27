@@ -84,13 +84,13 @@ export function AccountBar({
       </div>
     )}
     <header className={cn(
-      "flex h-12 shrink-0 items-center justify-between gap-2 bg-canvas px-2 py-1 lg:px-3",
+      "flex h-12 shrink-0 items-center justify-between gap-6 bg-canvas px-2 py-1 lg:px-3",
       sticky
         ? accountSidebar ? "sticky top-0 z-0" : "sticky top-0 z-40"
         : "relative z-40",
     )}>
       <div className={cn(
-        "flex min-w-0 shrink-0 items-center gap-1",
+        "flex min-w-0 shrink-0 items-center gap-6",
         accountSidebar && (accountSidebarCollapsed ? "lg:pl-18" : "lg:pl-55 xl:pl-60"),
       )}>
         {!accountSidebar && <WorkspaceMenu showAdmin={showAdmin} />}

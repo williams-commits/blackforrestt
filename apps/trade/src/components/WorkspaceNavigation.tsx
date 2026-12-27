@@ -23,7 +23,7 @@ export function WorkspaceNavigation({
   const workspaces = showAdmin ? WORKSPACES : WORKSPACES.filter((workspace) => workspace.key !== "admin");
 
   return (
-    <nav aria-label="Workspace navigation" className={`flex min-w-0 items-center gap-1 overflow-x-auto text-xs ${className}`}>
+    <nav aria-label="Workspace navigation" className={`flex min-w-0 items-center gap-4 overflow-x-auto text-xs ${className}`}>
       {workspaces.map(({ key, href, label, compactLabel, Icon }) => {
         const content = (
           <>

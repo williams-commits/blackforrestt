@@ -9,6 +9,7 @@ import { useSession, signOut } from "next-auth/react";
 import { useForexStore } from "@/lib/store";
 import { TradeSearchButton } from "@/components/GlobalSearchPalette";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { Separator } from "@/components/ui/separator";
 import { TerminalNotifications } from "./TerminalNotifications";
 import {
   DropdownMenu,
@@ -65,11 +66,21 @@ export function AccountBar({
     <>
     {accountSidebar && (
       <div className={cn(
-        "fixed left-0 top-0 z-30 hidden h-12 items-center bg-canvas px-2 lg:flex",
-        accountSidebarCollapsed ? "w-18 justify-center" : "w-55 justify-between xl:w-60",
+        "fixed left-0 top-0 z-30 hidden h-12 items-center gap-1 bg-canvas px-2 lg:px-4 lg:flex",
+        accountSidebarCollapsed ? "w-18 justify-center" : "w-55 justify-start xl:w-60",
       )}>
         {accountSidebarToggle}
-        {!accountSidebarCollapsed && <Logo inverted={theme === "dim"} />}
+        {!accountSidebarCollapsed && (
+          <>
+            {accountSidebarToggle && (
+              <Separator
+                orientation="vertical"
+                className="h-5 bg-transparent bg-linear-to-b from-transparent via-border/60 to-transparent"
+              />
+            )}
+            <Logo inverted={theme === "dim"} />
+          </>
+        )}
       </div>
     )}
     <header className={cn(

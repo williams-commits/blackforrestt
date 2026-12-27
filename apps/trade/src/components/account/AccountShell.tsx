@@ -380,7 +380,7 @@ export function AccountShell(props: Props) {
         return (
         <div key={group.label ?? "root"} className={cn("mb-2 last:mb-0", collapsed && "mb-1")}>
           {group.label && !collapsed && (
-            <div className="px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground first:pt-1">
+            <div className="px-3 pt-3 pb-1.5 text-xs font-medium first:pt-1">
               {group.label}
             </div>
           )}
@@ -446,7 +446,7 @@ export function AccountShell(props: Props) {
 
       {/* Content column */}
       <div className="min-w-0 bg-canvas lg:pr-4">
-        <div className="min-h-screen min-w-0 border-4 border-border lg:min-h-[calc(100dvh-3rem)] lg:rounded-t-2xl lg:bg-panel">
+        <div className="min-h-screen min-w-0 lg:border-2 lg:border-border lg:min-h-[calc(100dvh-3rem)] lg:rounded-t-2xl lg:bg-panel">
           <div className="mx-auto w-full max-w-360 px-4 py-8 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:px-6 sm:py-8 md:pb-6 lg:px-8">
         {/* Mobile section bar (<lg): current section + grouped sheet selector */}
         <button

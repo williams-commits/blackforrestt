@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import Image from "next/image";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +13,8 @@ import { ArrowRight, Headset, MessageCircle, Send } from "lucide-react";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { fmtAgo, fmtDateTime } from "@/lib/dates";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { IdentityTile, initialsOf } from "@/components/ui/Initial";
+import { useBrand } from "@/components/providers";
 
 interface MessageRow {
   id: string;
@@ -46,9 +49,11 @@ type Inbox =
 export function MessagesTab() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [brandIconFailed, setBrandIconFailed] = useState(false);
   // Send failures are action errors, distinct from the query error.
   const [actionError, setActionError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const brand = useBrand();
 
   // Server state via react-query: 8s auto-sync keeps read receipts feeling
   // live ("✓ Sent" flips to "✓ Read" shortly after the other side opens the
@@ -132,10 +137,23 @@ export function MessagesTab() {
   return (
     <div className="bevel-surface flex h-[min(70vh,32rem)] flex-col overflow-hidden rounded-xl bg-card">
       <div className="flex items-center gap-3 px-4 py-3.5">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary">BF</span>
+        <IdentityTile tone="brand" size="md" className="size-10 rounded-full text-sm font-bold">
+          {brand.glyph && !brandIconFailed ? (
+            <Image
+              src="/brand/icon.svg"
+              alt=""
+              width={24}
+              height={24}
+              unoptimized
+              onError={() => setBrandIconFailed(true)}
+            />
+          ) : (
+            initialsOf(brand.shortName || brand.name)
+          )}
+        </IdentityTile>
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">Support chat</h2>
-          <p className="text-xs text-muted-foreground">Talk directly with our team — replies land here and in your notifications.</p>
+          <h2 className="text-sm font-semibold">Chat an agent</h2>
+          <p className="text-xs text-muted-foreground">Talk directly with one of our agents — replies land here and in your notifications.</p>
         </div>
         <Badge variant="secondary" className="bg-(--term-success-bg) text-(--term-success-fg)">
           <span className="size-1.5 rounded-full bg-(--term-success-fg)" aria-hidden /> Online
@@ -149,21 +167,15 @@ export function MessagesTab() {
               <MessageCircle size={18} strokeWidth={1.75} aria-hidden />
             </span>
             <p className="text-sm font-medium">No messages yet</p>
-            <p className="text-xs text-muted-foreground">Say hello and our team will reply here.</p>
+            <p className="text-xs text-muted-foreground">Say hello and our agents will reply here.</p>
           </div>
         )}
         {messages.map((message) => {
           const mine = inbox?.role === "customer" && message.senderId === inbox.viewerId;
           return (
             <div key={message.id} className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
-              {!mine && (
-                <UserAvatar identity={message.senderId} name={message.senderName} size="sm" />
-              )}
               <div className={`max-w-[80%] ${mine ? "items-end" : "items-start"} flex flex-col gap-0.5`}>
-                <span className={`px-1 text-xs font-semibold ${mine ? "text-muted-foreground" : "text-muted-foreground"}`}>
-                  {mine ? "You" : `Support · ${message.senderName}`}
-                </span>
-                <div className={`wrap-break-words rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${mine ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>
+                <div className={`wrap-break-words rounded-t-3xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${mine ? "bg-primary text-primary-foreground rounded-br-3xl" : "bg-muted text-foreground rounded-bl-3xl"}`}>
                   {message.body}
                   <div className={`mt-1 flex items-center justify-end gap-1.5 text-xs ${mine ? "opacity-60" : "text-muted-foreground"}`}>
                     <span className="tnum">{fmtDateTime(message.createdAt)}</span>

@@ -49,10 +49,6 @@ export default async function TradePage({ params, searchParams }: PageProps) {
       instruments={instruments}
       marketDataMode={getMarketDataMode()}
       depositUiEnabled={settings.deposits.uiEnabled}
-      disabledPaymentMethods={["CARD", "BANK_TRANSFER", "CRYPTO"].filter(
-        (m) => !settings.deposits.allowedMethods.includes(m),
-      )}
-      walletAddresses={settings.deposits.walletAddresses}
       marginWarningPercent={settings.trading.marginWarningPercent}
       openTradePanel={panel === "trade"}
     />

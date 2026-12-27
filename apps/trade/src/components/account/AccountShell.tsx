@@ -22,7 +22,6 @@ import { ACCOUNT_TAB_ICONS, TabIcon } from "@/components/ui/tabIcons";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { useBrand } from "@/components/providers";
 import { AccountReconciliationStatus, type ReconciliationStatus } from "./AccountReconciliationStatus";
-import type { WalletAddressEntry } from "@/server/userSettings";
 import { IdentityTile } from "@/components/ui/Initial";
 import { AccountAssets } from "./AccountAssets";
 import type { getEtfPortfolio } from "@/server/etfInvestments";
@@ -98,8 +97,6 @@ interface Props {
   instruments: Record<string, InstrumentView>;
   reconciliation: ReconciliationStatus;
   depositUiEnabled: boolean;
-  disabledPaymentMethods?: string[];
-  walletAddresses?: WalletAddressEntry[];
   kycChecklist: {
     cleanDocuments: number;
     cleanIdentityDocuments: number;
@@ -416,8 +413,6 @@ export function AccountShell(props: Props) {
         </Button>
       }
       depositUiEnabled={props.depositUiEnabled}
-      disabledPaymentMethods={props.disabledPaymentMethods}
-      walletAddresses={props.walletAddresses}
     />
     <div className={cn(
       "relative z-10 grid min-w-0 grid-cols-1 bg-canvas transition-[grid-template-columns] duration-200 motion-reduce:transition-none lg:gap-0",
@@ -492,8 +487,6 @@ export function AccountShell(props: Props) {
             etfPrincipalUsd={props.etfPrincipalUsd}
             wallets={props.wallets}
             depositUiEnabled={props.depositUiEnabled}
-            disabledPaymentMethods={props.disabledPaymentMethods}
-            walletAddresses={props.walletAddresses}
             kyc={props.kyc ? { status: props.kyc.status, note: props.kyc.note } : null}
             onOpenVerification={() => selectTab("verification")}
             marginWarningPercent={marginWarningPercent}

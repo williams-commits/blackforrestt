@@ -28,6 +28,7 @@ export function ChipGroup<T extends string | number>({
   ariaLabel,
   className,
   chipClassName,
+  selectedChipClassName,
   size = "md",
 }: {
   options: ChipOption<T>[];
@@ -37,6 +38,7 @@ export function ChipGroup<T extends string | number>({
   ariaLabel: string;
   className?: string;
   chipClassName?: string;
+  selectedChipClassName?: string;
   size?: "sm" | "md";
 }) {
   return (
@@ -58,6 +60,7 @@ export function ChipGroup<T extends string | number>({
                 ? "bg-brand text-white"
                 : "bg-panel-2 text-text-muted hover:bg-panel-3 hover:text-text",
               chipClassName,
+              selected && selectedChipClassName,
             )}
           >
             {option.label}

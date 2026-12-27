@@ -73,17 +73,9 @@ const WithdrawalCrypto = z
     asset: z.enum(["USDT", "BTC"]),
     network: shortText,
     walletAddress: z.string().trim().min(8).max(256),
-    memo: z.string().trim().min(1).max(120).optional(),
     destinationTag: z.string().trim().min(1).max(120).optional(),
   })
   .superRefine((data, ctx) => {
-    if (data.memo && data.destinationTag && data.memo !== data.destinationTag) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["memo"],
-        message: "Memo and destination tag must match when both are provided.",
-      });
-    }
     const allowed = WITHDRAWAL_CRYPTO_NETWORKS[data.asset];
     if (!(allowed as readonly string[]).includes(data.network)) {
       ctx.addIssue({
@@ -117,10 +109,7 @@ export function parseMethodDetails(flow: PaymentFlow, method: PaymentMethod, det
     ? method === "CARD" ? DepositCard : method === "BANK_TRANSFER" ? DepositBank : DepositCrypto
     : method === "CARD" ? WithdrawalCard : method === "BANK_TRANSFER" ? WithdrawalBank : WithdrawalCrypto;
   const parsed = schema.parse(details);
-  const canonical = flow === "WITHDRAWAL" && method === "CRYPTO" && "memo" in parsed
-    ? { ...parsed, destinationTag: parsed.memo ?? parsed.destinationTag, memo: undefined }
-    : parsed;
-  return Object.fromEntries(Object.entries(canonical).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
+  return Object.fromEntries(Object.entries(parsed).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
 }
 
 export function preparePaymentMethodDetails(flow: PaymentFlow, method: PaymentMethod, details: unknown): {
@@ -181,7 +170,6 @@ const DETAIL_LABELS: Record<string, string> = {
   depositWalletLabel: "Deposit wallet label",
   walletAddress: "Destination wallet address",
   destinationTag: "Memo / destination tag",
-  memo: "Memo",
 };
 
 /** Decrypt stored payment method details (or legacy beneficiary details) into
@@ -192,10 +180,13 @@ export function revealMethodDetails(encrypted: string | null | undefined): Recor
   if (!encrypted) return null;
   try {
     const parsed = JSON.parse(decryptSensitiveString(encrypted)) as Record<string, unknown>;
+    const labels = parsed.flow === "DEPOSIT"
+      ? { ...DETAIL_LABELS, accountName: "Sender account name" }
+      : DETAIL_LABELS;
     const entries = Object.entries(parsed)
       .filter(([key, value]) => key !== "flow" && key !== "method" && typeof value === "string" && value.length > 0)
       .map(([key, value]) => [
-        DETAIL_LABELS[key] ?? key.replaceAll(/([A-Z])/g, " $1").replace(/^./, (character) => character.toUpperCase()),
+        labels[key] ?? key.replaceAll(/([A-Z])/g, " $1").replace(/^./, (character) => character.toUpperCase()),
         String(value),
       ] as [string, string]);
     return entries.length > 0 ? Object.fromEntries(entries) : null;

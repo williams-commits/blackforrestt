@@ -2,9 +2,7 @@
 
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BriefcaseBusiness, Coins, ChartNoAxesCombined, ChevronDown, LogOut, Menu, Settings, Shield, Sun, User } from "lucide-react";
 
-import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { useForexStore } from "@/lib/store";
 import { TradeSearchButton } from "@/components/GlobalSearchPalette";
@@ -20,9 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/components/ThemeProvider";
 import { Logo } from "./Logo";
-import { WalletModal } from "@/components/account/WalletModal";
 import { WorkspaceNavigation } from "@/components/WorkspaceNavigation";
-import type { WalletAddressEntry } from "@/server/userSettings";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { useTranslations } from "next-intl";
@@ -35,8 +31,6 @@ interface Props {
   accountSidebarCollapsed?: boolean;
   accountSidebarToggle?: React.ReactNode;
   depositUiEnabled?: boolean;
-  disabledPaymentMethods?: string[];
-  walletAddresses?: WalletAddressEntry[];
 }
 
 /** Compact workspace and account actions; market and account summaries live in the footer. */
@@ -47,16 +41,11 @@ export function AccountBar({
   accountSidebarCollapsed = false,
   accountSidebarToggle,
   depositUiEnabled = true,
-  disabledPaymentMethods = [],
-  walletAddresses = [],
 }: Props) {
   const account = useForexStore((s) => s.account);
   const { data: session } = useSession();
   const { theme } = useTheme();
   const t = useTranslations("trade");
-  const router = useRouter();
-  const [walletOpen, setWalletOpen] = useState(false);
-  const [walletMode, setWalletMode] = useState<"deposit" | "withdraw">("deposit");
 
   const userName = session?.user?.name ?? session?.user?.email ?? "Trader";
   const userIdentity = session?.user?.id ?? session?.user?.email ?? userName;
@@ -148,18 +137,16 @@ export function AccountBar({
             <div className="p-1 sm:p-1.5">
               <MenuGroupLabel>{t("abMenuMoney")}</MenuGroupLabel>
               {depositUiEnabled && (
-                <MenuAction
+                <MenuLink
+                  href="/account/deposit"
                   icon={<DepositIcon />}
                   label={t("abMenuDeposit")}
-                  hint={t("abMenuDepositHint")}
-                  onSelect={() => { setWalletMode("deposit"); setWalletOpen(true); }}
                 />
               )}
-              <MenuAction
+              <MenuLink
+                href="/account/withdraw"
                 icon={<WithdrawIcon />}
                 label={t("abMenuWithdraw")}
-                hint={t("abMenuWithdrawHint")}
-                onSelect={() => { setWalletMode("withdraw"); setWalletOpen(true); }}
               />
 
               <MenuGroupLabel>{t("abMenuAccount")}</MenuGroupLabel>
@@ -196,15 +183,6 @@ export function AccountBar({
         </DropdownMenu>
       </div>
 
-      <WalletModal
-        open={walletOpen}
-        mode={walletMode}
-        depositEnabled={depositUiEnabled}
-        disabledMethods={disabledPaymentMethods as ("CARD" | "BANK_TRANSFER" | "CRYPTO")[]}
-        walletAddresses={walletAddresses}
-        onClose={() => setWalletOpen(false)}
-        onDone={() => router.refresh()}
-      />
     </header>
     </>
   );
@@ -245,31 +223,6 @@ function MenuGroupLabel({ children }: { children: React.ReactNode }) {
     <div className="px-2.5 pb-0.5 pt-1.5 text-(length:--term-text-2xs) font-semibold uppercase tracking-wider text-text-faint first:pt-1 sm:px-3 sm:pb-1 sm:pt-2.5 first:sm:pt-1.5">
       {children}
     </div>
-  );
-}
-
-function MenuAction({
-  icon,
-  label,
-  hint,
-  onSelect,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  hint?: string;
-  onSelect: () => void;
-}) {
-  return (
-    <DropdownMenuItem
-      className="group gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-text transition-colors duration-150 hover:bg-panel-2 focus:bg-panel-2 focus:text-text sm:gap-3 sm:px-3 sm:py-2"
-      onSelect={onSelect}
-    >
-      <span className="text-text-muted transition-colors duration-150 group-hover:text-text">{icon}</span>
-      <span className="flex-1">
-        <span className="font-medium block">{label}</span>
-        {hint && <span className="text-(length:--term-text-2xs) text-text-faint max-sm:hidden">{hint}</span>}
-      </span>
-    </DropdownMenuItem>
   );
 }
 

@@ -19,15 +19,12 @@ import {
   rememberMobileSymbol,
 } from "./MobileTabBar";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import type { WalletAddressEntry } from "@/server/userSettings";
 
 interface Props {
   instrument: InstrumentView;
   instruments: InstrumentView[];
   marketDataMode: string;
   depositUiEnabled?: boolean;
-  disabledPaymentMethods?: string[];
-  walletAddresses?: WalletAddressEntry[];
   openTradePanel?: boolean;
   /** Equity/margin ratio that marks the margin warning (settings → env default 125). */
   marginWarningPercent?: number;
@@ -54,8 +51,6 @@ export function Dashboard({
   instruments,
   marketDataMode,
   depositUiEnabled = true,
-  disabledPaymentMethods = [],
-  walletAddresses = [],
   openTradePanel = false,
   marginWarningPercent = 125,
 }: Props) {
@@ -267,8 +262,6 @@ export function Dashboard({
     <div className="trade-workspace terminal-ui flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-canvas pb-[calc(env(safe-area-inset-bottom)+4.75rem)] md:pb-0">
       <AccountBar
         depositUiEnabled={depositUiEnabled}
-        disabledPaymentMethods={disabledPaymentMethods}
-        walletAddresses={walletAddresses}
       />
       {/* Keep market discovery, charting, and order entry in stable columns on
           desktop; smaller screens open the same ticket in a right-side sheet. */}

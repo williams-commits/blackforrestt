@@ -13,17 +13,24 @@ test("crypto deposit sender address is retained in the normalized details", () =
   assert.equal(details.senderAddress, "T1234567890sender");
 });
 
-test("crypto withdrawal memo is accepted and normalized for legacy storage", () => {
+test("bank deposit sender account name is retained in normalized details", () => {
+  const details = parseMethodDetails("DEPOSIT", "BANK_TRANSFER", {
+    accountName: "A. Sender",
+    institution: "Example Bank",
+    country: "US",
+    transferReference: "TRANSFER-123",
+  });
+
+  assert.equal(details.accountName, "A. Sender");
+});
+
+test("crypto withdrawal destination tag remains accepted", () => {
   const common = {
     asset: "USDT",
     network: "TRON (TRC20)",
     walletAddress: "T1234567890destination",
   };
 
-  assert.deepEqual(parseMethodDetails("WITHDRAWAL", "CRYPTO", { ...common, memo: "account-42" }), {
-    ...common,
-    destinationTag: "account-42",
-  });
   assert.deepEqual(parseMethodDetails("WITHDRAWAL", "CRYPTO", { ...common, destinationTag: "account-42" }), {
     ...common,
     destinationTag: "account-42",

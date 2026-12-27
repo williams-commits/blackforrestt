@@ -1,21 +1,21 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
-import { SimpleDialog as Dialog } from "@/components/ui/Dialog";
 import { QrCode } from "@/components/ui/QrCode";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { toast } from "@/lib/toast";
 import type { WalletAddressEntry } from "@/server/userSettings";
 import { WITHDRAWAL_CRYPTO_NETWORKS } from "@/lib/paymentNetworks";
-import { WALLET_ICONS, TabIcon } from "@/components/ui/tabIcons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/Input";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpFromLine, Bitcoin, Check, CheckCircle2, Copy, CreditCard, DollarSign, Globe, Hash, Landmark, Link2, Lock, QrCode as QrCodeIcon, Receipt, ShieldCheck, Tag, UserRound, Wallet, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpFromLine, Bitcoin, Check, CheckCircle2, Copy, CreditCard, DollarSign, Globe, Hash, Landmark, Link2, Lock, QrCode as QrCodeIcon, Receipt, ShieldCheck, UserRound, Wallet } from "lucide-react";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { Alert } from "@/components/ui/Alert";
 import { cn } from "@/lib/utils";
+import { IdentityTile } from "@/components/ui/Initial";
 
 /** Widened view of the server-enforced presets for string-indexed lookups. */
 const WITHDRAWAL_NETWORKS: Record<string, readonly string[]> = WITHDRAWAL_CRYPTO_NETWORKS;
@@ -23,13 +23,9 @@ const WITHDRAWAL_NETWORKS: Record<string, readonly string[]> = WITHDRAWAL_CRYPTO
 type WalletMode = "deposit" | "withdraw";
 type PaymentMethod = "CARD" | "BANK_TRANSFER" | "CRYPTO";
 
-interface Props { 
-  open: boolean;
-  onClose: () => void;
-  onDone: () => void | Promise<void>;
-  mode?: WalletMode;
-  /** When false, the Deposit tab is hidden and the mode is forced to withdraw. */
-  depositEnabled?: boolean;
+interface Props {
+  mode: WalletMode;
+  depositEnabled: boolean;
   /** Methods to hide from the selector (and which the API also rejects). */
   disabledMethods?: PaymentMethod[];
   /** Platform deposit addresses resolved for this user (user → group → env). */
@@ -45,7 +41,7 @@ interface ApiResponse {
 
 const EMPTY_CARD = { cardholderName: "", cardBrand: "VISA", last4: "", providerReference: "" };
 const EMPTY_BANK = { accountName: "", accountNumber: "", institution: "", country: "", routingCode: "", transferReference: "" };
-const EMPTY_CRYPTO = { asset: "USDT", network: "TRON (TRC20)", transactionHash: "", senderAddress: "", walletAddress: "", memo: "" };
+const EMPTY_CRYPTO = { asset: "USDT", network: "TRON (TRC20)", transactionHash: "", senderAddress: "", walletAddress: "", destinationTag: "" };
 
 const ALL_METHODS: PaymentMethod[] = ["BANK_TRANSFER", "CARD", "CRYPTO"];
 const AMOUNT_PRESETS = [100, 500, 1000, 5000];
@@ -90,17 +86,18 @@ function depositQrPayload(wallet: WalletAddressEntry): string {
   return wallet.address;
 }
 
-export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposit", depositEnabled = true, disabledMethods = [], walletAddresses = [] }: Props) {
-  const effectiveInitialMode: WalletMode = depositEnabled ? initialMode : "withdraw";
+export function WalletRequestForm({ mode, depositEnabled, disabledMethods = [], walletAddresses = [] }: Props) {
   const enabledMethods = ALL_METHODS.filter((m) => !disabledMethods.includes(m));
-  const [mode, setMode] = useState<WalletMode>(initialMode);
+  const router = useRouter();
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<PaymentMethod>(defaultMethod(disabledMethods));
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [card, setCard] = useState(EMPTY_CARD);
   const [bank, setBank] = useState(EMPTY_BANK);
-  const [cryptoDetails, setCryptoDetails] = useState(EMPTY_CRYPTO);
-  const [walletIndex, setWalletIndex] = useState<number | null>(null);
+  const [cryptoDetails, setCryptoDetails] = useState(() => walletAddresses[0]
+    ? { ...EMPTY_CRYPTO, asset: walletAddresses[0].asset, network: walletAddresses[0].network }
+    : EMPTY_CRYPTO);
+  const [walletIndex, setWalletIndex] = useState<number | null>(walletAddresses.length > 0 ? 0 : null);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,38 +107,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
   const [mfaCode, setMfaCode] = useState("");
   const [createdPayment, setCreatedPayment] = useState(false);
   const idempotencyKey = useRef<string | null>(null);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const amountId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    setMode(effectiveInitialMode);
-    setAmount("");
-    setMethod(defaultMethod(disabledMethods));
-    setStep(1);
-    setCard(EMPTY_CARD);
-    setBank(EMPTY_BANK);
-    setCryptoDetails(EMPTY_CRYPTO);
-    // Default-select the first platform wallet so the address is visible immediately.
-    setWalletIndex(walletAddresses.length > 0 ? 0 : null);
-    if (walletAddresses.length > 0) {
-      setCryptoDetails((v) => ({ ...v, asset: walletAddresses[0].asset, network: walletAddresses[0].network }));
-    }
-    setCopied(false);
-    setLoading(false);
-    setError(null);
-    setProgress(null);
-    setNeedsStepUp(false);
-    setCurrentPassword("");
-    setMfaCode("");
-    setCreatedPayment(false);
-    idempotencyKey.current = null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, effectiveInitialMode]);
-
-  useEffect(() => {
-    if (open) scrollContainerRef.current?.scrollTo({ top: 0 });
-  }, [open, step, createdPayment]);
 
   const selectedWallet = isDepositWalletContext(mode, method, walletIndex, walletAddresses);
 
@@ -170,25 +136,6 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
   }
 
   function invalidateRequestKey(): void { idempotencyKey.current = null; }
-  function switchMode(next: WalletMode): void {
-    const firstWallet = next === "deposit" ? walletAddresses[0] : undefined;
-    setMode(next);
-    setStep(1);
-    setMethod(defaultMethod(disabledMethods));
-    setCard(EMPTY_CARD);
-    setBank(EMPTY_BANK);
-    setCryptoDetails(firstWallet
-      ? { ...EMPTY_CRYPTO, asset: firstWallet.asset, network: firstWallet.network }
-      : EMPTY_CRYPTO);
-    setWalletIndex(firstWallet ? 0 : null);
-    setCopied(false);
-    setError(null);
-    setProgress(null);
-    setNeedsStepUp(false);
-    setCurrentPassword("");
-    setMfaCode("");
-    invalidateRequestKey();
-  }
   function changeMethod(next: PaymentMethod): void {
     setMethod(next);
     setError(null);
@@ -207,7 +154,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
     }
     return mode === "deposit"
       ? { asset: cryptoDetails.asset, network: cryptoDetails.network.trim(), transactionHash: cryptoDetails.transactionHash.trim(), ...(selectedWallet ? { depositAddress: selectedWallet.address, ...(selectedWallet.label ? { depositWalletLabel: selectedWallet.label } : {}) } : {}), ...(cryptoDetails.senderAddress.trim() ? { senderAddress: cryptoDetails.senderAddress.trim() } : {}) }
-      : { asset: cryptoDetails.asset, network: cryptoDetails.network.trim(), walletAddress: cryptoDetails.walletAddress.trim(), ...(cryptoDetails.memo.trim() ? { memo: cryptoDetails.memo.trim() } : {}) };
+      : { asset: cryptoDetails.asset, network: cryptoDetails.network.trim(), walletAddress: cryptoDetails.walletAddress.trim(), ...(cryptoDetails.destinationTag.trim() ? { destinationTag: cryptoDetails.destinationTag.trim() } : {}) };
   }
 
   function validateAmount(): string | null {
@@ -295,14 +242,9 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
 
       setCreatedPayment(true);
       setProgress(null);
-      try {
-        await Promise.resolve(onDone());
-        toast.success(`${mode === "deposit" ? "Deposit" : "Withdrawal"} request submitted`, "Your request has been queued for finance review.");
-        idempotencyKey.current = null;
-        onClose();
-      } catch {
-        setError(`Your ${mode} request was created, but the account view could not refresh. Check Payment history before submitting another request.`);
-      }
+      router.refresh();
+      toast.success(`${mode === "deposit" ? "Deposit" : "Withdrawal"} request submitted`, "Your request has been queued for finance review.");
+      idempotencyKey.current = null;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "The request could not be confirmed. Retry safely using the same operation.";
       setError(message);
@@ -333,7 +275,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
       ]
     : method === "BANK_TRANSFER"
       ? [
-          ["Account holder", bank.accountName.trim()],
+          [isDeposit ? "Sender account name" : "Account holder", bank.accountName.trim()],
           ["Bank", [bank.institution.trim(), bank.country.trim().toUpperCase()].filter(Boolean).join(" · ")],
           ...(isDeposit
             ? [["Transfer reference", bank.transferReference.trim()] as [string, string]]
@@ -348,7 +290,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
         : [
             ["Asset and network", `${cryptoDetails.asset} · ${cryptoDetails.network}`],
             ["Destination wallet", cryptoDetails.walletAddress.trim()],
-            ...(cryptoDetails.memo.trim() ? [["Memo / destination tag", cryptoDetails.memo.trim()] as [string, string]] : []),
+            ...(cryptoDetails.destinationTag.trim() ? [["Destination tag", cryptoDetails.destinationTag.trim()] as [string, string]] : []),
           ];
   const MethodIcon = method === "CARD" ? CreditCard : method === "BANK_TRANSFER" ? Landmark : Bitcoin;
   const methodStepDescription = method === "CARD"
@@ -364,21 +306,44 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
         : "Confirm the asset and network, then enter the destination wallet.";
 
   return (
-    <Dialog
-      open={open}
-      onClose={loading ? () => undefined : onClose}
-      title={createdPayment ? "Request created" : isDeposit ? "Deposit funds" : "Withdraw funds"}
-      description={createdPayment
-        ? "Your request is recorded. You can track it in Payment history."
-        : isDeposit
-        ? "Create a deposit request. Your funds are credited after finance review."
-        : "Request a withdrawal from your available balance. Security verification may be required."}
-      icon={isDeposit
-        ? <ArrowDownToLine size={15} strokeWidth={2} aria-hidden />
-        : <ArrowUpFromLine size={15} strokeWidth={2} aria-hidden />}
-      className="w-[calc(100%-2rem)] max-w-3xl overflow-hidden sm:max-w-3xl"
-    >
-      <div ref={scrollContainerRef} className="max-h-[min(84dvh,calc(100dvh-4rem),900px)] overflow-y-auto overscroll-contain">
+    <div className="mx-auto w-full max-w-5xl">
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <Link href="/account" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground">
+            <ArrowLeft size={13} strokeWidth={2} aria-hidden /> Back to account
+          </Link>
+          <div className="mt-4 flex items-center gap-3">
+            <IdentityTile size="lg" tone={isDeposit ? "up" : "down"}>
+              {isDeposit
+                ? <ArrowDownToLine size={20} strokeWidth={2} aria-hidden />
+                : <ArrowUpFromLine size={20} strokeWidth={2} aria-hidden />}
+            </IdentityTile>
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Account · Money</p>
+              <h1 id="wallet-request-title" className="mt-0.5 text-2xl font-semibold tracking-tight">
+                {isDeposit ? "Deposit" : "Withdrawal"}
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {isDeposit
+                  ? "Create a deposit request for finance review."
+                  : "Request a withdrawal from your available balance."}
+              </p>
+            </div>
+          </div>
+        </div>
+        {(isDeposit || depositEnabled) && (
+          <Link
+            href={isDeposit ? "/account/withdraw" : "/account/deposit"}
+            className="inline-flex h-9 items-center gap-2 rounded-md px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+          >
+            {isDeposit
+              ? <><ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Withdraw instead</>
+              : <><ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Deposit instead</>}
+          </Link>
+        )}
+      </header>
+
+      <section aria-labelledby="wallet-request-title" className="overflow-hidden rounded-xl border border-border-soft bg-card">
         {createdPayment ? (
           <div className="flex flex-col gap-4 p-4 sm:p-5">
             <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-4">
@@ -397,13 +362,12 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
             <div className="flex flex-col gap-2 sm:flex-row">
               <Link
                 href="/account?tab=payments"
-                onClick={onClose}
                 className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border px-3 text-sm font-medium transition-colors hover:bg-muted"
               >
                 Payment history <ArrowRight size={14} strokeWidth={2} aria-hidden />
               </Link>
-              <Button type="button" variant="outline" disabled={loading} onClick={onClose} className="h-10 flex-1">
-                Done
+              <Button asChild variant="outline" className="h-10 flex-1">
+                <Link href="/account">Back to account</Link>
               </Button>
             </div>
           </div>
@@ -436,20 +400,6 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
           </ol>
           {step === 1 && (
             <div className="flex flex-col gap-4">
-          {depositEnabled && (
-            <ChipGroup
-              ariaLabel="Wallet operation"
-              value={mode}
-              onChange={switchMode}
-              className="w-full rounded-xl bg-muted p-1"
-              chipClassName="h-10 min-w-0 flex-1 gap-2 rounded-lg"
-              options={[
-                { value: "deposit", label: <span className="flex items-center justify-center gap-2"><TabIcon icon={WALLET_ICONS.deposit} size={16} /> Deposit</span> },
-                { value: "withdraw", label: <span className="flex items-center justify-center gap-2"><TabIcon icon={WALLET_ICONS.withdraw} size={16} /> Withdraw</span> },
-              ]}
-            />
-          )}
-
           {/* ── Amount — hero input with selected-state presets (trade-handle parity:
               exact-match highlights; manual entry clears the selection) ── */}
           <section className="rounded-xl border border-border/70 bg-muted/20 p-3 sm:p-4">
@@ -496,7 +446,8 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
                 value={method}
                 onChange={changeMethod}
                 className="grid w-full grid-cols-1 gap-2"
-                chipClassName="flex h-auto w-full min-w-0 items-center justify-start gap-3 whitespace-normal rounded-lg border border-border bg-card px-3 py-2.5 text-left text-foreground aria-pressed:border-primary/50 aria-pressed:bg-primary/10 aria-pressed:text-foreground"
+                chipClassName="flex h-auto w-full min-w-0 items-center justify-start gap-3 whitespace-normal rounded-2xl border border-border bg-card px-3 py-2.5 text-left text-foreground"
+                selectedChipClassName="border-primary/50 bg-primary/5 text-foreground hover:bg-primary/10"
                 options={enabledMethods.map((paymentMethod) => {
                   const Icon = paymentMethod === "CARD" ? CreditCard : paymentMethod === "BANK_TRANSFER" ? Landmark : Bitcoin;
                   const description = paymentMethod === "CARD"
@@ -672,7 +623,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
                   <Input required maxLength={120} value={cryptoDetails.network} onChange={(e)=>{setWalletIndex(null); setCryptoDetails((v)=>({...v,network:e.target.value}));}} placeholder="Network, e.g. TRON (TRC20)" aria-label="Blockchain network" className="h-10 min-w-0" startIcon={<Globe size={13} strokeWidth={2} aria-hidden />} />
                 </div>
               )}
-              {isDeposit ? <><Input required maxLength={256} value={cryptoDetails.transactionHash} onChange={(e)=>setCryptoDetails((v)=>({...v,transactionHash:e.target.value}))} placeholder="Transaction hash" aria-label="Transaction hash" className="h-10" startIcon={<Link2 size={13} strokeWidth={2} aria-hidden />} /><Input maxLength={256} value={cryptoDetails.senderAddress} onChange={(e)=>setCryptoDetails((v)=>({...v,senderAddress:e.target.value}))} placeholder="Sender wallet address (optional)" aria-label="Sender wallet address" className="h-10" startIcon={<Wallet size={13} strokeWidth={2} aria-hidden />} /></> : <><Input required maxLength={256} value={cryptoDetails.walletAddress} onChange={(e)=>setCryptoDetails((v)=>({...v,walletAddress:e.target.value}))} placeholder="Destination wallet address" aria-label="Destination wallet address" className="h-10" startIcon={<Wallet size={13} strokeWidth={2} aria-hidden />} /><Input maxLength={120} value={cryptoDetails.memo} onChange={(e)=>setCryptoDetails((v)=>({...v,memo:e.target.value}))} placeholder="Memo / destination tag (optional)" aria-label="Memo or destination tag" className="h-10" startIcon={<Tag size={13} strokeWidth={2} aria-hidden />} /></>}
+              {isDeposit ? <><Input required maxLength={256} value={cryptoDetails.transactionHash} onChange={(e)=>setCryptoDetails((v)=>({...v,transactionHash:e.target.value}))} placeholder="Transaction hash" aria-label="Transaction hash" className="h-10" startIcon={<Link2 size={13} strokeWidth={2} aria-hidden />} /><Input maxLength={256} value={cryptoDetails.senderAddress} onChange={(e)=>setCryptoDetails((v)=>({...v,senderAddress:e.target.value}))} placeholder="Sender wallet address (optional)" aria-label="Sender wallet address" className="h-10" startIcon={<Wallet size={13} strokeWidth={2} aria-hidden />} /></> : <Input required maxLength={256} value={cryptoDetails.walletAddress} onChange={(e)=>setCryptoDetails((v)=>({...v,walletAddress:e.target.value}))} placeholder="Destination wallet address" aria-label="Destination wallet address" className="h-10" startIcon={<Wallet size={13} strokeWidth={2} aria-hidden />} />}
             </>}
           </fieldset>
 
@@ -680,7 +631,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
 
           </div>
 
-          <aside className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-0">
+          <aside className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-16">
             <section className="rounded-xl border border-border/70 bg-muted/20 p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Request summary</p>
               <p className="mt-3 text-2xl font-semibold tracking-tight tabular-nums">
@@ -744,7 +695,7 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
             </div>
           )}
 
-          <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-1 flex flex-col gap-3 border-t border-border/70 bg-overlay-surface/95 px-4 py-3 backdrop-blur-sm sm:-mx-5 sm:-mb-5 sm:px-5 sm:py-4">
+          <div className="mt-1 flex flex-col gap-3 border-t border-border-soft pt-4">
             {progress && <Alert tone="info" className="px-3 py-2 text-xs">{progress}</Alert>}
             {error && <Alert tone="err" className="px-3 py-2 text-xs">{error}</Alert>}
             <div className="flex gap-2">
@@ -753,8 +704,8 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
                   <ArrowLeft data-icon="inline-start" aria-hidden /> Back
                 </Button>
               ) : (
-                <Button type="button" variant="outline" disabled={loading} onClick={onClose} className="h-10 flex-1">
-                  <X data-icon="inline-start" aria-hidden /> Cancel
+                <Button type="button" variant="outline" disabled={loading} onClick={() => router.push("/account")} className="h-10 flex-1">
+                  <ArrowLeft data-icon="inline-start" aria-hidden /> Back to account
                 </Button>
               )}
               <Button type="submit" variant="brand" disabled={enabledMethods.length === 0} loading={loading} loadingLabel={progress ?? (isDeposit ? "Submitting deposit" : "Submitting withdrawal")} className="h-10 flex-2">
@@ -772,8 +723,8 @@ export function WalletModal({ open, onClose, onDone, mode: initialMode = "deposi
           </div>
         </form>
         )}
-      </div>
-    </Dialog>
+      </section>
+    </div>
   );
 }
 

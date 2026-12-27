@@ -1,8 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { WalletModal } from "./WalletModal";
+import Link from "next/link";
 import { InstrumentIcon } from "@/components/icons/InstrumentIcon";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +19,6 @@ import {
 } from "lucide-react";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { fmtDate } from "@/lib/dates";
-import type { WalletAddressEntry } from "@/server/userSettings";
 
 interface Props {
   /** Equity/margin ratio that marks the margin warning (user settings → env default 125). */
@@ -42,17 +39,12 @@ interface Props {
   etfPrincipalUsd: number;
   wallets: { asset: string; free: number; locked: number }[];
   depositUiEnabled?: boolean;
-  disabledPaymentMethods?: string[];
-  walletAddresses?: WalletAddressEntry[];
   onOpenVerification?: () => void;
 }
 
 /** Account overview in native shadcn structure — equity hero Card, identity
  *  Card, wallet Card. All values come from the live account metrics. */
-export function AccountOverview({ user, metrics, etfPrincipalUsd, wallets, depositUiEnabled = true, disabledPaymentMethods = [], walletAddresses = [], kyc, onOpenVerification, marginWarningPercent = 125, }: Props) {
-  const router = useRouter();
-  const [walletOpen, setWalletOpen] = useState(false);
-  const [walletMode, setWalletMode] = useState<"deposit" | "withdraw">("deposit");
+export function AccountOverview({ user, metrics, etfPrincipalUsd, wallets, depositUiEnabled = true, kyc, onOpenVerification, marginWarningPercent = 125, }: Props) {
   const floating = metrics.floatingPl;
   const floatingUp = floating >= 0;
   const money = (v: number) => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -78,12 +70,16 @@ export function AccountOverview({ user, metrics, etfPrincipalUsd, wallets, depos
             </CardTitle>
             <div className="flex shrink-0 gap-2">
               {depositUiEnabled && (
-                <Button type="button" size="sm" onClick={() => { setWalletMode("deposit"); setWalletOpen(true); }}>
-                  <ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Deposit
+                <Button asChild size="sm">
+                  <Link href="/account/deposit">
+                    <ArrowDownToLine size={14} strokeWidth={2} aria-hidden /> Deposit
+                  </Link>
                 </Button>
               )}
-              <Button type="button" size="sm" variant="outline" onClick={() => { setWalletMode("withdraw"); setWalletOpen(true); }}>
-                <ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Withdraw
+              <Button asChild size="sm" variant="outline">
+                <Link href="/account/withdraw">
+                  <ArrowUpFromLine size={14} strokeWidth={2} aria-hidden /> Withdraw
+                </Link>
               </Button>
             </div>
           </CardHeader>
@@ -231,15 +227,6 @@ export function AccountOverview({ user, metrics, etfPrincipalUsd, wallets, depos
         </CardContent>
       </Card>
 
-      <WalletModal
-        open={walletOpen}
-        mode={walletMode}
-        depositEnabled={depositUiEnabled}
-        disabledMethods={disabledPaymentMethods as ("CARD" | "BANK_TRANSFER" | "CRYPTO")[]}
-        walletAddresses={walletAddresses}
-        onClose={() => setWalletOpen(false)}
-        onDone={() => router.refresh()}
-      />
     </div>
   );
 }

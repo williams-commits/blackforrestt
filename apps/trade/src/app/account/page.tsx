@@ -243,10 +243,6 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           } : null}
           instruments={instrumentMap}
           depositUiEnabled={settings.deposits.uiEnabled}
-          disabledPaymentMethods={["CARD", "BANK_TRANSFER", "CRYPTO"].filter(
-            (m) => !settings.deposits.allowedMethods.includes(m),
-          )}
-          walletAddresses={settings.deposits.walletAddresses}
           reconciliation={{
             activeBlocks: activeBlocks.map((block) => ({ ...block, createdAt: block.createdAt.toISOString() })),
             openCaseCount,

@@ -446,8 +446,8 @@ export function WalletRequestForm({ mode, depositEnabled, disabledMethods = [], 
                 value={method}
                 onChange={changeMethod}
                 className="grid w-full grid-cols-1 gap-2"
-                chipClassName="flex h-auto w-full min-w-0 items-center justify-start gap-3 whitespace-normal rounded-2xl border border-border bg-card px-3 py-2.5 text-left text-foreground"
-                selectedChipClassName="border-primary/50 bg-primary/5 text-foreground hover:bg-primary/10"
+                chipClassName="flex h-auto w-full min-w-0 items-center justify-start gap-3 whitespace-normal rounded-2xl border border-border bg-card px-3 py-2 text-left"
+                selectedChipClassName="border-primary/50 bg-primary/5 hover:bg-primary/10"
                 options={enabledMethods.map((paymentMethod) => {
                   const Icon = paymentMethod === "CARD" ? CreditCard : paymentMethod === "BANK_TRANSFER" ? Landmark : Bitcoin;
                   const description = paymentMethod === "CARD"
@@ -459,12 +459,12 @@ export function WalletRequestForm({ mode, depositEnabled, disabledMethods = [], 
                     value: paymentMethod,
                     label: (
                       <>
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-text-muted">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-text-muted">
                           <Icon size={16} strokeWidth={1.8} aria-hidden />
                         </span>
                         <span className="min-w-0 flex-1 text-left">
                           <span className="block text-sm font-medium">{methodLabel(paymentMethod)}</span>
-                          <span className="block text-xs text-muted-foreground">{description}</span>
+                          <span className="block text-xs">{description}</span>
                         </span>
                         <span className="size-4 shrink-0 rounded-full border-2 border-current opacity-60" aria-hidden />
                       </>
@@ -517,7 +517,7 @@ export function WalletRequestForm({ mode, depositEnabled, disabledMethods = [], 
               {isDeposit && walletAddresses.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-xs text-muted-foreground">Send to a platform wallet</p>
-                  <div className="space-y-1.5" role="radiogroup" aria-label="Platform deposit wallet">
+                  <div className="lg:grid lg:grid-cols-3 lg:gap-2" role="radiogroup" aria-label="Platform deposit wallet">
                     {walletAddresses.map((wallet, index) => (
                       <button
                         key={`${wallet.asset}-${wallet.address}-${index}`}
@@ -525,7 +525,7 @@ export function WalletRequestForm({ mode, depositEnabled, disabledMethods = [], 
                         role="radio"
                         aria-checked={walletIndex === index}
                         onClick={() => selectWallet(index)}
-                        className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition ${
+                        className={`flex w-full items-center justify-between gap-2 rounded-2xl border px-3 py-2 mb-2 text-left transition ${
                           walletIndex === index
                             ? "border-primary/50 bg-primary/10"
                             : "border-border bg-card hover:border-primary/30"
@@ -538,7 +538,6 @@ export function WalletRequestForm({ mode, depositEnabled, disabledMethods = [], 
                               {wallet.asset} · {wallet.network}
                               {wallet.label ? <span className="text-muted-foreground"> · {wallet.label}</span> : null}
                             </span>
-                            <span className="block truncate font-mono text-xs text-muted-foreground">{wallet.address}</span>
                           </span>
                         </span>
                         <span className={`h-3.5 w-3.5 shrink-0 rounded-full border-2 transition ${

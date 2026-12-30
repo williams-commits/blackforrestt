@@ -25,12 +25,13 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 
 interface Props {
-  current?: "trade" | "spot" | "etfs" | "account";
+  current?: "trade" | "spot" | "etfs" | "account" | "admin";
   sticky?: boolean;
   accountSidebar?: boolean;
   accountSidebarCollapsed?: boolean;
   accountSidebarToggle?: React.ReactNode;
   depositUiEnabled?: boolean;
+  headerExtra?: React.ReactNode;
 }
 
 /** Compact workspace and account actions; market and account summaries live in the footer. */
@@ -41,6 +42,7 @@ export function AccountBar({
   accountSidebarCollapsed = false,
   accountSidebarToggle,
   depositUiEnabled = true,
+  headerExtra,
 }: Props) {
   const account = useForexStore((s) => s.account);
   const { data: session } = useSession();
@@ -95,6 +97,7 @@ export function AccountBar({
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+        {headerExtra}
         <TradeSearchButton className="rounded-md bg-transparent hover:bg-panel-2" size="sm" />
         <TerminalNotifications />
         <LanguageSwitcher />

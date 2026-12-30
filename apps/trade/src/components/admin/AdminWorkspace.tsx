@@ -21,7 +21,7 @@ import { useCommandDialog } from "@/components/ui/useCommandDialog";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 import { ADMIN_TAB_ICONS, TabIcon, type LucideIcon } from "@/components/ui/tabIcons";
-import { ClipboardCheck, CreditCard, HeartPulse, IdCard, LayoutDashboard, LayoutGrid, BookOpenText, ListTree, Plus, RotateCcw, Scale, ShieldCheck, Users, X } from "lucide-react";
+import { ClipboardCheck, CreditCard, HeartPulse, IdCard, LayoutDashboard, LayoutGrid, BookOpenText, ListTree, PanelLeftClose, PanelLeftOpen, Plus, RotateCcw, Scale, ShieldCheck, Users, X } from "lucide-react";
 import { CsvExportButton } from "@/components/ui/CsvExport";
 import { createDeviceId } from "@/lib/device";
 import { cn } from "@/lib/utils";
@@ -47,6 +47,7 @@ import { StatCard } from "@/components/ui/StatCard";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/Textarea";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AccountBar } from "@/components/trade/AccountBar";
 
 type Permission = string;
 type TabKey =
@@ -71,6 +72,7 @@ type TabKey =
 interface Props {
   permissions: Permission[];
   simpleApproval?: boolean;
+  isSimulation?: boolean;
 }
 
 interface Resource<T> {
@@ -180,7 +182,7 @@ interface BadgeStats {
   stats?: { pendingKyc?: number; pendingPayments?: number; pendingChanges?: number };
 }
 
-export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
+export function AdminWorkspace({ permissions, simpleApproval = false, isSimulation = true }: Props) {
   const allowedTabs = useMemo(
     () => TAB_DEFINITIONS.filter((tab) => permissions.includes(tab.permission)),
     [permissions],
@@ -188,6 +190,7 @@ export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
   const allowedKeys = useMemo(() => new Set(allowedTabs.map((t) => t.key)), [allowedTabs]);
   const [tab, setTabState] = useState<TabKey>(allowedTabs[0]?.key ?? "overview");
   const [navOpen, setNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [chatWith, setChatWith] = useState<{ userId: string; label: string } | null>(null);
   // Role change prefill from the Users tab — opens the Approvals composer
   // with the target already selected (admin creation via UI, maker-checker).
@@ -209,6 +212,10 @@ export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
     }
   }, []);
 
+  useEffect(() => {
+    setSidebarCollapsed(window.localStorage.getItem("blckforest:admin-sidebar") === "collapsed");
+  }, []);
+
   // Browser Back/Forward move between tabs (URL kept in sync below).
   useEffect(() => {
     const onPopState = () => {
@@ -228,6 +235,14 @@ export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
     const url = new URL(window.location.href);
     url.searchParams.set("tab", next);
     window.history.pushState(null, "", url);
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((current) => {
+      const next = !current;
+      window.localStorage.setItem("blckforest:admin-sidebar", next ? "collapsed" : "open");
+      return next;
+    });
   }, []);
 
   // Lightweight queue counts for the sidebar badges. Skips polling while hidden.
@@ -283,7 +298,7 @@ export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
 
   const can = useCallback((permission: Permission) => permissions.includes(permission), [permissions]);
 
-  const tabButton = (item: { key: TabKey; label: string }, mode: "sidebar" | "sheet") => {
+  const tabButton = (item: { key: TabKey; label: string }, mode: "sidebar" | "sheet", collapsed = false) => {
     const active = tab === item.key;
     const badge = badgeFor(item.key);
     const tabIcon = ADMIN_TAB_ICONS[item.key];
@@ -297,14 +312,15 @@ export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
         }}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          "relative flex w-full items-center rounded-md text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          collapsed ? "mx-auto size-10 justify-center" : "gap-2.5 px-3 py-2 text-left",
           active
-            ? "bg-accent text-accent-foreground"
+            ? "bg-brand-soft font-medium text-brand before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand"
             : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
         )}
       >
         {tabIcon && <TabIcon icon={tabIcon} size={16} />}
-        <span className="min-w-0 truncate">{item.label}</span>
+        <span className={collapsed ? "sr-only" : "min-w-0 truncate"}>{item.label}</span>
         {badge != null && badge > 0 && (
           <span className={cn(
             "ml-auto rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums",
@@ -317,17 +333,17 @@ export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
     );
   };
 
-  const groupedNav = (mode: "sidebar" | "sheet") => (
+  const groupedNav = (mode: "sidebar" | "sheet", collapsed = false) => (
     <nav aria-label="Administrative modules">
       {NAV_SECTIONS.map((section) => {
         const items = allowedTabs.filter((t) => section.tabs.includes(t.key));
         if (items.length === 0) return null;
         return (
-          <div key={section.label} className="mb-2 last:mb-0">
-            <p className="px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground first:pt-1">{section.label}</p>
+          <div key={section.label} className={cn("mb-2 last:mb-0", collapsed && "mb-1")}>
+            {!collapsed && <p className="px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground first:pt-1">{section.label}</p>}
             <ul className="flex flex-col gap-0.5">
               {items.map((item) => (
-                <li key={item.key}>{tabButton(item, mode)}</li>
+                <li key={item.key}>{tabButton(item, mode, collapsed)}</li>
               ))}
             </ul>
           </div>
@@ -339,31 +355,76 @@ export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
   const activeBadge = badgeFor(tab);
 
   return (
-    <div>
-      <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8 xl:grid-cols-[240px_minmax(0,1fr)]">
-        {/* Desktop: grouped vertical sidebar. Mobile/tablet: grouped section sheet. */}
-        <div className="hidden lg:block">
-          <div className="bevel-surface sticky top-20 rounded-xl bg-card p-2">
-            {groupedNav("sidebar")}
-          </div>
-        </div>
-        <button
+    <>
+    <AccountBar
+      current="admin"
+      sticky
+      accountSidebar
+      accountSidebarCollapsed={sidebarCollapsed}
+      accountSidebarToggle={
+        <Button
           type="button"
-          onClick={() => setNavOpen(true)}
-          aria-haspopup="dialog"
-          className="bevel-surface mb-5 flex w-full items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 lg:hidden"
+          variant="ghost"
+          size="icon-sm"
+          onClick={toggleSidebar}
+          aria-label={sidebarCollapsed ? "Expand admin navigation" : "Collapse admin navigation"}
+          aria-expanded={!sidebarCollapsed}
+          title={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
+          className="shrink-0 text-muted-foreground"
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <LayoutGrid size={16} strokeWidth={2} aria-hidden className="shrink-0 text-muted-foreground" />
-            <span className="truncate text-sm font-medium">{activeTab?.label ?? "Overview"}</span>
-            {activeBadge != null && activeBadge > 0 && (
-              <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground">{activeBadge}</span>
-            )}
-          </span>
-          <span className="shrink-0 text-xs font-medium text-muted-foreground">All sections</span>
-        </button>
-
-        <div className="min-w-0 space-y-4">
+          {sidebarCollapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+        </Button>
+      }
+      headerExtra={
+        <span
+          className={`hidden rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide sm:inline-flex ${
+            isSimulation
+              ? "border-transparent bg-(--term-warning-bg) text-(--term-warning-fg)"
+              : "border-down/30 bg-down/10 text-down"
+          }`}
+          title={`Market data mode: ${isSimulation ? "simulation" : "live"}`}
+        >
+          {isSimulation ? "SIM" : "Live"}
+        </span>
+      }
+    />
+    <div className={cn(
+      "relative z-10 grid min-w-0 grid-cols-1 bg-canvas transition-[grid-template-columns] duration-200 motion-reduce:transition-none lg:gap-0",
+      sidebarCollapsed
+        ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]"
+        : "lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)]",
+    )}>
+        <aside className="hidden lg:block">
+          <div className={cn(
+            "fixed left-0 top-12 z-30 h-[calc(100dvh-3rem)] transition-[width] duration-200 ease-in-out motion-reduce:transition-none",
+            sidebarCollapsed ? "w-18" : "w-55 xl:w-60",
+          )}>
+            <div className="flex h-full min-h-0 flex-col overflow-hidden bg-canvas p-2">
+              <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+                {groupedNav("sidebar", sidebarCollapsed)}
+              </div>
+            </div>
+          </div>
+        </aside>
+        <div className="min-w-0 bg-canvas lg:pr-4">
+          <div className="min-h-screen min-w-0 lg:min-h-[calc(100dvh-3rem)] lg:rounded-t-2xl lg:border-2 lg:border-border lg:bg-panel">
+            <div className="mx-auto w-full max-w-360 px-4 py-8 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:px-6 sm:py-8 md:pb-6 lg:px-8">
+              <button
+                type="button"
+                onClick={() => setNavOpen(true)}
+                aria-haspopup="dialog"
+                className="bevel-surface mb-5 flex w-full items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 lg:hidden"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <LayoutGrid size={16} strokeWidth={2} aria-hidden className="shrink-0 text-muted-foreground" />
+                  <span className="truncate text-sm font-medium">{activeTab?.label ?? "Overview"}</span>
+                  {activeBadge != null && activeBadge > 0 && (
+                    <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground">{activeBadge}</span>
+                  )}
+                </span>
+                <span className="shrink-0 text-xs font-medium text-muted-foreground">All sections</span>
+              </button>
+              <div className="min-w-0 space-y-4">
 
       {tab === "overview" && <OverviewPanel />}
       {tab === "users" && <UsersPanel canAdjustBalance={can("USER_BALANCE_ADJUST")} canManage={can("USER_ACCESS_MANAGE")} onOpenChat={(user) => { setChatWith({ userId: user.id, label: user.name ?? user.email ?? user.id }); setTab("messages"); }} onProposeRole={can("USER_ACCESS_MANAGE") ? (user, action) => { setRoleChangeFor({ userId: user.id, label: user.name ?? user.email ?? user.id, action }); setTab("changes"); } : undefined} />}
@@ -390,6 +451,9 @@ export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
           canProposeInstrument={can("INSTRUMENT_MANAGE")}
         />
       )}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       <Sheet open={navOpen} onOpenChange={setNavOpen}>
@@ -403,7 +467,7 @@ export function AdminWorkspace({ permissions, simpleApproval = false }: Props) {
           </div>
         </SheetContent>
       </Sheet>
-    </div>
+    </>
   );
 }
 

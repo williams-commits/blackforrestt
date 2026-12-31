@@ -23,6 +23,7 @@ import { UserAvatar } from "@/components/ui/UserAvatar";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { TradingThemeControl } from "./TradingThemeControl";
 
 interface Props {
   current?: "trade" | "spot" | "etfs" | "account" | "admin";
@@ -97,6 +98,7 @@ export function AccountBar({
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+        {current === "trade" && <TradingThemeControl />}
         {headerExtra}
         <TradeSearchButton className="rounded-md bg-transparent hover:bg-panel-2" size="sm" />
         <TerminalNotifications />

@@ -29,7 +29,7 @@ export function MarketMarkers({
 }: {
   instrument: InstrumentView;
   marketDataConnected: boolean;
-  view: "market" | "book";
+  view: "market" | "book" | "recent" | "depth";
 }) {
   const [now, setNow] = useState(() => Date.now());
   const quote = useForexStore((s) => s.quote);
@@ -98,6 +98,32 @@ export function MarketMarkers({
     : quoteAge == null
       ? "Timestamp unknown"
       : `${isLive ? "Updated" : "Last quote"} · ${formatQuoteAge(quoteAge)} ago`;
+
+  if (view === "recent" || view === "depth") {
+    const depth = view === "depth";
+    return (
+      <section aria-label={depth ? "Market depth" : "Recent trades"} className="flex h-full min-h-0 flex-col bg-canvas">
+        <PanelHeading
+          icon={depth ? <CandlestickChart size={15} strokeWidth={1.8} aria-hidden /> : <Clock3 size={15} strokeWidth={1.8} aria-hidden />}
+          eyebrow="Market"
+          title={depth ? "Market Depth" : "Recent Trades"}
+          detail={instrument.symbol}
+          status={marketDataStatus}
+          live={isLive}
+        />
+        <div className="flex min-h-0 flex-1 items-center justify-center p-5 text-center">
+          <div className="max-w-xs">
+            <p className="text-sm font-semibold text-text">
+              {depth ? "Aggregated depth unavailable" : "Recent trade tape unavailable"}
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-text-faint">
+              The current market-data feed provides best bid/ask quotes only. It does not expose aggregated order-book levels or a trade tape, so this Flat 2027 view remains honest instead of showing simulated data.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   if (view === "book") {
     return (

@@ -68,9 +68,10 @@ export function InstrumentMarketStatus({
   placement?: "header" | "footer" | "panel";
 }) {
   const router = useRouter();
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(0);
 
   useEffect(() => {
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
@@ -82,7 +83,7 @@ export function InstrumentMarketStatus({
     hour12: false,
     timeZone: marketHoursForSymbol(instrument.symbol).timezone,
   }), [instrument.symbol]);
-  const clock = clockFormatter.format(new Date(now));
+  const clock = now ? clockFormatter.format(new Date(now)) : "—";
 
   const providerTimestamp = instrument.marketData.provider_timestamp;
   const ageMs = providerTimestamp == null

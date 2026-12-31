@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PanelLeftClose, PanelLeftOpen, Ellipsis } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Ellipsis, BookOpen, CandlestickChart, ListOrdered, Layers3, Search, UserRound } from "lucide-react";
 import { useForexSocket } from "@/hooks/useForexSocket";
 import { useForexStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,8 @@ import { AccountBar } from "./AccountBar";
 import { InstrumentMarketStatus } from "./InstrumentMarketStatus";
 import { ChartPanel } from "./ChartPanel";
 import { TradingSideWorkspace } from "./TradingSideWorkspace";
+import { TradePanel } from "./TradePanel";
+import { Flat2027TradingWorkspace } from "./Flat2027TradingWorkspace";
 import { PositionsTable } from "./PositionsTable";
 import { InstrumentSelector } from "./InstrumentSelector";
 import { InstrumentSwitcherSheet } from "./InstrumentSwitcherSheet";
@@ -19,6 +21,7 @@ import {
   rememberMobileSymbol,
 } from "./MobileTabBar";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface Props {
   instrument: InstrumentView;
@@ -59,6 +62,70 @@ export function Dashboard({
   const instrumentCatalogLoaded = useForexStore((state) => state.instrumentCatalogLoaded);
   const liveInstruments = instrumentCatalogLoaded ? storeInstruments : instruments;
   const orderController = useOpenPosition();
+  const [tradingTheme, setTradingTheme] = useState<"initializing" | "classic" | "modern">("initializing");
+  const themePreferenceSeqRef = useRef(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    const preferenceSeq = ++themePreferenceSeqRef.current;
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 3_000);
+    let localTheme: "classic" | "modern" = "modern";
+    try {
+      localTheme = window.localStorage.getItem("blckforest-trading-theme") === "current"
+        ? "classic"
+        : "modern";
+    } catch {
+      localTheme = "modern";
+    }
+
+    const sync = () => {
+      const value = document.documentElement.dataset.tradingTheme;
+      if (value === "current") {
+        themePreferenceSeqRef.current += 1;
+        setTradingTheme("classic");
+        return;
+      }
+      if (value === "modern") {
+        themePreferenceSeqRef.current += 1;
+        setTradingTheme("modern");
+        return;
+      }
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-trading-theme"] });
+
+    void (async () => {
+      let next = localTheme;
+      try {
+        const response = await fetch("/api/preferences/trading-theme", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await response.json().catch(() => ({})) as { theme?: "current" | "modern" | null };
+        if (response.ok && (data.theme === "current" || data.theme === "modern")) {
+          next = data.theme === "current" ? "classic" : "modern";
+        }
+      } catch (cause) {
+        if (!(cause instanceof DOMException && cause.name === "AbortError")) {
+          next = localTheme;
+        }
+      }
+      const remaining = Math.max(0, 600 - (Date.now() - startedAt));
+      window.setTimeout(() => {
+        if (cancelled || themePreferenceSeqRef.current !== preferenceSeq) return;
+        setTradingTheme(next);
+      }, remaining);
+    })();
+
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, []);
 
   // In-place instrument switching: the route symbol seeds the workspace, but
   // selecting another instrument only swaps market data (store resubscribes)
@@ -104,6 +171,7 @@ export function Dashboard({
   const dockHeightRef = useRef(DEFAULT_DOCK_HEIGHT);
   const mobileDockHeightRef = useRef(DEFAULT_MOBILE_DOCK_HEIGHT);
   const dockResizeRef = useRef<{ startY: number; startHeight: number; isPhone: boolean } | null>(null);
+  const flatMobileOrderRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!openTradePanel) return;
@@ -122,6 +190,15 @@ export function Dashboard({
 
   const openTrade = useCallback((side: PositionSide | null = null) => {
     setTradeSide(side);
+    const flatMobile = window.matchMedia("(max-width: 767px)").matches &&
+      document.documentElement.dataset.tradingTheme === "modern";
+    if (flatMobile) {
+      setTradeOpen(false);
+      window.requestAnimationFrame(() => {
+        flatMobileOrderRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      return;
+    }
     if (window.matchMedia("(min-width: 1024px)").matches) return;
     setTradeOpen(true);
   }, []);
@@ -258,6 +335,51 @@ export function Dashboard({
     );
   }
 
+  if (tradingTheme === "initializing") {
+    return <ModernThemeSkeleton />;
+  }
+
+  if (tradingTheme === "modern") {
+    return (
+      <Flat2027TradingWorkspace
+        instrument={activeInstrument}
+        instruments={liveInstruments}
+        orderController={orderController}
+        marketDataConnected={status === "open"}
+        marketDataMode={marketDataMode}
+        depositUiEnabled={depositUiEnabled}
+        marginWarningPercent={marginWarningPercent}
+        activeSymbol={activeInstrument.symbol}
+        onSwitchInstrument={switchInstrument}
+        onOpenTrade={openTrade}
+        initialSide={tradeSide}
+      />
+    );
+  }
+
+  function ModernThemeSkeleton() {
+    return (
+      <div role="status" aria-label="Loading Modern trading workspace" className="trade-workspace terminal-ui flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-canvas">
+        <Skeleton className="h-12 shrink-0 rounded-none" />
+        <div className="hidden min-h-0 flex-1 grid-cols-[52px_minmax(0,1fr)_620px] grid-rows-[52px_minmax(0,1fr)_190px] gap-px bg-border-soft md:grid max-[1399px]:grid-cols-[52px_minmax(0,1fr)_520px]">
+          <Skeleton className="row-span-3 rounded-none" />
+          <Skeleton className="col-start-2 col-end-4 row-start-1 rounded-none" />
+          <Skeleton className="col-start-2 row-start-2 rounded-none" />
+          <div className="col-start-3 row-start-2 grid grid-cols-[280px_340px] max-[1399px]:grid-cols-[200px_320px]">
+            <Skeleton className="rounded-none" />
+            <Skeleton className="rounded-none" />
+          </div>
+          <Skeleton className="col-start-2 col-end-4 row-start-3 rounded-none" />
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-px bg-border-soft md:hidden">
+          <Skeleton className="h-[42dvh] shrink-0 rounded-none" />
+          <Skeleton className="min-h-96 flex-1 rounded-none" />
+        </div>
+        <Skeleton className="h-10 shrink-0 rounded-none" />
+      </div>
+    );
+  }
+
   return (
     <div className="trade-workspace terminal-ui flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-canvas pb-[calc(env(safe-area-inset-bottom)+4.75rem)] md:pb-0">
       <AccountBar
@@ -266,6 +388,7 @@ export function Dashboard({
       {/* Keep market discovery, charting, and order entry in stable columns on
           desktop; smaller screens open the same ticket in a right-side sheet. */}
       <div
+        data-watchlist-open={watchlistOpen}
         className={cn(
           "grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-0 bg-panel lg:gap-1",
           watchlistOpen
@@ -275,8 +398,31 @@ export function Dashboard({
       >
         {/* Market discovery rail — desktop only; collapses to a slim strip. */}
         <aside className="hidden min-h-0 lg:block">
+          <div data-flat-icon-rail="true" className="hidden h-full w-full flex-col items-center gap-1 bg-panel py-2">
+            <button type="button" aria-label="Chart" title="Chart" className="flex size-9 items-center justify-center text-brand">
+              <CandlestickChart size={17} strokeWidth={1.8} aria-hidden />
+            </button>
+            <button type="button" aria-label="Search markets" title="Search markets" onClick={() => setSwitcherOpen(true)} className="flex size-9 items-center justify-center text-text-muted hover:text-text">
+              <Search size={16} strokeWidth={1.8} aria-hidden />
+            </button>
+            <button type="button" aria-label="Order book" title="Order book" onClick={() => window.dispatchEvent(new CustomEvent("blckforest:flat-market-view", { detail: "book" }))} className="flex size-9 items-center justify-center text-text-muted hover:text-text">
+              <BookOpen size={16} strokeWidth={1.8} aria-hidden />
+            </button>
+            <button type="button" aria-label="Recent trades" title="Recent trades" onClick={() => window.dispatchEvent(new CustomEvent("blckforest:flat-market-view", { detail: "recent" }))} className="flex size-9 items-center justify-center text-text-muted hover:text-text">
+              <ListOrdered size={16} strokeWidth={1.8} aria-hidden />
+            </button>
+            <button type="button" aria-label="Market depth" title="Market depth" onClick={() => window.dispatchEvent(new CustomEvent("blckforest:flat-market-view", { detail: "depth" }))} className="flex size-9 items-center justify-center text-text-muted hover:text-text">
+              <Layers3 size={16} strokeWidth={1.8} aria-hidden />
+            </button>
+            <button type="button" aria-label="Positions" title="Positions" onClick={toggleDock} className="flex size-9 items-center justify-center text-text-muted hover:text-text">
+              <PanelLeftOpen size={16} strokeWidth={1.8} aria-hidden />
+            </button>
+            <button type="button" aria-label="Account" title="Account" onClick={() => window.location.assign("/account")} className="mt-auto flex size-9 items-center justify-center text-text-muted hover:text-text">
+              <UserRound size={16} strokeWidth={1.8} aria-hidden />
+            </button>
+          </div>
           {watchlistOpen ? (
-            <div className="flex h-full flex-col bg-canvas border-r border-border-soft">
+            <div data-current-watchlist="true" className="flex h-full flex-col bg-canvas border-r border-border-soft">
               <InstrumentSelector
                 activeSymbol={activeInstrument.symbol}
                 onSelect={switchInstrument}
@@ -294,7 +440,7 @@ export function Dashboard({
               />
             </div>
           ) : (
-            <div className="flex h-full w-full flex-col items-center gap-1 bg-panel py-2">
+            <div data-current-watchlist="true" className="flex h-full w-full flex-col items-center gap-1 bg-panel py-2">
               <button
                 type="button"
                 onClick={toggleWatchlist}
@@ -318,6 +464,19 @@ export function Dashboard({
             onSwitchInstrument={() => setSwitcherOpen(true)}
             onOpenTrade={openTrade}
           />
+          <div
+            ref={flatMobileOrderRef}
+            data-flat-mobile-order="true"
+            className="hidden"
+          >
+            <TradePanel
+              instrument={activeInstrument}
+              orderController={orderController}
+              marketDataConnected={status === "open"}
+              initialSide={tradeSide}
+              onSwitchInstrument={() => setSwitcherOpen(true)}
+            />
+          </div>
         </main>
 
         <aside aria-label="Trading workspace" className="hidden min-h-0 border-l border-border-soft bg-canvas lg:flex">

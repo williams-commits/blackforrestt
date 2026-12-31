@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./flat2027.css";
 
 /* `dark:` utilities follow the app theme toggle (.dim on <html>) — not the
    OS color-scheme preference, and not CRM's data-theme selector. Registry

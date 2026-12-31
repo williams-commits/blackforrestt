@@ -1,0 +1,142 @@
+/* Modern trading theme — opt-in via data-trading-theme="modern".
+   Current theme remains untouched. */
+
+html[data-trading-theme="modern"] .trade-workspace,
+html[data-trading-theme="modern"] .trade-workspace * {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace,
+html[data-trading-theme="modern"] .trade-workspace .glass-noise,
+html[data-trading-theme="modern"] .trade-workspace .bevel-surface,
+html[data-trading-theme="modern"] .trade-workspace [data-slot="card"] {
+  background-image: none !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace .bevel-surface,
+html[data-trading-theme="modern"] .trade-workspace [data-slot="card"] {
+  border: 0 !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace button,
+html[data-trading-theme="modern"] .trade-workspace input,
+html[data-trading-theme="modern"] .trade-workspace [data-slot="input"],
+html[data-trading-theme="modern"] .trade-workspace [data-slot="select-trigger"],
+html[data-trading-theme="modern"] .trade-workspace [data-slot="chip"] {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [class*="rounded"] {
+  border-radius: 0 !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-slot="input"],
+html[data-trading-theme="modern"] .trade-workspace [data-slot="select-trigger"],
+html[data-trading-theme="modern"] .trade-workspace [data-slot="chip"],
+html[data-trading-theme="modern"] .trade-workspace button {
+  background-image: none !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-slot="input"],
+html[data-trading-theme="modern"] .trade-workspace [data-slot="select-trigger"] {
+  background-color: var(--color-panel-2) !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-slot="chip"] {
+  background-color: var(--color-panel-2) !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-slot="chip"][aria-pressed="true"] {
+  background-color: var(--color-brand-soft) !important;
+  color: var(--color-text) !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-activity-dock] {
+  border-top: 1px solid var(--color-border-soft);
+}
+
+@media (min-width: 1024px) {
+  html[data-trading-theme="modern"] .trade-workspace div[data-watchlist-open] {
+    grid-template-columns: 52px minmax(0, 1fr) 520px !important;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-icon-rail="true"] {
+    display: flex !important;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-current-watchlist="true"] {
+    display: none !important;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-desktop-tabs="true"] {
+    display: none !important;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-desktop="true"] {
+    display: flex !important;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-desktop="true"] > section:first-child {
+    width: 200px;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-desktop="true"] > section:last-child {
+    width: 320px;
+  }
+}
+
+@media (min-width: 1400px) {
+  html[data-trading-theme="modern"] .trade-workspace div[data-watchlist-open] {
+    grid-template-columns: 52px minmax(0, 1fr) 620px !important;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-desktop="true"] > section:first-child {
+    width: 280px;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-desktop="true"] > section:last-child {
+    width: 340px;
+  }
+}
+
+@media (max-width: 767px) {
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-workspace="true"] .flat2027-grid {
+    display: flex !important;
+    flex-direction: column;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-workspace="true"] .flat2027-rail,
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-workspace="true"] .flat2027-header,
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-workspace="true"] .flat2027-market-ticket,
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-workspace="true"] .flat2027-footer {
+    display: none !important;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-workspace="true"] .flat2027-chart {
+    height: 42dvh !important;
+    min-height: 42dvh !important;
+    flex: 0 0 42dvh !important;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-workspace="true"] .flat2027-mobile-order {
+    display: block !important;
+    min-height: 34rem;
+  }
+  html[data-trading-theme="modern"] .trade-workspace main#main-content {
+    display: flex !important;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  html[data-trading-theme="modern"] .trade-workspace main#main-content > [data-testid="professional-chart-panel"] {
+    height: 42dvh !important;
+    min-height: 42dvh !important;
+    flex: 0 0 42dvh !important;
+  }
+  html[data-trading-theme="modern"] .trade-workspace [data-flat-mobile-order="true"] {
+    display: block !important;
+    flex: 1 0 auto;
+    min-height: 34rem;
+    background: var(--color-panel);
+    border-top: 1px solid var(--color-border-soft);
+  }
+}
+
+html[data-trading-theme="current"] .trade-workspace [data-flat-only="true"] {
+  display: none !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-flat-only="true"] {
+  display: flex !important;
+}

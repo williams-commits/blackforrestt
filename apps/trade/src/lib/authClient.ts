@@ -1,7 +1,7 @@
 export const INVALID_CREDENTIALS_MESSAGE =
-  "The email, password, MFA code, or recovery code is incorrect.";
+  "The email, password, MFA code is incorrect.";
 export const AUTH_SERVICE_MESSAGE =
-  "The sign-in service is unavailable. Check the application health and try again.";
+  "The signin service is unavailable.";
 
 /** Accept only application-local callback paths. */
 export function safeCallbackUrl(value: string | null | undefined): string {

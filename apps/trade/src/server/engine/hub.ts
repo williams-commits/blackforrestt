@@ -54,6 +54,7 @@ import { candleCacheHealth, fetchCandles, seedCandleHistory } from "./candleFetc
 import { getAlphavantageFeed, type AlphaVantageFeed } from "./alphavantageFeed";
 import { seedAlphavantageCandles } from "./alphavantageCandles";
 import { getGenericFeed, type GenericFeed } from "./genericFeed";
+import { fallbackActivationFor, getFallbackFeed, type FallbackFeed } from "./fallbackFeed";
 import { getMarketDataMode } from "./marketDataMode";
 import { marketDataPolicyFor } from "./marketDataPolicy";
 import { marketDataPublisherHealth, publishMarketDataRecord } from "./marketDataPublisher";
@@ -222,6 +223,7 @@ class Hub {
   private feedClient: FeedClient | null = null;
   private avFeed: AlphaVantageFeed | null = null;
   private genericFeed: GenericFeed | null = null;
+  private fallbackFeed: FallbackFeed | null = null;
   private projectionRefreshes = new Map<string, Promise<AccountMetricsView>>();
   private candleHistoryRequests = new Map<string, Promise<"finnhub" | "simulated">>();
   private seededCandleIntervals = new Set<string>();
@@ -682,6 +684,8 @@ class Hub {
     this.avFeed = null;
     this.genericFeed?.stop();
     this.genericFeed = null;
+    this.fallbackFeed?.stop();
+    this.fallbackFeed = null;
     await this.persistOpenPositions();
   }
 
@@ -700,6 +704,21 @@ class Hub {
       return;
     }
 
+    if (mode === "finnhub") {
+      this.fallbackFeed = getFallbackFeed((symbol, price, timestamp, provider) => {
+        const state = this.instruments.get(symbol);
+        if (!state || !this.shouldUseFallback(state)) return;
+        this.setLivePrice(symbol, price, undefined, timestamp, {
+          provider,
+          source: "fallback",
+          fetchedAt: Date.now(),
+          fallbackUsed: true,
+          changePct: null,
+        });
+      });
+      this.fallbackFeed.start();
+    }
+
     if (mode === "alphavantage" && symbols.length > 0) {
       this.avFeed = getAlphavantageFeed((symbol, price, timestamp) =>
         this.setLivePrice(symbol, price, undefined, timestamp),
@@ -715,6 +734,42 @@ class Hub {
       this.feedClient = getFeedClient(onPrice);
       this.feedClient.start(finnhubSymbols);
     }
+
+  }
+
+  private shouldUseFallback(state: InstrumentState): boolean {
+    if (getMarketDataMode() !== "finnhub" || !state.finnhubEnabled || !this.feedClient) return false;
+    const health = this.feedClient.healthSnapshot();
+    const now = Date.now();
+    const authFailure = health.lastError && /401|403|unauthorized|forbidden/i.test(health.lastError);
+    if (authFailure && health.lastErrorAt != null && now - health.lastErrorAt < 60_000) return true;
+    const feedDisconnected = health.state === "RECONNECTING" &&
+      health.lastErrorAt != null &&
+      now - health.lastErrorAt < 60_000;
+    if (feedDisconnected) return true;
+    const categoryStates = [...this.instruments.values()].filter(
+      (item) => item.category === state.category && item.finnhubEnabled,
+    );
+    const failedSymbols = new Set(
+      categoryStates
+        .filter((item) => this.finnhubSymbolFailed(item.symbol, health, now))
+        .map((item) => item.symbol.toUpperCase()),
+    );
+    return fallbackActivationFor(
+      categoryStates.map((item) => item.symbol),
+      failedSymbols,
+      state.symbol,
+    );
+  }
+
+  private finnhubSymbolFailed(symbol: string, health: ReturnType<FeedClient["healthSnapshot"]>, now: number): boolean {
+    const item = health.symbols.find((entry) => entry.symbol === symbol);
+    if (!item) return false;
+    const healthyAt = Math.max(item.lastWebSocketTradeAt ?? 0, item.lastSnapshotSuccessAt ?? 0);
+    if (healthyAt > 0 && now - healthyAt < 60_000) return false;
+    if (item.lastErrorAt != null && item.lastErrorAt > healthyAt && now - item.lastErrorAt < 60_000) return true;
+    if (item.lastSnapshotAttemptAt != null && now - item.lastSnapshotAttemptAt > 60_000 && healthyAt === 0) return true;
+    return false;
   }
 
   async refreshFinnhubSubscriptions(): Promise<void> {
@@ -788,7 +843,10 @@ class Hub {
     const fetchedAt = metadata?.fetchedAt ?? Date.now();
     if (providerTimestamp != null && providerTimestamp > fetchedAt + 5_000) return;
     const previousTimestamp = this.marketDataTimestamps.get(normalizedSymbol) ?? 0;
-    if (providerTimestamp != null && providerTimestamp < previousTimestamp) return;
+    const previousRecord = this.marketDataRecords.get(normalizedSymbol);
+    const recoveringFinnhub = metadata?.provider === "finnhub" &&
+      (previousRecord?.provider === "yahoo" || previousRecord?.provider === "coingecko");
+    if (providerTimestamp != null && providerTimestamp < previousTimestamp && !recoveringFinnhub) return;
     if (providerTimestamp == null && previousTimestamp > 0) return;
     const previousFetch = this.lastMarketDataFetchAt.get(normalizedSymbol) ?? 0;
     if (providerTimestamp == null && fetchedAt < previousFetch) return;
@@ -942,6 +1000,10 @@ class Hub {
     const now = Date.now();
     this.publishMarketStatusIfChanged(state, now);
     const currentQuote = this.quoteFor(state);
+    if (this.fallbackFeed) {
+      if (this.shouldUseFallback(state)) this.fallbackFeed.activate(state.symbol);
+      else this.fallbackFeed.deactivate(state.symbol);
+    }
     if (
       !currentQuote.marketHours.isOpen ||
       (getMarketDataMode() !== "simulation" && !currentQuote.marketHours.canTrade)

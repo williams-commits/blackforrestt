@@ -106,7 +106,7 @@ export function freshestCandleQuote(
 
 export interface PriceUpdateMetadata {
   provider: string;
-  source: "websocket_trade" | "rest_quote" | "rest_candle";
+  source: "websocket_trade" | "rest_quote" | "rest_candle" | "fallback";
   fetchedAt: number;
   fallbackUsed: boolean;
   changePct?: number | null;

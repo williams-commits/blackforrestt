@@ -52,6 +52,8 @@ const SOURCE_LABELS: Record<string, string> = {
   tickerlayer: "TickerLayer",
   sifting: "Sifting",
   lse: "London Strategic Edge",
+  yahoo: "Live feed",
+  coingecko: "Live feed",
 };
 
 export function InstrumentMarketStatus({

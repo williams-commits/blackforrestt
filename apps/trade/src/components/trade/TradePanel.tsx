@@ -510,7 +510,7 @@ export function TradePanel({
     <div className="glass-noise flex min-h-0 min-w-0 w-full flex-1 flex-col">
       <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pb-4">
       {/* ── Instrument header — the ticket's asset selector ──────────────── */}
-      <div className="bg-panel-2/60 px-4 py-3">
+      <div data-modern-ticket-header="true" className="bg-panel-2/60 px-4 py-3">
         {onSwitchInstrument ? (
           <button
             type="button"
@@ -569,6 +569,7 @@ export function TradePanel({
 
         {!currentMarketHours.isOpen && (
           <div
+            data-modern-ticket-session="true"
             role="status"
             className="mx-1 mt-2 flex min-w-0 items-start gap-2 rounded-xl bg-panel/75 px-3 py-2.5 shadow-card ring-1 ring-border-soft backdrop-blur-xl"
           >
@@ -588,22 +589,24 @@ export function TradePanel({
         )}
 
         {/* Trade type toggle — Radix Tabs (segmented): roving focus, arrow keys. */}
-        <Tabs
-          variant="segmented"
-          label="Order type"
-          className="mt-3 w-full rounded-lg bg-panel-2 p-1"
-          triggerClassName="flex-1 py-2.5"
-          tabs={[
-            { key: "CFD", label: "CFD" },
-            { key: "STRIKE", label: "STRIKE" },
-          ]}
-          active={type}
-          onChange={(key) => { setType(key as "CFD" | "STRIKE"); clearMessages(); }}
-        />
+        <div data-modern-ticket-tabs="true" className="mt-2">
+          <Tabs
+            variant="segmented"
+            label="Order type"
+            className="w-full rounded-lg bg-panel-2 p-1"
+            triggerClassName="flex-1 py-2.5"
+            tabs={[
+              { key: "CFD", label: "CFD" },
+              { key: "STRIKE", label: "STRIKE" },
+            ]}
+            active={type}
+            onChange={(key) => { setType(key as "CFD" | "STRIKE"); clearMessages(); }}
+          />
+        </div>
       </div>
 
       {/* ── Bid / Ask — quick entry: tap a side to arm it ────────────────── */}
-      <div className="px-4 py-3">
+      <div data-modern-ticket-side-cards="true" className="px-4 py-3">
         <div className="grid grid-cols-2 gap-2.5">
           {/* Sell / Bid */}
           <button
@@ -644,7 +647,7 @@ export function TradePanel({
       </div>
 
       {/* ── Volume ─────────────────────────────────────────────────────────── */}
-      <div className="space-y-3 px-4 pb-4">
+      <div data-modern-ticket-volume="true" className="space-y-3 px-4 pb-4">
         {leverageStatus === "ready" && !volumeRangeAvailable && (
           <Alert tone="err">
             No valid lot size is available for {instrument.category} under the configured class and account limits. Contact an administrator.
@@ -751,7 +754,7 @@ export function TradePanel({
       {/* ── CFD leverage ──────────────────────────────────────────────────── */}
       {/* Changed pb-4 to pb-0 for future consistent spacing */}
       {type === "CFD" && (
-        <div className="space-y-2 px-4 pb-4" aria-label="Leverage">
+        <div data-modern-ticket-leverage="true" className="space-y-2 px-4 pb-4" aria-label="Leverage">
           <div className="rounded-xl bg-panel-2/60 p-2.5 pb-0">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -870,7 +873,7 @@ export function TradePanel({
 
       {/* ── SL / TP (CFD only) ─────────────────────────────────────────────── */}
       {type === "CFD" && (
-        <div className="px-4 pb-4">
+        <div data-modern-ticket-sltp="true" className="px-4 pb-4">
           <button
             type="button"
             aria-expanded={showSLTP}
@@ -943,7 +946,7 @@ export function TradePanel({
       )}
 
       {/* ── Order summary ──────────────────────────────────────────────────── */}
-      <div className="mx-4 mb-4 space-y-4 rounded-xl bg-panel-2 p-3.5 sm:p-4">
+      <div data-modern-ticket-estimate="true" className="mx-4 mb-4 space-y-4 rounded-xl bg-panel-2 p-3.5 sm:p-4">
         <section aria-label="Order estimate" className="space-y-3">
           <div className="flex items-center gap-2">
             <Calculator size={14} strokeWidth={1.8} aria-hidden className="text-text-muted"/>
@@ -1043,7 +1046,7 @@ export function TradePanel({
 
       {/* Keep order actions outside the scrolling content so they stay
           reachable without covering volume, risk, or margin controls. */}
-      <div className="relative z-10 shrink-0 border-t border-border-soft bg-canvas px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-lift">
+      <div data-modern-ticket-footer="true" className="relative z-10 shrink-0 border-t border-border-soft bg-canvas px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-lift">
         <div className="grid grid-cols-2 gap-2.5">
           <Button variant="sell" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel={t("tpSellLoading")} onClick={() => submit("SELL")} className={`h-12 w-full min-w-0 rounded-lg px-2 ${armed === "SELL" ? "ring-2 ring-down ring-offset-2 ring-offset-canvas" : ""}`}>
             <span className="flex flex-col items-center gap-0.5 leading-tight">

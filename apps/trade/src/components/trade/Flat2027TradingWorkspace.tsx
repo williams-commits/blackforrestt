@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, CandlestickChart, Layers3, ListOrdered, PanelLeftOpen, Search, UserRound } from "lucide-react";
+import { BookOpen, CandlestickChart, PanelLeftOpen, Search, UserRound } from "lucide-react";
 import type { OpenPositionController } from "@/hooks/useOpenPosition";
 import type { InstrumentView, PositionSide } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import { AccountBar } from "./AccountBar";
 import { ChartPanel } from "./ChartPanel";
 import { InstrumentMarketStatus } from "./InstrumentMarketStatus";
@@ -13,8 +12,6 @@ import { MarketMarkers } from "./MarketMarkers";
 import { MobileTabBar } from "./MobileTabBar";
 import { PositionsTable } from "./PositionsTable";
 import { TradePanel } from "./TradePanel";
-
-type FlatMarketView = "book" | "recent" | "depth";
 
 export function Flat2027TradingWorkspace({
   instrument,
@@ -41,21 +38,11 @@ export function Flat2027TradingWorkspace({
   onOpenTrade: (side?: PositionSide | null) => void;
   initialSide: PositionSide | null;
 }) {
-  const [marketView, setMarketView] = useState<FlatMarketView>("book");
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [dockOpen, setDockOpen] = useState(false);
   const [dockHeight, setDockHeight] = useState(190);
   const mobileOrderRef = useRef<HTMLDivElement>(null);
   const dockDragRef = useRef<{ startY: number; startHeight: number } | null>(null);
-
-  useEffect(() => {
-    const onView = (event: Event) => {
-      const next = (event as CustomEvent<FlatMarketView>).detail;
-      if (next === "book" || next === "recent" || next === "depth") setMarketView(next);
-    };
-    window.addEventListener("blckforest:flat-market-view", onView);
-    return () => window.removeEventListener("blckforest:flat-market-view", onView);
-  }, []);
 
   useEffect(() => {
     const stored = window.localStorage.getItem("blckforest:dock");
@@ -111,14 +98,8 @@ export function Flat2027TradingWorkspace({
           <button type="button" aria-label="Search markets" title="Search markets" onClick={() => setSwitcherOpen(true)} className="flex size-9 items-center justify-center text-text-muted hover:text-text">
             <Search size={16} strokeWidth={1.8} aria-hidden />
           </button>
-          <button type="button" aria-label="Order book" title="Order book" onClick={() => setMarketView("book")} className="flex size-9 items-center justify-center text-text-muted hover:text-text">
+          <button type="button" aria-label="Order book" title="Order book" className="flex size-9 items-center justify-center text-brand">
             <BookOpen size={16} strokeWidth={1.8} aria-hidden />
-          </button>
-          <button type="button" aria-label="Recent trades" title="Recent trades" onClick={() => setMarketView("recent")} className="flex size-9 items-center justify-center text-text-muted hover:text-text">
-            <ListOrdered size={16} strokeWidth={1.8} aria-hidden />
-          </button>
-          <button type="button" aria-label="Market depth" title="Market depth" onClick={() => setMarketView("depth")} className="flex size-9 items-center justify-center text-text-muted hover:text-text">
-            <Layers3 size={16} strokeWidth={1.8} aria-hidden />
           </button>
           <button type="button" aria-label="Positions" title="Positions" onClick={toggleDock} className="flex size-9 items-center justify-center text-text-muted hover:text-text">
             <PanelLeftOpen size={16} strokeWidth={1.8} aria-hidden />
@@ -141,26 +122,15 @@ export function Flat2027TradingWorkspace({
         <section aria-label="Market workspace" className="flat2027-market-ticket col-start-3 row-start-2 flex min-h-0 min-w-0 border-r border-border-soft bg-canvas">
           <div className="flex w-70 shrink-0 flex-col border-r border-border-soft max-[1399px]:w-50">
             <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border-soft px-1">
-              {(["book", "recent", "depth"] as const).map((view) => (
-                <button
-                  key={view}
-                  type="button"
-                  aria-pressed={marketView === view}
-                  onClick={() => setMarketView(view)}
-                  className={cn(
-                    "h-7 flex-1 border-0 px-1 text-[10px] font-semibold uppercase tracking-wide",
-                    marketView === view ? "bg-brand-soft text-brand" : "bg-panel-2 text-text-muted",
-                  )}
-                >
-                  {view === "book" ? "Order book" : view === "recent" ? "Recent" : "Depth"}
-                </button>
-              ))}
+              <span className="h-7 flex-1 border-0 px-1 text-[10px] font-semibold uppercase tracking-wide bg-brand-soft text-brand flex items-center justify-center">
+                Order book
+              </span>
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
-              <MarketMarkers instrument={instrument} marketDataConnected={marketDataConnected} view={marketView} />
+              <MarketMarkers instrument={instrument} marketDataConnected={marketDataConnected} view="book" />
             </div>
           </div>
-          <div className="flex min-h-0 w-85 shrink-0 bg-panel max-[1399px]:w-80">
+          <div data-modern-ticket="true" className="flex min-h-0 w-85 shrink-0 bg-panel max-[1399px]:w-80">
             <TradePanel instrument={instrument} orderController={orderController} marketDataConnected={marketDataConnected} initialSide={initialSide} onSwitchInstrument={() => setSwitcherOpen(true)} />
           </div>
         </section>

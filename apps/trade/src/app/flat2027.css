@@ -8,6 +8,25 @@ html[data-trading-theme="modern"] .trade-workspace * {
   backdrop-filter: none !important;
 }
 
+html[data-trading-theme="modern"] .trade-workspace {
+  --color-canvas: oklch(0.205 0 0);
+  --color-panel: oklch(0.145 0 0);
+  --color-panel-2: oklch(0.269 0 0);
+  --color-panel-3: oklch(0.32 0 0);
+  --color-border: oklch(1 0 0 / 8%);
+  --color-border-soft: oklch(1 0 0 / 6%);
+  --color-text: oklch(0.985 0 0);
+  --color-text-muted: oklch(0.752 0 0);
+  --color-text-faint: oklch(0.64 0 0);
+  --color-brand: #fd9444;
+  --color-brand-strong: #fd9444;
+  --color-brand-ink: #0e1116;
+  --color-market-ink: #0e1116;
+  --color-brand-soft: oklch(0.32 0 0);
+  --color-up: #4cba6a;
+  --color-down: #f15b5b;
+}
+
 html[data-trading-theme="modern"] .trade-workspace,
 html[data-trading-theme="modern"] .trade-workspace .glass-noise,
 html[data-trading-theme="modern"] .trade-workspace .bevel-surface,
@@ -52,6 +71,80 @@ html[data-trading-theme="modern"] .trade-workspace [data-slot="chip"] {
 html[data-trading-theme="modern"] .trade-workspace [data-slot="chip"][aria-pressed="true"] {
   background-color: var(--color-brand-soft) !important;
   color: var(--color-text) !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] {
+  background: var(--color-panel);
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-slot="tabs-list"] {
+  background: var(--color-panel-2) !important;
+  border-radius: 0 !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-slot="tabs-trigger"] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--color-brand-soft) !important;
+  color: var(--color-text) !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-slot="input"],
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-slot="select-trigger"] {
+  background: var(--color-panel-2) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-slot="slider"] {
+  background: var(--color-panel-2) !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-modern-ticket-header="true"] {
+  background: var(--color-panel) !important;
+  border-bottom: 1px solid var(--color-border-soft);
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-modern-ticket-session="true"] {
+  border-radius: 0 !important;
+  background: var(--color-panel-2) !important;
+  box-shadow: none !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-modern-ticket-tabs="true"] {
+  border-radius: 0 !important;
+  background: var(--color-panel-2) !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-modern-ticket-side-cards="true"] {
+  display: none !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-modern-ticket-volume="true"],
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-modern-ticket-leverage="true"],
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-modern-ticket-sltp="true"] {
+  border-top: 1px solid var(--color-border-soft);
+  padding-top: 0.75rem;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-modern-ticket-estimate="true"] {
+  border-radius: 0 !important;
+  background: var(--color-panel-2) !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-modern-ticket-footer="true"] {
+  background: var(--color-panel) !important;
+  border-top: 1px solid var(--color-border-soft);
+  box-shadow: none !important;
+}
+
+html[data-trading-theme="modern"] .trade-workspace [data-modern-ticket="true"] [data-modern-ticket-footer="true"] button {
+  border-radius: 0 !important;
 }
 
 html[data-trading-theme="modern"] .trade-workspace [data-activity-dock] {

@@ -607,7 +607,27 @@ export function TradePanel({
 
       {/* ── Bid / Ask — quick entry: tap a side to arm it ────────────────── */}
       <div data-modern-ticket-side-cards="true" className="px-4 py-3">
-        <div className="grid grid-cols-2 gap-2.5">
+        <div data-mobile-side-picker="true" className="hidden grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            aria-pressed={armed === "BUY" || armed == null}
+            disabled={!quotePriceAvailable}
+            onClick={() => setArmed((current) => (current === "BUY" ? null : "BUY"))}
+            className={`h-12 rounded-none text-base font-semibold ${armed === "BUY" || armed == null ? "bg-up text-canvas" : "bg-panel-2 text-text-muted"}`}
+          >
+            Long
+          </button>
+          <button
+            type="button"
+            aria-pressed={armed === "SELL"}
+            disabled={!quotePriceAvailable}
+            onClick={() => setArmed((current) => (current === "SELL" ? null : "SELL"))}
+            className={`h-12 rounded-none text-base font-semibold ${armed === "SELL" ? "bg-down text-canvas" : "bg-panel-2 text-text-muted"}`}
+          >
+            Short
+          </button>
+        </div>
+        <div data-desktop-side-cards="true" className="grid grid-cols-2 gap-2.5">
           {/* Sell / Bid */}
           <button
             type="button"
@@ -639,10 +659,15 @@ export function TradePanel({
             </span>
           </button>
         </div>
-        <div className="mt-2 flex items-center justify-center gap-3 text-[9px] text-text-faint">
+        <div data-desktop-side-cards="true" className="mt-2 flex items-center justify-center gap-3 text-[9px] text-text-faint">
           <span>{t("tpSpread")} <span className="tnum text-text-muted font-medium">{quotePriceAvailable ? fmtPrice(spread, instrument.digits) : "—"}</span></span>
           <span className="w-px h-3 bg-panel-3" />
           <span>{t("tpPip")} <span className="tnum text-text-muted font-medium">{instrument.pipSize}</span></span>
+        </div>
+
+        <div data-mobile-available="true" className="hidden items-center justify-between px-4 py-3 text-sm">
+          <span className="text-text-muted">Available</span>
+          <span className="font-semibold tabular-nums text-text">{fmtAmount(freeMargin, 2)} USD</span>
         </div>
       </div>
 
@@ -654,7 +679,10 @@ export function TradePanel({
           </Alert>
         )}
         <div className="flex items-center justify-between gap-3">
-          <label htmlFor={volumeId} className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">{t("tpVolume")}</label>
+          <label htmlFor={volumeId} className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">
+            <span data-mobile-volume-label="false">{t("tpVolume")}</span>
+            <span data-mobile-volume-label="true" className="hidden">Amount (USD)</span>
+          </label>
           <span className="text-[8px] font-medium tabular-nums text-text-faint">
             Range {volumeMinimum}–{volumeMaximum} lots
           </span>
@@ -950,7 +978,10 @@ export function TradePanel({
         <section aria-label="Order estimate" className="space-y-3">
           <div className="flex items-center gap-2">
             <Calculator size={14} strokeWidth={1.8} aria-hidden className="text-text-muted"/>
-            <h3 className="text-(length:--term-text-2xs) font-semibold uppercase tracking-[0.12em] text-text">Order estimate</h3>
+            <h3 className="text-(length:--term-text-2xs) font-semibold uppercase tracking-[0.12em] text-text">
+              <span data-mobile-estimate-label="false">Order estimate</span>
+              <span data-mobile-estimate-label="true" className="hidden">Order preview</span>
+            </h3>
           </div>
           <div className="space-y-2">
             <SummaryRow
@@ -1047,7 +1078,16 @@ export function TradePanel({
       {/* Keep order actions outside the scrolling content so they stay
           reachable without covering volume, risk, or margin controls. */}
       <div data-modern-ticket-footer="true" className="relative z-10 shrink-0 border-t border-border-soft bg-canvas px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-lift">
-        <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          data-mobile-open-position="true"
+          disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry}
+          onClick={() => submit(armed === "SELL" ? "SELL" : "BUY")}
+          className="hidden h-12 w-full items-center justify-center bg-brand text-base font-semibold text-canvas disabled:opacity-50"
+        >
+          Open position
+        </button>
+        <div data-desktop-submit-actions="true" className="grid grid-cols-2 gap-2.5">
           <Button variant="sell" size="default" loading={loading} disabled={!canSubmit || !hasValidVolume || !hasFunds || !hasMinimumEntry} loadingLabel={t("tpSellLoading")} onClick={() => submit("SELL")} className={`h-12 w-full min-w-0 rounded-lg px-2 ${armed === "SELL" ? "ring-2 ring-down ring-offset-2 ring-offset-canvas" : ""}`}>
             <span className="flex flex-col items-center gap-0.5 leading-tight">
               <span className="flex items-center gap-1 text-xs font-bold uppercase tracking-wide">

@@ -41,6 +41,7 @@ export function Flat2027TradingWorkspace({
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [dockOpen, setDockOpen] = useState(false);
   const [dockHeight, setDockHeight] = useState(190);
+  const [marketView, setMarketView] = useState<"book" | "recent" | "depth">("book");
   const mobileOrderRef = useRef<HTMLDivElement>(null);
   const dockDragRef = useRef<{ startY: number; startHeight: number } | null>(null);
 
@@ -116,12 +117,24 @@ export function Flat2027TradingWorkspace({
         <section aria-label="Market workspace" className="flat2027-market-ticket col-start-3 row-start-1 row-end-3 flex min-h-0 min-w-0 border-r border-t border-border-soft bg-canvas">
           <div className="flex w-70 shrink-0 flex-col border-r border-border-soft max-[1399px]:w-50">
             <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border-soft px-1">
-              <span className="h-7 flex-1 border-0 px-1 text-[10px] font-semibold uppercase tracking-wide bg-brand-soft text-brand flex items-center justify-center">
-                Order book
-              </span>
+              {(["book", "recent", "depth"] as const).map((view) => (
+                <button
+                  key={view}
+                  type="button"
+                  onClick={() => setMarketView(view)}
+                  aria-pressed={marketView === view}
+                  className={`h-7 flex-1 border-0 px-1 text-[10px] font-semibold uppercase tracking-wide ${
+                    marketView === view
+                      ? "bg-brand-soft text-brand"
+                      : "bg-panel-2 text-text-muted hover:text-text"
+                  }`}
+                >
+                  {view === "book" ? "Book" : view === "recent" ? "Recent" : "Depth"}
+                </button>
+              ))}
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
-              <MarketMarkers instrument={instrument} marketDataConnected={marketDataConnected} view="book" />
+              <MarketMarkers instrument={instrument} marketDataConnected={marketDataConnected} view={marketView} />
             </div>
           </div>
           <div data-modern-ticket="true" className="flex min-h-0 w-85 shrink-0 bg-panel max-[1399px]:w-80">

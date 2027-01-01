@@ -339,7 +339,7 @@ export function Dashboard({
     return <ModernThemeSkeleton />;
   }
 
-  if (tradingTheme === "modern") {
+  if (tradingTheme === "modern" && !isPhone) {
     return (
       <Flat2027TradingWorkspace
         instrument={activeInstrument}
@@ -355,6 +355,10 @@ export function Dashboard({
         initialSide={tradeSide}
       />
     );
+  }
+
+  if (tradingTheme === "modern" && isPhone) {
+    return <ClassicWorkspace />;
   }
 
   function ModernThemeSkeleton() {
@@ -376,12 +380,13 @@ export function Dashboard({
           <Skeleton className="min-h-96 flex-1 rounded-none" />
         </div>
         <Skeleton className="h-10 shrink-0 rounded-none" />
-      </div>
+    </div>
     );
   }
 
-  return (
-    <div className="trade-workspace terminal-ui flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-canvas pb-[calc(env(safe-area-inset-bottom)+4.75rem)] md:pb-0">
+  function ClassicWorkspace() {
+    return (
+    <div data-legacy-mobile-workspace="true" className="trade-workspace terminal-ui flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-canvas pb-[calc(env(safe-area-inset-bottom)+4.75rem)] md:pb-0">
       <AccountBar
         depositUiEnabled={depositUiEnabled}
       />
@@ -605,5 +610,8 @@ export function Dashboard({
         onSelect={switchInstrument}
       />
     </div>
-  );
+    );
+  }
+
+  return <ClassicWorkspace />;
 }

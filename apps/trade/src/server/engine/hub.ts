@@ -764,10 +764,10 @@ class Hub {
 
   private finnhubSymbolFailed(symbol: string, health: ReturnType<FeedClient["healthSnapshot"]>, now: number): boolean {
     const item = health.symbols.find((entry) => entry.symbol === symbol);
-    if (!item) return false;
+    if (!item) return health.state === "CONNECTED";
     const healthyAt = Math.max(item.lastWebSocketTradeAt ?? 0, item.lastSnapshotSuccessAt ?? 0);
     if (healthyAt > 0 && now - healthyAt < 60_000) return false;
-    if (item.lastErrorAt != null && item.lastErrorAt > healthyAt && now - item.lastErrorAt < 60_000) return true;
+    if (item.lastError != null && item.lastErrorAt != null && item.lastErrorAt > healthyAt) return true;
     if (item.lastSnapshotAttemptAt != null && now - item.lastSnapshotAttemptAt > 60_000 && healthyAt === 0) return true;
     return false;
   }

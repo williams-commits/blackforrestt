@@ -24,16 +24,16 @@ const GROUP_LABELS: Record<string, string> = {
 };
 
 const TYPE_TONES: Record<string, string> = {
-  ADMIN_MESSAGE: "bg-(--term-warning-bg) text-(--term-warning-fg)",
-  ADMIN_BROADCAST: "bg-(--term-warning-bg) text-(--term-warning-fg)",
-  ADMIN_CHAT: "bg-(--term-warning-bg) text-(--term-warning-fg)",
-  CUSTOMER_MESSAGE: "bg-(--term-warning-bg) text-(--term-warning-fg)",
-  TRADE_OPENED: "bg-(--term-warning-bg) text-(--term-warning-fg)",
+  ADMIN_MESSAGE: "bg-muted text-muted-foreground",
+  ADMIN_BROADCAST: "bg-muted text-muted-foreground",
+  ADMIN_CHAT: "bg-muted text-muted-foreground",
+  CUSTOMER_MESSAGE: "bg-muted text-muted-foreground",
+  TRADE_OPENED: "bg-muted text-muted-foreground",
   TRADE_CLOSED: "bg-muted text-muted-foreground",
-  ACCOUNT_STATUS: "bg-(--term-danger-bg) text-(--term-danger-fg)",
-  PAYMENT_APPROVED: "bg-(--term-success-bg) text-(--term-success-fg)",
-  PAYMENT_REJECTED: "bg-(--term-danger-bg) text-(--term-danger-fg)",
-  PAYMENT_PREPARED: "bg-(--term-warning-bg) text-(--term-warning-fg)",
+  ACCOUNT_STATUS: "bg-muted text-muted-foreground",
+  PAYMENT_APPROVED: "bg-muted text-muted-foreground",
+  PAYMENT_REJECTED: "bg-muted text-muted-foreground",
+  PAYMENT_PREPARED: "bg-muted text-muted-foreground",
   PAYMENT_CANCELLED: "bg-muted text-muted-foreground",
   PAYMENT_REVERSED: "bg-muted text-muted-foreground",
 };
@@ -191,7 +191,7 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
                   setAccumulated([]);
                 }}
                 placeholder="Search notifications"
-                className="h-9 w-full rounded-lg border border-border bg-background/70 pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15"
+                className="flex h-9 items-center justify-between gap-1.5 rounded-lg border-0 bg-muted pr-3 pl-9 text-sm whitespace-nowrap transition-[background-color,box-shadow] outline-none select-none hover:bg-muted/70 focus-visible:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-60 data-placeholder:text-muted-foreground/70 data-[size=sm]:h-8 data-[size=sm]:text-sm *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 w-full md:w-xl"
               />
             </label>
           </div>
@@ -202,10 +202,10 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
                 type="button"
                 onClick={() => { setGroup(key); setPage(1); setAccumulated([]); }}
                 aria-pressed={group === key}
-                className={`h-8 rounded-full border px-3 text-xs font-medium transition-colors ${
+                className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
                   group === key
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background/70 text-muted-foreground hover:bg-muted"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted text-muted-foreground hover:bg-muted/50"
                 }`}
               >
                 {label}{groupCounts[key] > 0 ? ` ${groupCounts[key] > 99 ? "99+" : groupCounts[key]}` : ""}
@@ -215,10 +215,10 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
               type="button"
               onClick={() => { setUnreadOnly((value) => !value); setPage(1); setAccumulated([]); }}
               aria-pressed={unreadOnly}
-              className={`h-8 rounded-full border px-3 text-xs font-medium transition-colors ${
+              className={`rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
                 unreadOnly
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background/70 text-muted-foreground hover:bg-muted"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:bg-muted/50"
               }`}
             >
               Unread{unreadCount > 0 ? ` ${unreadCount > 99 ? "99+" : unreadCount}` : ""}
@@ -227,7 +227,7 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
               <button
                 type="button"
                 onClick={() => { setGroup("all"); setUnreadOnly(false); setQueryText(""); setDebouncedQuery(""); setPage(1); setAccumulated([]); }}
-                className="h-8 rounded-full px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 Clear
               </button>

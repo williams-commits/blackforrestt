@@ -11,7 +11,7 @@ import {
   estimateCfdProtectionPnl,
   estimateNewCfdStopOutPrice,
 } from "@/lib/orderPreview";
-import { STOP_OUT_LEVEL_PERCENT } from "@/lib/riskPolicy";
+// import { STOP_OUT_LEVEL_PERCENT } from "@/lib/riskPolicy";
 import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { SimpleTabs as Tabs } from "@/components/ui/Tabs";
@@ -517,7 +517,7 @@ export function TradePanel({
             onClick={onSwitchInstrument}
             aria-haspopup="dialog"
             title="Switch instrument"
-            className="flex w-full items-center gap-2 rounded-lg bg-canvas px-3 py-2.5 text-left transition-colors hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-brand"
+            className="flex w-full items-center gap-2 rounded-lg bg-panel-2 px-3 py-2.5 text-left transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-brand"
           >
             <InstrumentIcon symbol={instrument.symbol} size={24} />
             <span className="min-w-0 flex-1">
@@ -571,7 +571,7 @@ export function TradePanel({
           <div
             data-modern-ticket-session="true"
             role="status"
-            className="mx-1 mt-2 flex min-w-0 items-start gap-2 rounded-xl bg-panel/75 px-3 py-2.5 shadow-card ring-1 ring-border-soft backdrop-blur-xl"
+            className="mt-2 flex min-w-0 items-start gap-2 rounded-xl bg-panel/75 px-3 py-2.5 shadow-card ring-1 ring-border-soft backdrop-blur-xl"
           >
             <Clock3 size={15} strokeWidth={1.8} aria-hidden className="mt-0.5 shrink-0 text-brand" />
             <div className="min-w-0 space-y-0.5">
@@ -1017,6 +1017,11 @@ export function TradePanel({
               valueClass={!hasMinimumEntry ? "font-semibold text-down" : ""}
             />
           </div>
+          {/* {type === "CFD" && (
+            <p className="rounded-md bg-canvas/35 px-2.5 py-2 text-[10px] leading-relaxed text-text-faint">
+              Estimated liquidation uses the {STOP_OUT_LEVEL_PERCENT}% account threshold. Other open positions can affect the result.
+            </p>
+          )} */}
         </section>
         <div className="h-px bg-panel-3/80" aria-hidden />
         <section aria-label="Impact" className="space-y-3">

@@ -42,10 +42,10 @@ export function notificationMeta(type: string): NotificationMeta {
 }
 
 export const NOTIFICATION_TONE_CLASSES: Record<NotificationMeta["tone"], string> = {
-  up: "bg-up/10 text-up",
-  down: "bg-down/10 text-down",
-  warn: "bg-(--term-warning-bg) text-(--term-warning-fg)",
-  brand: "bg-primary/10 text-primary",
+  up: "bg-muted text-muted-foreground",
+  down: "bg-muted text-muted-foreground",
+  warn: "bg-muted text-muted-foreground",
+  brand: "bg-muted text-muted-foreground",
   muted: "bg-muted text-muted-foreground",
 };
 

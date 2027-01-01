@@ -31,6 +31,7 @@ export async function GET(req: Request) {
   const group = params.get("group");
   const groupTypes = group && group in NOTIFICATION_GROUPS ? NOTIFICATION_GROUPS[group] : null;
   const unreadOnly = params.get("unreadOnly") === "1";
+  const query = params.get("q")?.trim().slice(0, 120) ?? "";
   const limit = Math.min(100, Math.max(1, Number(params.get("limit") ?? 10) || 10));
   const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
 
@@ -59,19 +60,32 @@ export async function GET(req: Request) {
     return NextResponse.json({ unreadCount, unreadMessages, operatorMessages });
   }
 
-  const baseWhere = { userId, ...(groupTypes ? { type: { in: groupTypes } } : {}) };
-  const [notifications, unreadCount, unreadMessages, groupCountRows] = await Promise.all([
+  const baseWhere = {
+    userId,
+    ...(groupTypes ? { type: { in: groupTypes } } : {}),
+    ...(unreadOnly ? { readAt: null } : {}),
+    ...(query ? {
+      OR: [
+        { title: { contains: query, mode: "insensitive" as const } },
+        { body: { contains: query, mode: "insensitive" as const } },
+      ],
+    } : {}),
+  };
+  const [notificationRows, unreadCount, unreadMessages, groupCountRows, totalCount] = await Promise.all([
     prisma.notification.findMany({
-      where: { ...baseWhere, ...(unreadOnly ? { readAt: null } : {}) },
+      where: baseWhere,
       orderBy: { createdAt: "desc" },
-      take: limit,
+      take: limit + 1,
       skip: offset,
       select: { id: true, type: true, title: true, body: true, readAt: true, toastedAt: true, createdAt: true, metadata: true },
     }),
-    prisma.notification.count({ where: { ...baseWhere, readAt: null } }),
+    prisma.notification.count({ where: { userId, readAt: null } }),
     countUnreadDirectMessages(userId),
     prisma.notification.groupBy({ by: ["type"], where: { userId }, _count: { _all: true } }),
+    prisma.notification.count({ where: baseWhere }),
   ]);
+  const hasMore = notificationRows.length > limit;
+  const notifications = notificationRows.slice(0, limit);
   // Per-group totals for the tab chips (across ALL notifications, not the page).
   const groupCounts: Record<string, number> = { all: 0, messages: 0, payments: 0, trades: 0, account: 0 };
   for (const row of groupCountRows) {
@@ -93,6 +107,8 @@ export async function GET(req: Request) {
     })),
     unreadCount,
     unreadMessages,
+    totalCount,
+    hasMore,
   });
 }
 

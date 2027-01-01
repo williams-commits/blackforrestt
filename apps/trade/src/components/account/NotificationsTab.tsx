@@ -5,9 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/Alert";
-import { Bell, CheckCheck, ChevronDown, MessageCircle, X } from "lucide-react";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ResponsiveFilters } from "@/components/ui/ResponsiveFilters";
+import { Bell, CheckCheck, ChevronDown, MessageCircle, RefreshCw, Search, X } from "lucide-react";
 import { SimpleDialog as Dialog } from "@/components/ui/Dialog";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { fmtAgo, fmtDateTime } from "@/lib/dates";
@@ -57,22 +55,47 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
   const [accumulated, setAccumulated] = useState<NotificationRow[]>([]);
   const [selected, setSelected] = useState<NotificationRow | null>(null);
   const [group, setGroup] = useState("all");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [queryText, setQueryText] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const queryClient = useQueryClient();
 
   // Server state via react-query: 15s auto-sync while the tab is visible
   // (interval pauses in background tabs) + immediate refetch whenever the
   // shell's badge watcher reports new activity. Pages accumulate client-side
   // so Load more extends the feed without losing rows.
-  const { data, isPending, isFetching, error: queryError } = useQuery({
-    queryKey: ["account-notifications", page, group],
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(queryText.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [queryText]);
+
+  const { data, isPending, isFetching, error: queryError, refetch } = useQuery({
+    queryKey: ["account-notifications", page, group, unreadOnly, debouncedQuery],
     queryFn: async () => {
-      const response = await fetch(`/api/notifications?scope=all&limit=${PAGE_SIZE}&offset=${(page - 1) * PAGE_SIZE}${group !== "all" ? `&group=${group}` : ""}`, { cache: "no-store" });
-      const payload = await response.json().catch(() => null) as { notifications?: NotificationRow[]; unreadCount?: number; groupCounts?: Record<string, number>; error?: string } | null;
+      const params = new URLSearchParams({
+        scope: "all",
+        limit: String(PAGE_SIZE),
+        offset: String((page - 1) * PAGE_SIZE),
+      });
+      if (group !== "all") params.set("group", group);
+      if (unreadOnly) params.set("unreadOnly", "1");
+      if (debouncedQuery) params.set("q", debouncedQuery);
+      const response = await fetch(`/api/notifications?${params.toString()}`, { cache: "no-store" });
+      const payload = await response.json().catch(() => null) as {
+        notifications?: NotificationRow[];
+        unreadCount?: number;
+        groupCounts?: Record<string, number>;
+        totalCount?: number;
+        hasMore?: boolean;
+        error?: string;
+      } | null;
       if (!response.ok) throw new Error(payload?.error ?? "Unable to load notifications.");
       return {
         items: payload?.notifications ?? [],
         unreadCount: payload?.unreadCount ?? 0,
         groupCounts: payload?.groupCounts ?? { all: 0, messages: 0, payments: 0, trades: 0, account: 0 },
+        totalCount: payload?.totalCount ?? 0,
+        hasMore: payload?.hasMore ?? false,
       };
     },
     refetchInterval: 15_000,
@@ -93,7 +116,8 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
   const unreadCount = data?.unreadCount ?? 0;
   const groupCounts = data?.groupCounts ?? { all: 0, messages: 0, payments: 0, trades: 0, account: 0 };
   const error = queryError instanceof Error ? queryError.message : null;
-  const hasMore = data != null && data.items.length === PAGE_SIZE;
+  const hasMore = data?.hasMore ?? false;
+  const totalCount = data?.totalCount ?? 0;
 
   useEffect(() => {
     const onCountsChanged = () => void queryClient.invalidateQueries({ queryKey: ["account-notifications"] });
@@ -110,7 +134,11 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
       });
       const payload = await response.json().catch(() => null) as { error?: string } | null;
       if (!response.ok) throw new Error(payload?.error ?? "Unable to mark this notification as read.");
-      setSelected((current) => current?.id === id ? { ...current, readAt: new Date().toISOString() } : current);
+      const readAt = new Date().toISOString();
+      setSelected((current) => current?.id === id ? { ...current, readAt } : current);
+      setAccumulated((current) => unreadOnly
+        ? current.filter((item) => item.id !== id)
+        : current.map((item) => item.id === id ? { ...item, readAt } : item));
       setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["account-notifications"] });
       onActivity?.();
@@ -130,7 +158,12 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
       });
       const payload = await response.json().catch(() => null) as { error?: string } | null;
       if (!response.ok) throw new Error(payload?.error ?? "Unable to mark notifications as read.");
+      const readAt = new Date().toISOString();
+      setAccumulated((current) => unreadOnly
+        ? []
+        : current.map((item) => ({ ...item, readAt: item.readAt ?? readAt })));
       await queryClient.invalidateQueries({ queryKey: ["account-notifications"] });
+      onActivity?.();
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : "Unable to mark notifications as read.");
     } finally {
@@ -139,6 +172,8 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
   }
 
   const rows = useMemo(() => accumulated, [accumulated]);
+  const activeFilterCount = (group !== "all" ? 1 : 0) + (unreadOnly ? 1 : 0) + (queryText.trim() ? 1 : 0);
+  const hasActiveFilters = activeFilterCount > 0;
 
   return (
     <Card>
@@ -150,27 +185,62 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
           Notifications
         </CardTitle>
         <CardDescription>Your full notification history — available whenever you sign in.</CardDescription>
-        <ResponsiveFilters
-          rootClassName="col-span-full w-full min-w-0 pt-2"
-          className="flex w-full min-w-0 flex-col gap-2 rounded-xl bg-muted/30 px-3 py-2 md:flex-row md:items-center md:gap-3 md:px-4"
-        >
-          <div className="flex w-full min-w-0 flex-col items-stretch gap-2 *:min-w-0 **:data-[slot=select-trigger]:h-8 **:data-[slot=select-trigger]:rounded-lg **:data-[slot=select-trigger]:bg-background/70 **:data-[slot=select-trigger]:px-2.5 **:data-[slot=select-trigger]:text-xs md:flex-row md:items-center md:gap-1.5">
-            <Select value={group} onValueChange={(value) => { setGroup(value); setPage(1); setAccumulated([]); }}>
-              <SelectTrigger size="sm" aria-label="Filter notifications by category">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {Object.entries(GROUP_LABELS).map(([key, label]) => (
-                    <SelectItem key={key} value={key}>
-                      {`${label}${groupCounts[key] > 0 ? ` · ${groupCounts[key] > 99 ? "99+" : groupCounts[key]}` : ""}`}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+        <div className="col-span-full w-full min-w-0 space-y-3 pt-2">
+          <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row">
+            <label className="relative min-w-0 flex-1">
+              <Search size={14} strokeWidth={2} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="search"
+                value={queryText}
+                onChange={(event) => {
+                  setQueryText(event.target.value);
+                  setPage(1);
+                  setAccumulated([]);
+                }}
+                placeholder="Search notifications"
+                className="h-9 w-full rounded-lg border border-border bg-background/70 pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15"
+              />
+            </label>
           </div>
-        </ResponsiveFilters>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {Object.entries(GROUP_LABELS).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => { setGroup(key); setPage(1); setAccumulated([]); }}
+                aria-pressed={group === key}
+                className={`h-8 rounded-full border px-3 text-xs font-medium transition-colors ${
+                  group === key
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background/70 text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {label}{groupCounts[key] > 0 ? ` ${groupCounts[key] > 99 ? "99+" : groupCounts[key]}` : ""}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => { setUnreadOnly((value) => !value); setPage(1); setAccumulated([]); }}
+              aria-pressed={unreadOnly}
+              className={`h-8 rounded-full border px-3 text-xs font-medium transition-colors ${
+                unreadOnly
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-background/70 text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              Unread{unreadCount > 0 ? ` ${unreadCount > 99 ? "99+" : unreadCount}` : ""}
+            </button>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => { setGroup("all"); setUnreadOnly(false); setQueryText(""); setDebouncedQuery(""); setPage(1); setAccumulated([]); }}
+                className="h-8 rounded-full px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
         {unreadCount > 0 && (
           <CardAction className="flex items-center gap-2">
             <Badge className="bg-primary text-primary-foreground">{unreadCount} unread</Badge>
@@ -196,11 +266,19 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
               <Bell size={18} strokeWidth={1.75} aria-hidden />
             </div>
             <p className="text-sm font-medium">
-              {group === "all" ? "No notifications yet." : `No ${GROUP_LABELS[group].toLowerCase()} notifications.`}
+              {hasActiveFilters
+                ? "No notifications match these filters."
+                : "No notifications yet."}
             </p>
           </div>
         ) : (
           <>
+            <div className="flex items-center justify-between gap-3 px-1 text-xs text-muted-foreground">
+              <span>{totalCount.toLocaleString()} notification{totalCount === 1 ? "" : "s"}</span>
+              <Button type="button" size="sm" variant="ghost" loading={isFetching} onClick={() => void refetch()}>
+                <RefreshCw size={12} strokeWidth={2} aria-hidden /> Refresh
+              </Button>
+            </div>
             <ul className="space-y-2">
               {rows.map((item) => (
                 <li key={item.id}>
@@ -243,7 +321,7 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
                 <Button type="button" variant="outline" size="sm" loading={isFetching && page > 1} onClick={() => setPage((p) => p + 1)}>
                   <ChevronDown size={13} strokeWidth={2} aria-hidden /> Load more
                 </Button>
-                <span className="text-xs text-muted-foreground tabular-nums">{rows.length} loaded</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{rows.length} of {totalCount.toLocaleString()} loaded</span>
               </div>
             )}
           </>

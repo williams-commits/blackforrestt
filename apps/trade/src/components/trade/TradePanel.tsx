@@ -688,7 +688,7 @@ export function TradePanel({
           </span>
         </div>
         <div className="space-y-2">
-          <div className="rounded-xl bg-panel-2/60 p-2.5 pb-0">
+          <div className="rounded-xl bg-panel-2/60 p-2.5">
             <Input
               id={volumeId}
               type="number"
@@ -783,7 +783,7 @@ export function TradePanel({
       {/* Changed pb-4 to pb-0 for future consistent spacing */}
       {type === "CFD" && (
         <div data-modern-ticket-leverage="true" className="space-y-2 px-4 pb-4" aria-label="Leverage">
-          <div className="rounded-xl bg-panel-2/60 p-2.5 pb-0">
+          <div className="rounded-xl bg-panel-2/60 p-2.5">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-(length:--term-text-2xs) font-medium uppercase tracking-wide text-text-muted">Order leverage</p>

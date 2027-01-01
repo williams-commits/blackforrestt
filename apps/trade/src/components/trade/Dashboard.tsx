@@ -358,7 +358,7 @@ export function Dashboard({
   }
 
   if (tradingTheme === "modern" && isPhone) {
-    return <ClassicWorkspace />;
+    return ClassicWorkspace();
   }
 
   function ModernThemeSkeleton() {
@@ -613,5 +613,5 @@ export function Dashboard({
     );
   }
 
-  return <ClassicWorkspace />;
+  return ClassicWorkspace();
 }

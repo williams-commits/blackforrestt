@@ -10,15 +10,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
+import { NotificationDetailDialog, type NotificationDetailRow } from "@/components/NotificationDetailDialog";
 
-interface NotificationRow {
-  id: string;
-  type: string;
-  title: string;
-  body: string;
-  readAt: string | null;
-  createdAt: string;
-}
+type NotificationRow = NotificationDetailRow;
 
 interface NotificationFeed {
   notifications: NotificationRow[];
@@ -52,6 +46,7 @@ export function TerminalNotifications() {
   const [error, setError] = useState<string | null>(null);
   const [dismissing, setDismissing] = useState<string | null>(null);
   const [clearingAll, setClearingAll] = useState(false);
+  const [selected, setSelected] = useState<NotificationRow | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -128,6 +123,12 @@ export function TerminalNotifications() {
     }
   };
 
+  const openDetail = (item: NotificationRow) => {
+    setOpen(false);
+    setSelected({ ...item, readAt: new Date().toISOString() });
+    void dismiss(item.id);
+  };
+
   return (
     <DropdownMenu
       open={open}
@@ -184,16 +185,22 @@ export function TerminalNotifications() {
                 const Icon = notificationIcon(item.type);
                 return (
                   <li key={item.id} className="flex items-start gap-2 border-b border-border-soft px-3 py-2.5 last:border-b-0">
-                    <span className={`mt-0.5 shrink-0 ${notificationTone(item.type)}`}>
-                      <Icon size={13} strokeWidth={2} aria-hidden />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-medium text-text">{item.title}</p>
-                      <p className="mt-0.5 line-clamp-2 text-(length:--term-text-2xs) text-text-muted">{item.body}</p>
-                      <time className="mt-1 block text-(length:--term-text-2xs) tnum text-text-faint" dateTime={item.createdAt}>
-                        {new Date(item.createdAt).toLocaleTimeString("en-GB", { hour12: false })}
-                      </time>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openDetail(item)}
+                      className="flex min-w-0 flex-1 items-start gap-2 text-left focus-visible:outline-2 focus-visible:outline-brand"
+                    >
+                      <span className={`mt-0.5 shrink-0 ${notificationTone(item.type)}`}>
+                        <Icon size={13} strokeWidth={2} aria-hidden />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-medium text-text">{item.title}</span>
+                        <span className="mt-0.5 line-clamp-2 block text-(length:--term-text-2xs) text-text-muted">{item.body}</span>
+                        <time className="mt-1 block text-(length:--term-text-2xs) tnum text-text-faint" dateTime={item.createdAt}>
+                          {new Date(item.createdAt).toLocaleTimeString("en-GB", { hour12: false })}
+                        </time>
+                      </span>
+                    </button>
                     <button
                       type="button"
                       aria-label={`Dismiss ${item.title}`}
@@ -236,6 +243,12 @@ export function TerminalNotifications() {
           </DropdownMenuItem>
         </div>
       </DropdownMenuContent>
+      <NotificationDetailDialog
+        selected={selected}
+        onClose={() => setSelected(null)}
+        actionError={error}
+        messagesHref="/account?tab=messages"
+      />
     </DropdownMenu>
   );
 }

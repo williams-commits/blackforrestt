@@ -5,20 +5,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/Alert";
-import { Bell, CheckCheck, ChevronDown, MessageCircle, RefreshCw, Search, X } from "lucide-react";
-import { SimpleDialog as Dialog } from "@/components/ui/Dialog";
+import { Bell, CheckCheck, ChevronDown, RefreshCw, Search } from "lucide-react";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { fmtAgo, fmtDateTime } from "@/lib/dates";
+import { fmtAgo } from "@/lib/dates";
 import { notificationMeta, notificationTileClass } from "@/lib/notificationMeta";
+import { NotificationDetailDialog, type NotificationDetailRow } from "@/components/NotificationDetailDialog";
 
-interface NotificationRow {
-  id: string;
-  type: string;
-  title: string;
-  body: string;
-  readAt: string | null;
-  createdAt: string;
-}
+type NotificationRow = NotificationDetailRow;
 
 const PAGE_SIZE = 10;
 
@@ -328,37 +321,12 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
         )}
       </CardContent>
 
-      <Dialog
-        open={selected !== null}
+      <NotificationDetailDialog
+        selected={selected}
         onClose={() => setSelected(null)}
-        title={selected?.title ?? "Notification"}
-        description={selected ? `${fmtDateTime(selected.createdAt)} · ${fmtAgo(selected.createdAt)}` : undefined}
-        className="sm:max-w-md"
-      >
-        {selected && (
-          <div className="space-y-4 px-5 py-4">
-            {actionError && <Alert tone="err">{actionError}</Alert>}
-            <div className="flex items-center gap-2.5">
-              <span className={`flex size-9 items-center justify-center rounded-full ${notificationTileClass(selected.type)}`}>
-                {(() => { const M = notificationMeta(selected.type); return <M.icon size={15} strokeWidth={2} aria-hidden />; })()}
-              </span>
-              <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${TYPE_TONES[selected.type] ?? "bg-muted text-muted-foreground"}`}>
-                {notificationMeta(selected.type).label}
-              </span>
-              {!selected.readAt && <span className="text-xs font-semibold text-primary">● unread</span>}
-            </div>
-            <p className="whitespace-pre-wrap text-sm leading-relaxed">{selected.body}</p>
-            <div className="flex flex-wrap justify-end gap-2">
-              {(selected.type === "ADMIN_CHAT" || selected.type === "CUSTOMER_MESSAGE") && onOpenMessages && (
-                <Button type="button" variant="default" onClick={() => { setSelected(null); onOpenMessages(); }}>
-                  <MessageCircle size={13} strokeWidth={2} aria-hidden /> Open conversation
-                </Button>
-              )}
-              <Button type="button" variant="ghost" onClick={() => setSelected(null)}><X size={13} strokeWidth={2} aria-hidden /> Close</Button>
-            </div>
-          </div>
-        )}
-      </Dialog>
+        actionError={actionError}
+        onOpenMessages={onOpenMessages}
+      />
     </Card>
   );
 }

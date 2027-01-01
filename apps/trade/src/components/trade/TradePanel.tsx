@@ -1017,11 +1017,6 @@ export function TradePanel({
               valueClass={!hasMinimumEntry ? "font-semibold text-down" : ""}
             />
           </div>
-          {type === "CFD" && (
-            <p className="rounded-md bg-canvas/35 px-2.5 py-2 text-[10px] leading-relaxed text-text-faint">
-              Estimated liquidation uses the {STOP_OUT_LEVEL_PERCENT}% account threshold. Other open positions can affect the result.
-            </p>
-          )}
         </section>
         <div className="h-px bg-panel-3/80" aria-hidden />
         <section aria-label="Impact" className="space-y-3">

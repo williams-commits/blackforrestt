@@ -109,7 +109,7 @@ export function TradingThemeControl() {
     }
   }
 
-  const label = theme === "modern" ? "Modern" : "Classic";
+  const label = theme === "modern" ? "Pro" : "Classic";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

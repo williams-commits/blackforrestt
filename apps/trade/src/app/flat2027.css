@@ -8,25 +8,6 @@ html[data-trading-theme="modern"] .trade-workspace * {
   backdrop-filter: none !important;
 }
 
-html[data-trading-theme="modern"] .trade-workspace {
-  --color-canvas: oklch(0.205 0 0);
-  --color-panel: oklch(0.145 0 0);
-  --color-panel-2: oklch(0.269 0 0);
-  --color-panel-3: oklch(0.32 0 0);
-  --color-border: oklch(1 0 0 / 8%);
-  --color-border-soft: oklch(1 0 0 / 6%);
-  --color-text: oklch(0.985 0 0);
-  --color-text-muted: oklch(0.752 0 0);
-  --color-text-faint: oklch(0.64 0 0);
-  --color-brand: #fd9444;
-  --color-brand-strong: #fd9444;
-  --color-brand-ink: #0e1116;
-  --color-market-ink: #0e1116;
-  --color-brand-soft: oklch(0.32 0 0);
-  --color-up: #4cba6a;
-  --color-down: #f15b5b;
-}
-
 html[data-trading-theme="modern"] .trade-workspace,
 html[data-trading-theme="modern"] .trade-workspace .glass-noise,
 html[data-trading-theme="modern"] .trade-workspace .bevel-surface,
@@ -193,7 +174,6 @@ html[data-trading-theme="modern"] .trade-workspace [data-activity-dock] {
     flex-direction: column;
   }
   html[data-trading-theme="modern"] .trade-workspace [data-flat-workspace="true"] .flat2027-rail,
-  html[data-trading-theme="modern"] .trade-workspace [data-flat-workspace="true"] .flat2027-header,
   html[data-trading-theme="modern"] .trade-workspace [data-flat-workspace="true"] .flat2027-market-ticket,
   html[data-trading-theme="modern"] .trade-workspace [data-flat-workspace="true"] .flat2027-footer {
     display: none !important;

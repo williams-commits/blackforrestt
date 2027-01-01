@@ -91,7 +91,7 @@ export function Flat2027TradingWorkspace({
         className="flat2027-grid grid min-h-0 flex-1 grid-cols-[52px_minmax(0,1fr)_620px] grid-rows-[52px_minmax(0,1fr)_190px] bg-panel max-[1399px]:grid-cols-[52px_minmax(0,1fr)_520px]"
         style={{ gridTemplateRows: `52px minmax(0,1fr) ${dockOpen ? dockHeight : 40}px` }}
       >
-        <aside className="flat2027-rail row-span-3 flex min-h-0 flex-col items-center gap-1 border-r border-border-soft bg-panel py-2">
+        <aside className="flat2027-rail row-span-3 flex min-h-0 flex-col items-center gap-1 border-r border-t border-border-soft bg-panel py-2">
           <button type="button" aria-label="Chart" title="Chart" className="flex size-9 items-center justify-center text-brand">
             <CandlestickChart size={17} strokeWidth={1.8} aria-hidden />
           </button>
@@ -109,17 +109,11 @@ export function Flat2027TradingWorkspace({
           </button>
         </aside>
 
-        <header className="flat2027-header col-start-2 col-end-4 row-start-1 flex items-center border-b border-border-soft bg-panel px-3">
-          <span className="text-sm font-bold">{instrument.symbol}</span>
-          <span className="ml-2 text-xs text-text-muted">{instrument.name}</span>
-          <span className="ml-auto text-lg font-semibold tabular-nums">{instrument.mid?.toLocaleString("en-US", { minimumFractionDigits: instrument.digits, maximumFractionDigits: instrument.digits })}</span>
-        </header>
-
-        <main id="main-content" tabIndex={-1} className="flat2027-chart col-start-2 row-start-2 min-h-0 min-w-0 border-r border-border-soft">
+        <main id="main-content" tabIndex={-1} className="flat2027-chart col-start-2 row-start-1 row-end-3 min-h-0 min-w-0 border-r border-t border-border-soft">
           <ChartPanel instrument={instrument} onSwitchInstrument={() => setSwitcherOpen(true)} onOpenTrade={openMobileTrade} />
         </main>
 
-        <section aria-label="Market workspace" className="flat2027-market-ticket col-start-3 row-start-2 flex min-h-0 min-w-0 border-r border-border-soft bg-canvas">
+        <section aria-label="Market workspace" className="flat2027-market-ticket col-start-3 row-start-1 row-end-3 flex min-h-0 min-w-0 border-r border-t border-border-soft bg-canvas">
           <div className="flex w-70 shrink-0 flex-col border-r border-border-soft max-[1399px]:w-50">
             <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border-soft px-1">
               <span className="h-7 flex-1 border-0 px-1 text-[10px] font-semibold uppercase tracking-wide bg-brand-soft text-brand flex items-center justify-center">

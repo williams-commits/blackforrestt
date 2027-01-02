@@ -24,8 +24,8 @@
     "translate:trade-catalog": "node --import tsx scripts/translate-trade-catalog.ts",
     "audit:finnhub-coverage": "node --env-file-if-exists=.env --import tsx scripts/audit-finnhub-coverage.ts",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:migrate": "prisma migrate dev && tsx scripts/seed-provider-mappings.ts",
+    "db:deploy": "prisma migrate deploy && tsx scripts/seed-provider-mappings.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.2.1",

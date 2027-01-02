@@ -55,7 +55,9 @@ import { getAlphavantageFeed, type AlphaVantageFeed } from "./alphavantageFeed";
 import { seedAlphavantageCandles } from "./alphavantageCandles";
 import { getGenericFeed, type GenericFeed } from "./genericFeed";
 import { fallbackActivationFor, getFallbackFeed, type FallbackFeed } from "./fallbackFeed";
+import { getKrakenFeed, type KrakenFeed } from "./krakenFeed";
 import { getMarketDataMode } from "./marketDataMode";
+import { providerMappingsForProvider, type ProviderMapping } from "../providerMappings";
 import { marketDataPolicyFor } from "./marketDataPolicy";
 import { marketDataPublisherHealth, publishMarketDataRecord } from "./marketDataPublisher";
 import { finnhubRequestHealth } from "./finnhubRequest";
@@ -224,6 +226,8 @@ class Hub {
   private avFeed: AlphaVantageFeed | null = null;
   private genericFeed: GenericFeed | null = null;
   private fallbackFeed: FallbackFeed | null = null;
+  private krakenFeed: KrakenFeed | null = null;
+  private providerMappings = new Map<string, ProviderMapping>();
   private projectionRefreshes = new Map<string, Promise<AccountMetricsView>>();
   private candleHistoryRequests = new Map<string, Promise<"finnhub" | "simulated">>();
   private seededCandleIntervals = new Set<string>();
@@ -613,6 +617,20 @@ class Hub {
       where: { active: true },
       orderBy: { symbol: "asc" },
     });
+    const providerRows = await Promise.all([
+      providerMappingsForProvider("finnhub"),
+      providerMappingsForProvider("kraken"),
+      providerMappingsForProvider("coingecko"),
+      providerMappingsForProvider("yahoo"),
+      providerMappingsForProvider("alphavantage"),
+      providerMappingsForProvider("tickerlayer"),
+      providerMappingsForProvider("sifting"),
+      providerMappingsForProvider("lse"),
+    ]);
+    this.providerMappings.clear();
+    for (const mapping of providerRows.flat()) {
+      this.providerMappings.set(`${mapping.provider}:${mapping.symbol}`, mapping);
+    }
     if (rows.length === 0) {
       throw new Error("No active instruments found. Run database migrations and seed data.");
     }
@@ -686,6 +704,8 @@ class Hub {
     this.genericFeed = null;
     this.fallbackFeed?.stop();
     this.fallbackFeed = null;
+    this.krakenFeed?.stop();
+    this.krakenFeed = null;
     await this.persistOpenPositions();
   }
 
@@ -705,6 +725,19 @@ class Hub {
     }
 
     if (mode === "finnhub") {
+      this.krakenFeed = getKrakenFeed((symbol, price, timestamp) => {
+        this.setLivePrice(symbol, price, undefined, timestamp, {
+          provider: "kraken",
+          source: "websocket_trade",
+          fetchedAt: Date.now(),
+          fallbackUsed: false,
+          changePct: null,
+        });
+      });
+      this.krakenFeed.start(
+        [...this.instruments.values()].filter((state) => state.category === "CRYPTO").map((state) => state.symbol),
+        this.providerMappingMap("kraken"),
+      );
       this.fallbackFeed = getFallbackFeed((symbol, price, timestamp, provider) => {
         const state = this.instruments.get(symbol);
         if (!state || !this.shouldUseFallback(state)) return;
@@ -716,25 +749,58 @@ class Hub {
           changePct: null,
         });
       });
-      this.fallbackFeed.start();
+      this.fallbackFeed.start(
+        this.providerMappingMap("coingecko"),
+        this.providerMappingMap("yahoo"),
+        new Map([...this.instruments.values()].map((state) => [state.symbol, state.category])),
+      );
     }
 
     if (mode === "alphavantage" && symbols.length > 0) {
       this.avFeed = getAlphavantageFeed((symbol, price, timestamp) =>
         this.setLivePrice(symbol, price, undefined, timestamp),
       );
-      this.avFeed.start(symbols);
+      this.avFeed.start(
+        symbols,
+        this.providerMappingMap("alphavantage"),
+        this.providerEndpointMap("alphavantage"),
+      );
     } else if (
       symbols.length > 0 &&
       (mode === "tickerlayer" || mode === "sifting" || mode === "lse")
     ) {
       this.genericFeed = getGenericFeed(onPrice);
-      this.genericFeed.start(symbols);
+      this.genericFeed.start(
+        symbols,
+        this.providerMappingMap(mode),
+        this.providerEndpointMap(mode),
+        new Map([...this.instruments.values()].map((state) => [state.symbol, state.category])),
+      );
     } else if (symbols.length > 0) {
       this.feedClient = getFeedClient(onPrice);
-      this.feedClient.start(finnhubSymbols);
+      this.feedClient.start(
+        finnhubSymbols,
+        this.providerMappingMap("finnhub"),
+        this.providerEndpointMap("finnhub"),
+      );
     }
 
+  }
+
+  private providerMappingMap(provider: string): Map<string, string> {
+    const mapping = new Map<string, string>();
+    for (const [key, row] of this.providerMappings) {
+      if (key.startsWith(`${provider}:`)) mapping.set(row.symbol, row.externalSymbol);
+    }
+    return mapping;
+  }
+
+  private providerEndpointMap(provider: string): Map<string, string> {
+    const mapping = new Map<string, string>();
+    for (const [key, row] of this.providerMappings) {
+      if (key.startsWith(`${provider}:`) && row.endpoint) mapping.set(row.symbol, row.endpoint);
+    }
+    return mapping;
   }
 
   private shouldUseFallback(state: InstrumentState): boolean {
@@ -796,7 +862,15 @@ class Hub {
     }
 
     if (getMarketDataMode() === "finnhub" && this.feedClient) {
-      this.feedClient.start(instruments.map((instrument) => instrument.symbol));
+      this.feedClient.start(
+        instruments.map((instrument) => instrument.symbol),
+        this.providerMappingMap("finnhub"),
+        this.providerEndpointMap("finnhub"),
+      );
+      this.krakenFeed?.start(
+        [...this.instruments.values()].filter((state) => state.category === "CRYPTO").map((state) => state.symbol),
+        this.providerMappingMap("kraken"),
+      );
     }
   }
 
@@ -845,7 +919,7 @@ class Hub {
     const previousTimestamp = this.marketDataTimestamps.get(normalizedSymbol) ?? 0;
     const previousRecord = this.marketDataRecords.get(normalizedSymbol);
     const recoveringFinnhub = metadata?.provider === "finnhub" &&
-      (previousRecord?.provider === "yahoo" || previousRecord?.provider === "coingecko");
+      (previousRecord?.provider === "yahoo" || previousRecord?.provider === "coingecko" || previousRecord?.provider === "kraken");
     if (providerTimestamp != null && providerTimestamp < previousTimestamp && !recoveringFinnhub) return;
     if (providerTimestamp == null && previousTimestamp > 0) return;
     const previousFetch = this.lastMarketDataFetchAt.get(normalizedSymbol) ?? 0;

@@ -5,6 +5,7 @@ import {
   fallbackActivationFor,
   yahooTickerFor,
 } from "../src/server/engine/fallbackFeed";
+import { krakenSymbolFor } from "../src/server/engine/krakenFeed";
 
 test("CoinGecko mapping covers supported crypto assets", () => {
   assert.equal(coingeckoIdFor("BTCUSD"), "bitcoin");
@@ -30,4 +31,11 @@ test("one asset failure activates only that asset", () => {
   const failed = new Set(["BTCUSD"]);
   assert.equal(fallbackActivationFor(["BTCUSD", "ETHUSD", "SOLUSD"], failed, "BTCUSD"), true);
   assert.equal(fallbackActivationFor(["BTCUSD", "ETHUSD", "SOLUSD"], failed, "ETHUSD"), false);
+});
+
+test("Kraken mapping covers supported crypto pairs", () => {
+  assert.equal(krakenSymbolFor("BTCUSD"), "BTC/USD");
+  assert.equal(krakenSymbolFor("ETHUSD"), "ETH/USD");
+  assert.equal(krakenSymbolFor("SOLUSD"), "SOL/USD");
+  assert.equal(krakenSymbolFor("BNBUSD"), null);
 });

@@ -28,7 +28,7 @@ const LISTED_COMMODITY_TICKERS: Record<string, string> = {
 interface ProviderConfig {
   baseUrl: string;
   /** Build the full quote URL for a symbol, or null if the provider can't serve it. */
-  buildQuoteUrl: (symbol: string) => string | null;
+  buildQuoteUrl: (symbol: string, externalSymbol?: string, endpoint?: string) => string | null;
   /** Extract the numeric price from the response JSON. */
   extractPrice: (body: unknown) => number | null;
 }
@@ -73,10 +73,10 @@ export function translateSymbol(symbol: string, mode: MarketDataMode): { ticker:
 const PROVIDERS: Record<string, ProviderConfig> = {
   tickerlayer: {
     baseUrl: "https://api.tickerlayer.com",
-    buildQuoteUrl: (symbol) => {
+    buildQuoteUrl: (symbol, externalSymbol, endpoint) => {
       const translated = translateSymbol(symbol, "tickerlayer");
       if (!translated) return null;
-      return `https://api.tickerlayer.com/${translated.endpoint}/quote/${encodeURIComponent(translated.ticker)}`;
+      return `https://api.tickerlayer.com/${endpoint ?? translated.endpoint}/quote/${encodeURIComponent(externalSymbol ?? translated.ticker)}`;
     },
     extractPrice: (body) => {
       const b = body as Record<string, unknown>;
@@ -86,10 +86,10 @@ const PROVIDERS: Record<string, ProviderConfig> = {
   },
   sifting: {
     baseUrl: "https://api.sifting.io/v1",
-    buildQuoteUrl: (symbol) => {
+    buildQuoteUrl: (symbol, externalSymbol, endpoint) => {
       const translated = translateSymbol(symbol, "sifting");
       if (!translated) return null;
-      return `https://api.sifting.io/v1/last/quote/${translated.endpoint}/${encodeURIComponent(translated.ticker)}`;
+      return `https://api.sifting.io/v1/last/quote/${endpoint ?? translated.endpoint}/${encodeURIComponent(externalSymbol ?? translated.ticker)}`;
     },
     extractPrice: (body) => {
       const b = body as Record<string, unknown>;
@@ -103,10 +103,10 @@ const PROVIDERS: Record<string, ProviderConfig> = {
   },
   lse: {
     baseUrl: "https://api.londonstrategicedge.com/vault",
-    buildQuoteUrl: (symbol) => {
+    buildQuoteUrl: (symbol, externalSymbol, endpoint) => {
       const translated = translateSymbol(symbol, "lse");
       if (!translated) return null;
-      return `https://api.londonstrategicedge.com/vault/${translated.endpoint}/quote?symbol=${encodeURIComponent(translated.ticker)}`;
+      return `https://api.londonstrategicedge.com/vault/${endpoint ?? translated.endpoint}/quote?symbol=${encodeURIComponent(externalSymbol ?? translated.ticker)}`;
     },
     extractPrice: (body) => {
       const b = body as Record<string, unknown>;
@@ -162,6 +162,8 @@ export class GenericFeed {
   private intentionallyStopped = false;
   private mode: MarketDataMode;
   private provider: ProviderConfig | null;
+  private mappings = new Map<string, string>();
+  private endpoints = new Map<string, string>();
 
   constructor(onPrice: PriceCallback) {
     this.onPrice = onPrice;
@@ -169,9 +171,16 @@ export class GenericFeed {
     this.provider = PROVIDERS[this.mode] ?? null;
   }
 
-  start(symbols: string[]): void {
+  start(
+    symbols: string[],
+    mappings?: ReadonlyMap<string, string>,
+    endpoints?: ReadonlyMap<string, string>,
+    categories?: ReadonlyMap<string, InstrumentCategory>,
+  ): void {
     this.symbols = symbols;
-    this.categories = symbols.map(inferCategory);
+    this.mappings = new Map(mappings ?? []);
+    this.endpoints = new Map(endpoints ?? []);
+    this.categories = symbols.map((symbol) => categories?.get(symbol) ?? inferCategory(symbol));
     if (this.mode === "simulation" || !this.provider) {
       console.log(`📊 MARKET_DATA_MODE=${this.mode} — no REST polling provider active.`);
       return;
@@ -195,7 +204,11 @@ export class GenericFeed {
     const symbol = this.symbols[this.currentIndex % this.symbols.length];
     this.currentIndex++;
     try {
-      const url = this.provider.buildQuoteUrl(symbol);
+      const url = this.provider.buildQuoteUrl(
+        symbol,
+        this.mappings.get(symbol),
+        this.endpoints.get(symbol),
+      );
       if (!url) return;
       const headers: Record<string, string> = {};
       if (this.mode === "tickerlayer") headers["x-api-key"] = apiKey;

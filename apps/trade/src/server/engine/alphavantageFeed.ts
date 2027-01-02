@@ -72,11 +72,25 @@ export class AlphaVantageFeed {
     this.onPrice = onPrice;
   }
 
-  start(symbols: string[]): void {
+  start(symbols: string[], mappings?: ReadonlyMap<string, string>, endpoints?: ReadonlyMap<string, string>): void {
     this.symbols = [];
     for (const sym of symbols) {
+      const external = mappings?.get(sym);
+      const endpoint = endpoints?.get(sym);
       const entry = avEntryFor(sym);
-      if (entry) {
+      if (external && endpoint) {
+        const avEndpoint = endpoint === "forex" ? "forex"
+          : endpoint === "commodity" ? "commodity"
+          : endpoint === "index" ? "index"
+          : endpoint === "crypto" ? "crypto"
+          : "stock";
+        this.symbols.push({
+          symbol: sym,
+          endpoint: avEndpoint,
+          feedSymbol: external,
+          feedQuote: endpoint === "forex" ? external.replace("/", "") : undefined,
+        });
+      } else if (entry) {
         this.symbols.push({ symbol: entry.symbol, endpoint: entry.endpoint, feedSymbol: entry.feedSymbol, feedQuote: entry.feedQuote });
       }
     }

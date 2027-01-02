@@ -54,6 +54,7 @@ const SOURCE_LABELS: Record<string, string> = {
   lse: "London Strategic Edge",
   yahoo: "Live feed 2",
   coingecko: "Live feed 3",
+  kraken: "Kraken",
 };
 
 export function InstrumentMarketStatus({

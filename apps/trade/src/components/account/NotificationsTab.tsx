@@ -177,7 +177,7 @@ export function NotificationsTab({ onActivity, onOpenMessages }: { onActivity?: 
           </span>
           Notifications
         </CardTitle>
-        <CardDescription>Your full notification history — available whenever you sign in.</CardDescription>
+        <CardDescription>Your full notification history.</CardDescription>
         <div className="col-span-full w-full min-w-0 space-y-3 pt-2">
           <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row">
             <label className="relative min-w-0 flex-1">

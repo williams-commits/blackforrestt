@@ -155,8 +155,25 @@ model Instrument {
   positions    Position[]
   spotHoldings SpotHolding[]
   spotTrades   SpotTrade[]
+  providerMappings InstrumentProviderMapping[]
 
   @@index([active])
+}
+
+model InstrumentProviderMapping {
+  id             String   @id @default(cuid())
+  symbol         String
+  instrument     Instrument @relation(fields: [symbol], references: [symbol], onDelete: Cascade)
+  provider       String
+  externalSymbol String
+  endpoint       String?
+  enabled        Boolean  @default(true)
+  priority       Int      @default(100)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([symbol, provider])
+  @@index([provider, enabled, priority])
 }
 
 model User {

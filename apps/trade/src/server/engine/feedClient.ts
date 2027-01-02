@@ -24,9 +24,6 @@ import { marketDataPolicyFor } from "./marketDataPolicy";
 import {
   FEED_SYMBOL_MAP,
   MAX_FINNHUB_SUBSCRIPTIONS,
-  feedSymbolFor,
-  selectFinnhubSymbols,
-  symbolFromFeed,
 } from "./symbolMap";
 import { getFinnhubCandleMode, getMarketDataMode, requireFinnhubKey } from "./marketDataMode";
 import type { Candle } from "./types";
@@ -48,18 +45,31 @@ const CHANGE_HISTORY_CANDLE_PLANS = [
 ] as const;
 const CHANGE_HISTORY_RETRY_MS = 5 * 60_000;
 
-export function snapshotQuoteSymbolsFor(symbols: readonly string[]): string[] {
+export function snapshotQuoteSymbolsFor(
+  symbols: readonly string[],
+  endpoints?: ReadonlyMap<string, string>,
+  externalByInternal?: ReadonlyMap<string, string>,
+): string[] {
   return symbols.filter((symbol) => {
     const entry = FEED_SYMBOL_MAP[symbol];
-    return entry?.candleEndpoint === "stock" && !entry.feedSymbol.includes(":");
+    const endpoint = endpoints?.get(symbol) ?? entry?.candleEndpoint;
+    const external = externalByInternal?.get(symbol) ?? entry?.feedSymbol;
+    return endpoint === "stock" && external != null && !external.includes(":");
   });
 }
 
-export function snapshotCandleSymbolsFor(symbols: readonly string[]): string[] {
+export function snapshotCandleSymbolsFor(
+  symbols: readonly string[],
+  endpoints?: ReadonlyMap<string, string>,
+  externalByInternal?: ReadonlyMap<string, string>,
+): string[] {
   return symbols.filter((symbol) => {
     const entry = FEED_SYMBOL_MAP[symbol];
-    return entry != null &&
-      !(entry.candleEndpoint === "stock" && !entry.feedSymbol.includes(":"));
+    const endpoint = endpoints?.get(symbol) ?? entry?.candleEndpoint;
+    const external = externalByInternal?.get(symbol) ?? entry?.feedSymbol;
+    return endpoint != null &&
+      external != null &&
+      !(endpoint === "stock" && !external.includes(":"));
   });
 }
 
@@ -299,18 +309,28 @@ export class FeedClient {
   private requestsSucceeded = 0;
   private requestsFailed = 0;
   private rateLimitErrors = 0;
+  private externalByInternal = new Map<string, string>();
+  private internalByExternal = new Map<string, string>();
+  private endpointByInternal = new Map<string, string>();
 
   constructor(onPrice: PriceCallback) {
     this.onPrice = onPrice;
   }
 
   /** Subscribe to live prices for the given instrument symbols. No-op if no API key. */
-  start(symbols: string[]): void {
+  start(
+    symbols: string[],
+    mappings?: ReadonlyMap<string, string>,
+    endpoints?: ReadonlyMap<string, string>,
+  ): void {
     if (getMarketDataMode() === "simulation") {
       console.log("📡 MARKET_DATA_MODE=simulation — external trade feed disabled.");
       return;
     }
     requireFinnhubKey();
+    this.externalByInternal = new Map(mappings ?? []);
+    this.internalByExternal = new Map([...this.externalByInternal].map(([symbol, external]) => [external, symbol]));
+    this.endpointByInternal = new Map(endpoints ?? []);
     this.updateSymbols(symbols);
     this.candleSnapshotsEnabled = getFinnhubCandleMode() !== "disabled";
     this.intentionallyClosed = false;
@@ -333,9 +353,12 @@ export class FeedClient {
 
   updateSymbols(symbols: readonly string[]): void {
     const requestedCount = new Set(
-      symbols.filter((symbol) => Object.prototype.hasOwnProperty.call(FEED_SYMBOL_MAP, symbol)),
+      symbols.filter((symbol) => this.externalByInternal.has(symbol)),
     ).size;
-    const nextSymbols = selectFinnhubSymbols(symbols);
+    const nextSymbols = symbols
+      .filter((symbol) => this.externalByInternal.has(symbol))
+      .filter((symbol, index, all) => all.indexOf(symbol) === index)
+      .slice(0, MAX_FINNHUB_SUBSCRIPTIONS);
     if (requestedCount > MAX_FINNHUB_SUBSCRIPTIONS) {
       console.warn(
         `📡 Finnhub received ${requestedCount} allowlisted symbols; limiting subscriptions to ${MAX_FINNHUB_SUBSCRIPTIONS}.`,
@@ -345,8 +368,8 @@ export class FeedClient {
     const previousSymbols = new Set(this.symbols);
     const nextSymbolSet = new Set(nextSymbols);
     this.symbols = nextSymbols;
-    this.snapshotSymbols = snapshotQuoteSymbolsFor(nextSymbols);
-    this.snapshotCandleSymbols = snapshotCandleSymbolsFor(nextSymbols);
+    this.snapshotSymbols = snapshotQuoteSymbolsFor(nextSymbols, this.endpointByInternal, this.externalByInternal);
+    this.snapshotCandleSymbols = snapshotCandleSymbolsFor(nextSymbols, this.endpointByInternal, this.externalByInternal);
     for (const symbol of previousSymbols) {
       if (!nextSymbolSet.has(symbol)) this.symbolHealth.delete(symbol);
     }
@@ -369,12 +392,12 @@ export class FeedClient {
     if (this.ws?.readyState === WebSocket.OPEN) {
       for (const symbol of previousSymbols) {
         if (nextSymbolSet.has(symbol)) continue;
-        const feedSymbol = feedSymbolFor(symbol);
+        const feedSymbol = this.externalByInternal.get(symbol);
         if (feedSymbol) this.ws.send(JSON.stringify({ type: "unsubscribe", symbol: feedSymbol }));
       }
       for (const symbol of nextSymbols) {
         if (previousSymbols.has(symbol)) continue;
-        const feedSymbol = feedSymbolFor(symbol);
+        const feedSymbol = this.externalByInternal.get(symbol);
         if (feedSymbol) {
           this.ws.send(JSON.stringify({ type: "subscribe", symbol: feedSymbol }));
           this.updateSymbolHealth(symbol, { subscriptionSentAt: Date.now() });
@@ -443,7 +466,7 @@ export class FeedClient {
       // Subscribe only to the selected, capped allowlist.
       let subscribed = 0;
       for (const symbol of this.symbols) {
-        const feedSymbol = feedSymbolFor(symbol);
+        const feedSymbol = this.externalByInternal.get(symbol);
         if (!feedSymbol) continue;
         ws.send(JSON.stringify({ type: "subscribe", symbol: feedSymbol }));
         this.updateSymbolHealth(symbol, { subscriptionSentAt: Date.now() });
@@ -465,7 +488,7 @@ export class FeedClient {
               ? msg.message
               : "Finnhub rejected a WebSocket subscription.";
           this.recordFeedError(providerMessage);
-          const rejectedSymbol = typeof msg.s === "string" ? symbolFromFeed(msg.s) : null;
+          const rejectedSymbol = typeof msg.s === "string" ? this.internalByExternal.get(msg.s) ?? null : null;
           if (rejectedSymbol) this.recordSymbolError(rejectedSymbol, providerMessage);
           console.error(`📡 Finnhub WebSocket error: ${providerMessage}`);
           return;
@@ -479,7 +502,7 @@ export class FeedClient {
         for (const value of msg.data) {
           if (!value || typeof value !== "object" || Array.isArray(value)) continue;
           const trade = value as Record<string, unknown>;
-          const ourSymbol = typeof trade.s === "string" ? symbolFromFeed(trade.s) : null;
+          const ourSymbol = typeof trade.s === "string" ? this.internalByExternal.get(trade.s) ?? null : null;
           const price = typeof trade.p === "number" ? trade.p : Number.NaN;
           const timestamp = typeof trade.t === "number" ? trade.t : Number.NaN;
           if (
@@ -563,7 +586,7 @@ export class FeedClient {
     try {
       for (const symbol of this.snapshotSymbols) {
         if (!this.symbols.includes(symbol)) continue;
-        const feedSymbol = feedSymbolFor(symbol);
+        const feedSymbol = this.externalByInternal.get(symbol);
         if (!feedSymbol) continue;
         const now = Date.now();
         const lastTradeAt = this.lastWebSocketTradeAt.get(symbol) ?? 0;

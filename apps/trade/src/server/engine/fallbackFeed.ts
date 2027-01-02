@@ -1,4 +1,3 @@
-import { FEED_SYMBOL_MAP } from "./symbolMap";
 import type { InstrumentCategory } from "./types";
 
 const POLL_INTERVAL_MS = 15_000;
@@ -58,10 +57,6 @@ export function fallbackActivationFor(
   const failedCount = categorySymbols.filter((symbol) => failedSymbols.has(symbol.toUpperCase())).length;
   if (categorySymbols.length >= 2 && failedCount >= 2) return true;
   return failedSymbols.has(stateSymbol.toUpperCase());
-}
-
-function categoryFor(symbol: string): InstrumentCategory | null {
-  return FEED_SYMBOL_MAP[symbol]?.category ?? null;
 }
 
 function latestYahooPrice(body: unknown): { price: number; timestamp: number } | null {
@@ -126,10 +121,20 @@ export class FallbackFeed {
   private active = new Set<string>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private pollRunning = false;
+  private coingeckoMappings = new Map<string, string>();
+  private yahooMappings = new Map<string, string>();
+  private categories = new Map<string, InstrumentCategory>();
 
   constructor(private readonly onPrice: FallbackPriceCallback) {}
 
-  start(): void {
+  start(
+    coingeckoMappings: ReadonlyMap<string, string>,
+    yahooMappings: ReadonlyMap<string, string>,
+    categories: ReadonlyMap<string, InstrumentCategory>,
+  ): void {
+    this.coingeckoMappings = new Map(coingeckoMappings);
+    this.yahooMappings = new Map(yahooMappings);
+    this.categories = new Map(categories);
     if (this.timer) return;
     this.timer = setInterval(() => void this.poll(), POLL_INTERVAL_MS);
   }
@@ -156,8 +161,8 @@ export class FallbackFeed {
     this.pollRunning = true;
     try {
       const active = [...this.active];
-      const crypto = active.filter((symbol) => categoryFor(symbol) === "CRYPTO");
-      const nonCrypto = active.filter((symbol) => categoryFor(symbol) !== "CRYPTO");
+      const crypto = active.filter((symbol) => this.categories.get(symbol) === "CRYPTO");
+      const nonCrypto = active.filter((symbol) => this.categories.get(symbol) !== "CRYPTO");
       await this.pollCoinGecko(crypto);
       for (const symbol of nonCrypto) {
         await this.pollYahoo(symbol);
@@ -168,14 +173,14 @@ export class FallbackFeed {
   }
 
   private async pollCoinGecko(symbols: string[]): Promise<void> {
-    const ids = symbols.map(coingeckoIdFor).filter((id): id is string => Boolean(id));
+    const ids = symbols.map((symbol) => this.coingeckoMappings.get(symbol)).filter((id): id is string => Boolean(id));
     if (ids.length === 0) return;
     try {
       const body = await fetchJson(`${COINGECKO_BASE}?ids=${encodeURIComponent(ids.join(","))}&vs_currencies=usd&include_last_updated_at=true`);
       if (!body || typeof body !== "object") return;
       const data = body as Record<string, unknown>;
       for (const symbol of symbols) {
-        const id = coingeckoIdFor(symbol);
+        const id = this.coingeckoMappings.get(symbol);
         if (!id) continue;
         const entry = data[id];
         if (!entry || typeof entry !== "object") continue;
@@ -191,9 +196,9 @@ export class FallbackFeed {
   }
 
   private async pollYahoo(symbol: string): Promise<void> {
-    const category = categoryFor(symbol);
+    const category = this.categories.get(symbol);
     if (!category) return;
-    const ticker = yahooTickerFor(symbol, category);
+    const ticker = this.yahooMappings.get(symbol);
     if (!ticker) return;
     try {
       const body = await fetchJson(`${YAHOO_BASE}/${encodeURIComponent(ticker)}?interval=1m&range=1d`);

@@ -56,6 +56,12 @@ import { seedAlphavantageCandles } from "./alphavantageCandles";
 import { getGenericFeed, type GenericFeed } from "./genericFeed";
 import { fallbackActivationFor, getFallbackFeed, type FallbackFeed } from "./fallbackFeed";
 import { getKrakenFeed, type KrakenFeed } from "./krakenFeed";
+import { getBinanceFeed, type BinanceFeed } from "./binanceFeed";
+import { getCoinbaseFeed, type CoinbaseFeed } from "./coinbaseFeed";
+import { getMassiveFeed, type MassiveFeed } from "./massiveFeed";
+import { getTwelveDataFeed, type TwelveDataFeed } from "./twelveDataFeed";
+import { getOandaFeed, type OandaFeed } from "./oandaFeed";
+import { getEodhdFeed, type EodhdFeed } from "./eodhdFeed";
 import { getMarketDataMode } from "./marketDataMode";
 import { providerMappingsForProvider, type ProviderMapping } from "../providerMappings";
 import { marketDataPolicyFor } from "./marketDataPolicy";
@@ -227,6 +233,12 @@ class Hub {
   private genericFeed: GenericFeed | null = null;
   private fallbackFeed: FallbackFeed | null = null;
   private krakenFeed: KrakenFeed | null = null;
+  private binanceFeed: BinanceFeed | null = null;
+  private coinbaseFeed: CoinbaseFeed | null = null;
+  private massiveFeed: MassiveFeed | null = null;
+  private twelveDataFeed: TwelveDataFeed | null = null;
+  private oandaFeed: OandaFeed | null = null;
+  private eodhdFeed: EodhdFeed | null = null;
   private providerMappings = new Map<string, ProviderMapping>();
   private projectionRefreshes = new Map<string, Promise<AccountMetricsView>>();
   private candleHistoryRequests = new Map<string, Promise<"finnhub" | "simulated">>();
@@ -620,6 +632,12 @@ class Hub {
     const providerRows = await Promise.all([
       providerMappingsForProvider("finnhub"),
       providerMappingsForProvider("kraken"),
+      providerMappingsForProvider("binance"),
+      providerMappingsForProvider("coinbase"),
+      providerMappingsForProvider("massive"),
+      providerMappingsForProvider("twelvedata"),
+      providerMappingsForProvider("oanda"),
+      providerMappingsForProvider("eodhd"),
       providerMappingsForProvider("coingecko"),
       providerMappingsForProvider("yahoo"),
       providerMappingsForProvider("alphavantage"),
@@ -706,6 +724,18 @@ class Hub {
     this.fallbackFeed = null;
     this.krakenFeed?.stop();
     this.krakenFeed = null;
+    this.binanceFeed?.stop();
+    this.binanceFeed = null;
+    this.coinbaseFeed?.stop();
+    this.coinbaseFeed = null;
+    this.massiveFeed?.stop();
+    this.massiveFeed = null;
+    this.twelveDataFeed?.stop();
+    this.twelveDataFeed = null;
+    this.oandaFeed?.stop();
+    this.oandaFeed = null;
+    this.eodhdFeed?.stop();
+    this.eodhdFeed = null;
     await this.persistOpenPositions();
   }
 
@@ -738,6 +768,62 @@ class Hub {
         [...this.instruments.values()].filter((state) => state.category === "CRYPTO").map((state) => state.symbol),
         this.providerMappingMap("kraken"),
       );
+      this.binanceFeed = getBinanceFeed((symbol, price, timestamp) => {
+        this.setLivePrice(symbol, price, undefined, timestamp, {
+          provider: "binance",
+          source: "websocket_trade",
+          fetchedAt: Date.now(),
+          fallbackUsed: false,
+          changePct: null,
+        });
+      });
+      this.binanceFeed.start(
+        [...this.instruments.values()].filter((state) => state.category === "CRYPTO").map((state) => state.symbol),
+        this.providerMappingMap("binance"),
+      );
+      this.coinbaseFeed = getCoinbaseFeed((symbol, price, timestamp) => {
+        this.setLivePrice(symbol, price, undefined, timestamp, {
+          provider: "coinbase",
+          source: "websocket_trade",
+          fetchedAt: Date.now(),
+          fallbackUsed: false,
+          changePct: null,
+        });
+      });
+      this.coinbaseFeed.start(
+        [...this.instruments.values()].filter((state) => state.category === "CRYPTO").map((state) => state.symbol),
+        this.providerMappingMap("coinbase"),
+      );
+      this.massiveFeed = getMassiveFeed((symbol, price, timestamp) => {
+        this.setLivePrice(symbol, price, undefined, timestamp, {
+          provider: "massive", source: "websocket_trade", fetchedAt: Date.now(), fallbackUsed: false, changePct: null,
+        });
+      });
+      this.massiveFeed.start(
+        [...this.instruments.values()].filter((state) => state.category === "STOCK").map((state) => state.symbol),
+        this.providerMappingMap("massive"),
+      );
+      this.twelveDataFeed = getTwelveDataFeed((symbol, price, timestamp) => {
+        this.setLivePrice(symbol, price, undefined, timestamp, {
+          provider: "twelvedata", source: "websocket_trade", fetchedAt: Date.now(), fallbackUsed: false, changePct: null,
+        });
+      });
+      this.twelveDataFeed.start(symbols, this.providerMappingMap("twelvedata"));
+      this.oandaFeed = getOandaFeed((symbol, price, timestamp) => {
+        this.setLivePrice(symbol, price, undefined, timestamp, {
+          provider: "oanda", source: "websocket_trade", fetchedAt: Date.now(), fallbackUsed: false, changePct: null,
+        });
+      });
+      this.oandaFeed.start(
+        [...this.instruments.values()].filter((state) => state.category === "FOREX").map((state) => state.symbol),
+        this.providerMappingMap("oanda"),
+      );
+      this.eodhdFeed = getEodhdFeed((symbol, price, timestamp) => {
+        this.setLivePrice(symbol, price, undefined, timestamp, {
+          provider: "eodhd", source: "websocket_trade", fetchedAt: Date.now(), fallbackUsed: false, changePct: null,
+        });
+      });
+      this.eodhdFeed.start(symbols, this.providerMappingMap("eodhd"), this.providerEndpointMap("eodhd"));
       this.fallbackFeed = getFallbackFeed((symbol, price, timestamp, provider) => {
         const state = this.instruments.get(symbol);
         if (!state || !this.shouldUseFallback(state)) return;
@@ -803,6 +889,10 @@ class Hub {
     return mapping;
   }
 
+  private providerPriority(symbol: string, provider: string): number {
+    return this.providerMappings.get(`${provider}:${symbol}`)?.priority ?? 1_000;
+  }
+
   private shouldUseFallback(state: InstrumentState): boolean {
     if (getMarketDataMode() !== "finnhub" || !state.finnhubEnabled || !this.feedClient) return false;
     const health = this.feedClient.healthSnapshot();
@@ -862,6 +952,7 @@ class Hub {
     }
 
     if (getMarketDataMode() === "finnhub" && this.feedClient) {
+      const allSymbols = [...this.instruments.keys()];
       this.feedClient.start(
         instruments.map((instrument) => instrument.symbol),
         this.providerMappingMap("finnhub"),
@@ -871,6 +962,24 @@ class Hub {
         [...this.instruments.values()].filter((state) => state.category === "CRYPTO").map((state) => state.symbol),
         this.providerMappingMap("kraken"),
       );
+      this.binanceFeed?.start(
+        [...this.instruments.values()].filter((state) => state.category === "CRYPTO").map((state) => state.symbol),
+        this.providerMappingMap("binance"),
+      );
+      this.coinbaseFeed?.start(
+        [...this.instruments.values()].filter((state) => state.category === "CRYPTO").map((state) => state.symbol),
+        this.providerMappingMap("coinbase"),
+      );
+      this.massiveFeed?.start(
+        [...this.instruments.values()].filter((state) => state.category === "STOCK").map((state) => state.symbol),
+        this.providerMappingMap("massive"),
+      );
+      this.twelveDataFeed?.start(allSymbols, this.providerMappingMap("twelvedata"));
+      this.oandaFeed?.start(
+        [...this.instruments.values()].filter((state) => state.category === "FOREX").map((state) => state.symbol),
+        this.providerMappingMap("oanda"),
+      );
+      this.eodhdFeed?.start(allSymbols, this.providerMappingMap("eodhd"), this.providerEndpointMap("eodhd"));
     }
   }
 
@@ -918,9 +1027,19 @@ class Hub {
     if (providerTimestamp != null && providerTimestamp > fetchedAt + 5_000) return;
     const previousTimestamp = this.marketDataTimestamps.get(normalizedSymbol) ?? 0;
     const previousRecord = this.marketDataRecords.get(normalizedSymbol);
+    const incomingProvider = metadata?.provider ?? getMarketDataMode();
+    const previousProvider = previousRecord?.provider ?? null;
+    const incomingPriority = this.providerPriority(normalizedSymbol, incomingProvider);
+    const previousPriority = previousProvider ? this.providerPriority(normalizedSymbol, previousProvider) : 0;
     const recoveringFinnhub = metadata?.provider === "finnhub" &&
-      (previousRecord?.provider === "yahoo" || previousRecord?.provider === "coingecko" || previousRecord?.provider === "kraken");
+      (previousProvider === "yahoo" || previousProvider === "coingecko");
     if (providerTimestamp != null && providerTimestamp < previousTimestamp && !recoveringFinnhub) return;
+    if (
+      previousProvider &&
+      previousProvider !== incomingProvider &&
+      incomingPriority > previousPriority &&
+      !recoveringFinnhub
+    ) return;
     if (providerTimestamp == null && previousTimestamp > 0) return;
     const previousFetch = this.lastMarketDataFetchAt.get(normalizedSymbol) ?? 0;
     if (providerTimestamp == null && fetchedAt < previousFetch) return;

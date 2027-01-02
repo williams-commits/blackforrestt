@@ -55,6 +55,12 @@ const SOURCE_LABELS: Record<string, string> = {
   yahoo: "Live feed 2",
   coingecko: "Live feed 3",
   kraken: "Kraken",
+  binance: "Binance",
+  coinbase: "Coinbase",
+  massive: "Massive",
+  twelvedata: "Twelve Data",
+  oanda: "OANDA",
+  eodhd: "EODHD",
 };
 
 export function InstrumentMarketStatus({

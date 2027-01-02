@@ -6,6 +6,8 @@ import {
   yahooTickerFor,
 } from "../src/server/engine/fallbackFeed";
 import { krakenSymbolFor } from "../src/server/engine/krakenFeed";
+import { getBinanceFeed } from "../src/server/engine/binanceFeed";
+import { getCoinbaseFeed } from "../src/server/engine/coinbaseFeed";
 
 test("CoinGecko mapping covers supported crypto assets", () => {
   assert.equal(coingeckoIdFor("BTCUSD"), "bitcoin");
@@ -38,4 +40,16 @@ test("Kraken mapping covers supported crypto pairs", () => {
   assert.equal(krakenSymbolFor("ETHUSD"), "ETH/USD");
   assert.equal(krakenSymbolFor("SOLUSD"), "SOL/USD");
   assert.equal(krakenSymbolFor("BNBUSD"), null);
+});
+
+test("Binance feed factory returns a reusable feed", () => {
+  const first = getBinanceFeed(() => undefined);
+  const second = getBinanceFeed(() => undefined);
+  assert.equal(first, second);
+});
+
+test("Coinbase feed factory returns a reusable feed", () => {
+  const first = getCoinbaseFeed(() => undefined);
+  const second = getCoinbaseFeed(() => undefined);
+  assert.equal(first, second);
 });
